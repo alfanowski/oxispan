@@ -1,4 +1,5 @@
 pluginManagement {
+    includeBuild("../../../platforms/android/plugin")
     repositories {
         google()
         mavenCentral()
