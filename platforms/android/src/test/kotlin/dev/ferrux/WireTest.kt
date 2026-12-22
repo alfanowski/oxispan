@@ -105,7 +105,7 @@ class WireTest {
         op(1, 1, 22, 11, *"Avenir Next".map { it.code }.toIntArray()) // Font.
         op(1, 1, 23, 2, 0, 0xac, 2) // Chosen [0, 300].
         op(1, 1, 40, 2, 5, *"draft".map { it.code }.toIntArray(), 2, 0xc3, 0xa8) // Tokens.
-        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops).toIntArray())).ops.single() as Op.Create
+        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops.toIntArray()))).ops.single() as Op.Create
         val props = node.props
         assertEquals(4_294_967_295L, props.badge)
         assertEquals(true, props.refreshing)
@@ -135,7 +135,7 @@ class WireTest {
         op(1, 1, 23, 1, 0)
         op(1, 1, 40, 1, 1, 'x'.code)
         for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40)) op(2, 1, key)
-        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops).toIntArray())).ops.single() as Op.Create
+        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops.toIntArray()))).ops.single() as Op.Create
         assertEquals(Props(), node.props)
     }
 
