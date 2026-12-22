@@ -5,8 +5,14 @@ use std::rc::Rc;
 use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event, NodeId};
 
-use crate::components::Stack;
+use crate::components::{Stack, Tabs};
 use crate::host::{Describe, Host, Mounted};
+
+/// What an application can start on: a [`Stack`], or several under [`Tabs`].
+pub trait Root: Describe {}
+
+impl Root for Stack {}
+impl Root for Tabs {}
 
 /// A running application.
 ///
@@ -19,10 +25,10 @@ pub struct App {
 }
 
 impl App {
-    /// Starts the application on `stack`. The first turn describes it whole.
-    pub fn launch(stack: &Stack) -> Self {
+    /// Starts the application on `root`. The first turn describes it whole.
+    pub fn launch(root: &impl Root) -> Self {
         let host = Host::new();
-        let root = stack.mount(&host);
+        let root = root.mount(&host);
         root.place(NodeId::ROOT, None);
         Self {
             host,

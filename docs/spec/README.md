@@ -5,6 +5,7 @@ What Ferrux is, precise enough to write a renderer from.
 | Document | Answers |
 | --- | --- |
 | [Vocabulary](vocabulary.md) | What can a page be made of, and what does each word become? |
+| [Catalogue](../catalog/README.md) | Which native components are covered, and which are left? |
 | [Protocol](protocol.md) | What crosses between the core and a renderer, and in what order? |
 | [State and threads](state-and-threads.md) | Who runs where, and who owns what? |
 | [Custom components](custom-components.md) | What if the system has no such component? |

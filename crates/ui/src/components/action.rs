@@ -3,6 +3,7 @@ use std::rc::Rc;
 use ferrux_core::untracked;
 use ferrux_protocol::{Event, Kind, Prop, Role, Symbol};
 
+use super::Confirm;
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -13,6 +14,7 @@ pub struct Action {
     symbol: Option<Symbol>,
     role: Role,
     enabled: Dynamic<bool>,
+    confirm: Option<Confirm>,
     run: Rc<dyn Fn()>,
 }
 
@@ -25,6 +27,7 @@ pub fn action(title: impl Into<Dynamic<String>>, run: impl Fn() + 'static) -> Ac
         symbol: None,
         role: Role::Secondary,
         enabled: Dynamic::Fixed(true),
+        confirm: None,
         run: Rc::new(run),
     }
 }
@@ -45,6 +48,13 @@ impl Action {
         self
     }
 
+    /// The question to ask first.
+    #[must_use]
+    pub fn confirm(mut self, confirm: Confirm) -> Self {
+        self.confirm = Some(confirm);
+        self
+    }
+
     /// Whether it can be done now.
     #[must_use]
     pub fn enabled(mut self, enabled: impl Into<Dynamic<bool>>) -> Self {
@@ -62,6 +72,9 @@ impl Describe for Action {
         }
         node.set(Prop::Role(self.role));
         node.bind(&self.enabled, Prop::Enabled);
+        if let Some(confirm) = &self.confirm {
+            node.append(confirm.mount(host));
+        }
         let (enabled, run) = (self.enabled.clone(), Rc::clone(&self.run));
         node.listen(move |event| {
             // Asked again here: a tap can already be on its way when the

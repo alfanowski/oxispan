@@ -1,12 +1,12 @@
 //! What a node says about itself.
 
-use crate::{Purpose, Role, Symbol};
+use crate::{Moment, Purpose, Role, Symbol};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
 /// There is no colour, font, spacing or position here, by rule
 /// (`docs/decisions/0002-no-graphic-parameters.md`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Prop {
     /// The node's name: what a screen reader says first.
     Title(String),
@@ -35,6 +35,34 @@ pub enum Prop {
     },
     /// Whether a toggle is on.
     On(bool),
+    /// The names of what can be chosen, in order.
+    Options(Vec<String>),
+    /// Which option, or which tab, counting from 0.
+    Selected(u32),
+    /// The date or the time a picker holds.
+    Moment(Moment),
+    /// What a slider goes between, and by how much if not freely.
+    Range {
+        /// The lowest value.
+        min: f64,
+        /// The highest value.
+        max: f64,
+        /// The distance between two values, if they are not all allowed.
+        step: Option<f64>,
+    },
+    /// Where a slider is.
+    Amount(f64),
+    /// Where a picture comes from.
+    Source(Source),
+}
+
+/// Where a picture comes from.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Source {
+    /// The app's own resources, by name.
+    Asset(String),
+    /// The network, by address.
+    Url(String),
 }
 
 /// Which property a [`Prop`] sets.
@@ -59,6 +87,18 @@ pub enum PropKey {
     Text = 7,
     /// [`Prop::On`].
     On = 8,
+    /// [`Prop::Options`].
+    Options = 9,
+    /// [`Prop::Selected`].
+    Selected = 10,
+    /// [`Prop::Moment`].
+    Moment = 11,
+    /// [`Prop::Range`].
+    Range = 12,
+    /// [`Prop::Amount`].
+    Amount = 13,
+    /// [`Prop::Source`].
+    Source = 14,
 }
 
 impl PropKey {
@@ -79,6 +119,12 @@ impl PropKey {
             6 => Self::Purpose,
             7 => Self::Text,
             8 => Self::On,
+            9 => Self::Options,
+            10 => Self::Selected,
+            11 => Self::Moment,
+            12 => Self::Range,
+            13 => Self::Amount,
+            14 => Self::Source,
             _ => return None,
         })
     }
@@ -97,6 +143,12 @@ impl Prop {
             Self::Purpose(_) => PropKey::Purpose,
             Self::Text { .. } => PropKey::Text,
             Self::On(_) => PropKey::On,
+            Self::Options(_) => PropKey::Options,
+            Self::Selected(_) => PropKey::Selected,
+            Self::Moment(_) => PropKey::Moment,
+            Self::Range { .. } => PropKey::Range,
+            Self::Amount(_) => PropKey::Amount,
+            Self::Source(_) => PropKey::Source,
         }
     }
 }

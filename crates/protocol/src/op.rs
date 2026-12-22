@@ -13,7 +13,7 @@ impl NodeId {
 }
 
 /// One change to the tree.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Op {
     /// A new node, attached to nothing yet.
     Create {
@@ -58,7 +58,7 @@ pub enum Op {
 
 /// The changes of one turn of the core, shown together,
 /// between two frames.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Batch {
     /// Position in the stream, from 1 and without gaps.
     pub sequence: u64,

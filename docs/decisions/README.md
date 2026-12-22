@@ -11,6 +11,7 @@ and says so.
 | [4](0004-native-owns-interaction.md) | What the finger touches stays native | Accepted |
 | [5](0005-custom-components.md) | In custom components, Rust thinks and native draws | Accepted |
 | [6](0006-byte-boundary.md) | Bytes across a small C boundary | Proposed |
+| [7](0007-every-native-component.md) | Every native component | Accepted, replaces the admission rule of 1 |
 
 A record has four parts: the context, the decision, what it costs, and what would make us
 change our mind. The last one is not optional.

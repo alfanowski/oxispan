@@ -1,11 +1,11 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{DecodeError, NodeId};
+use crate::{DecodeError, Moment, NodeId};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// A row or an action was activated.
     Activated {
@@ -28,10 +28,31 @@ pub enum Event {
         /// Its new position.
         on: bool,
     },
-    /// The user left a page, and the transition is over: a back swipe that
+    /// An option was chosen, or a tab opened.
+    Selected {
+        /// The choice or the tabs.
+        id: NodeId,
+        /// Which one, counting from 0.
+        index: u32,
+    },
+    /// A date or a time was picked.
+    Picked {
+        /// The date picker.
+        id: NodeId,
+        /// What it holds now.
+        moment: Moment,
+    },
+    /// A slider was let go.
+    Slid {
+        /// The slider.
+        id: NodeId,
+        /// Where it stopped.
+        amount: f64,
+    },
+    /// The user left a page or a sheet, and the transition is over: a back swipe that
     /// was abandoned half way sends nothing.
     Left {
-        /// The page.
+        /// The page or the sheet.
         id: NodeId,
     },
 }
@@ -40,6 +61,9 @@ const ACTIVATED: u8 = 0;
 const TEXT_EDITED: u8 = 1;
 const TOGGLED: u8 = 2;
 const LEFT: u8 = 3;
+const SELECTED: u8 = 4;
+const PICKED: u8 = 5;
+const SLID: u8 = 6;
 
 impl Event {
     /// The node it happened to.
@@ -48,6 +72,9 @@ impl Event {
             Self::Activated { id }
             | Self::TextEdited { id, .. }
             | Self::Toggled { id, .. }
+            | Self::Selected { id, .. }
+            | Self::Picked { id, .. }
+            | Self::Slid { id, .. }
             | Self::Left { id } => *id,
         }
     }
@@ -70,6 +97,21 @@ impl Event {
                 out.byte(TOGGLED);
                 out.id(*id);
                 out.flag(*on);
+            }
+            Self::Selected { id, index } => {
+                out.byte(SELECTED);
+                out.id(*id);
+                out.varint(u64::from(*index));
+            }
+            Self::Picked { id, moment } => {
+                out.byte(PICKED);
+                out.id(*id);
+                out.moment(*moment);
+            }
+            Self::Slid { id, amount } => {
+                out.byte(SLID);
+                out.id(*id);
+                out.number(*amount);
             }
             Self::Left { id } => {
                 out.byte(LEFT);
@@ -98,6 +140,18 @@ impl Event {
                 on: input.flag()?,
             },
             LEFT => Self::Left { id: input.id()? },
+            SELECTED => Self::Selected {
+                id: input.id()?,
+                index: input.index()?,
+            },
+            PICKED => Self::Picked {
+                id: input.id()?,
+                moment: input.moment()?,
+            },
+            SLID => Self::Slid {
+                id: input.id()?,
+                amount: input.number()?,
+            },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };
         input.finish()?;

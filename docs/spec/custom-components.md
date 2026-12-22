@@ -40,6 +40,15 @@ A page still says only what it means, `gauge(progress).range(0.0..100.0)`, with 
 There is deliberately **no generic list of drawing commands**. It would start with lines
 and arcs, then need clips, gradients, blur and text, and end as a small, worse Skia.
 
+## Both systems, or it does not build
+
+From the contract come a Swift protocol and a Kotlin interface, with the same data, the same
+events and the same accessibility. An app that ships on both systems and draws only one of them
+does not compile.
+
+What must match is what the component **means**. The pixels, the gestures and the haptics are
+free to feel at home where they are.
+
 ## Sampling on every frame
 
 An animation may need Rust at every frame. That is allowed in one direction only: native

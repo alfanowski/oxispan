@@ -1,8 +1,16 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
 use ferrux_protocol::{
-    Batch, DecodeError, Event, Kind, NodeId, Op, Prop, PropKey, Purpose, Role, Symbol, WIRE_VERSION,
+    Batch, Date, DecodeError, Event, Kind, Moment, NodeId, Op, Prop, PropKey, Purpose, Role,
+    Source, Symbol, Time, WIRE_VERSION,
 };
+
+fn moments() -> [Moment; 2] {
+    [
+        Moment::Date(Date::new(2028, 2, 29).unwrap()),
+        Moment::Time(Time::new(23, 59).unwrap()),
+    ]
+}
 
 fn every_prop() -> Vec<Prop> {
     let mut props = vec![
@@ -11,11 +19,27 @@ fn every_prop() -> Vec<Prop> {
         Prop::Enabled(false),
         Prop::Opens(true),
         Prop::On(true),
+        Prop::Options(vec!["One".into(), "Two".into()]),
+        Prop::Selected(200),
+        Prop::Range {
+            min: -1.5,
+            max: 1e9,
+            step: Some(0.25),
+        },
+        Prop::Range {
+            min: 0.0,
+            max: 1.0,
+            step: None,
+        },
+        Prop::Amount(0.1),
+        Prop::Source(Source::Asset("cover".into())),
+        Prop::Source(Source::Url("https://example.com/a.png".into())),
         Prop::Text {
             value: "typed".into(),
             revision: u64::MAX,
         },
     ];
+    props.extend(moments().map(Prop::Moment));
     props.extend(Symbol::ALL.iter().copied().map(Prop::Symbol));
     props.extend(Role::ALL.iter().copied().map(Prop::Role));
     props.extend(Purpose::ALL.iter().copied().map(Prop::Purpose));
@@ -54,7 +78,9 @@ fn every_op() -> Batch {
 
 fn every_event() -> Vec<Event> {
     let id = NodeId(7);
-    vec![
+    let mut events = vec![
+        Event::Selected { id, index: 300 },
+        Event::Slid { id, amount: -0.5 },
         Event::Activated { id },
         Event::TextEdited {
             id,
@@ -63,7 +89,9 @@ fn every_event() -> Vec<Event> {
         },
         Event::Toggled { id, on: true },
         Event::Left { id },
-    ]
+    ];
+    events.extend(moments().map(|moment| Event::Picked { id, moment }));
+    events
 }
 
 #[test]
@@ -124,6 +152,21 @@ fn foreign_bytes_are_named() {
         Event::decode(&[WIRE_VERSION, 1, 7, 1, 0xff, 1]),
         Err(DecodeError::Text)
     );
+}
+
+#[test]
+fn what_does_not_exist_is_refused() {
+    assert_eq!(Date::new(2027, 2, 29), None);
+    assert_eq!(Date::new(2100, 2, 29), None);
+    assert_eq!(Date::new(2026, 13, 1), None);
+    assert_eq!(Time::new(24, 0), None);
+    assert_eq!(
+        Event::decode(&[WIRE_VERSION, 5, 7, 1, 24, 0]),
+        Err(DecodeError::Moment)
+    );
+    let mut nan = vec![WIRE_VERSION, 6, 7];
+    nan.extend_from_slice(&f64::NAN.to_le_bytes());
+    assert_eq!(Event::decode(&nan), Err(DecodeError::Number));
 }
 
 #[test]

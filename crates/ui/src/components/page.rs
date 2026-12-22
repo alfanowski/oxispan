@@ -1,8 +1,9 @@
 use std::rc::Rc;
 
-use ferrux_protocol::{Kind, Prop};
+use ferrux_core::Signal;
+use ferrux_protocol::{Event, Kind, Prop};
 
-use super::{Action, List, Section};
+use super::{Action, List, Menu, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -12,11 +13,21 @@ pub trait PageContent: Describe {}
 impl PageContent for List {}
 impl PageContent for Section {}
 
+/// What a [`Page`] can offer to do.
+pub trait PageAction: Describe {}
+
+impl PageAction for Action {}
+impl PageAction for Menu {}
+
+/// Adds a sheet to a page being mounted.
+type Present = dyn Fn(&mut Mounted);
+
 /// One screen of content.
 #[derive(Clone)]
 pub struct Page {
     title: Dynamic<String>,
     parts: Vec<Rc<dyn Describe>>,
+    sheets: Vec<Rc<Present>>,
 }
 
 /// A page called `title`.
@@ -24,6 +35,7 @@ pub fn page(title: impl Into<Dynamic<String>>) -> Page {
     Page {
         title: title.into(),
         parts: Vec::new(),
+        sheets: Vec::new(),
     }
 }
 
@@ -38,8 +50,37 @@ impl Page {
     /// Adds something the user can do about the whole page. Where it goes is
     /// the platform's choice, guided by its role.
     #[must_use]
-    pub fn action(mut self, action: Action) -> Self {
+    pub fn action(mut self, action: impl PageAction + 'static) -> Self {
         self.parts.push(Rc::new(action));
+        self
+    }
+
+    /// Presents a page over this one while `subject` has a value, described
+    /// from it. When the user dismisses the sheet, the value goes.
+    #[must_use]
+    pub fn sheet<T>(
+        mut self,
+        subject: &Signal<Option<T>>,
+        page: impl Fn(&T) -> Page + 'static,
+    ) -> Self
+    where
+        T: Clone + PartialEq + 'static,
+    {
+        let (subject, page) = (subject.clone(), Rc::new(page));
+        self.sheets.push(Rc::new(move |node| {
+            let (dismissed, page) = (subject.clone(), Rc::clone(&page));
+            node.append_optional(&subject, move |host, value| {
+                let mut sheet = host.create(Kind::Sheet);
+                sheet.append(page(value).mount(host));
+                let dismissed = dismissed.clone();
+                sheet.listen(move |event| {
+                    if matches!(event, Event::Left { .. }) {
+                        dismissed.set(None);
+                    }
+                });
+                sheet
+            });
+        }));
         self
     }
 }
@@ -50,6 +91,9 @@ impl Describe for Page {
         node.bind(&self.title, Prop::Title);
         for part in &self.parts {
             node.append(part.mount(host));
+        }
+        for present in &self.sheets {
+            present(&mut node);
         }
         node
     }

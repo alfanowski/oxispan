@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use ferrux_protocol::{Kind, Prop};
 
-use super::{Action, Field, Row, Toggle};
+use super::{Action, Choice, DatePicker, Field, Image, Menu, Row, Slider, Text, Toggle};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -10,8 +10,14 @@ use crate::host::{Describe, Host, Mounted};
 pub trait SectionContent: Describe {}
 
 impl SectionContent for Action {}
+impl<T: Clone + PartialEq + 'static> SectionContent for Choice<T> {}
+impl SectionContent for DatePicker {}
 impl SectionContent for Field {}
+impl SectionContent for Image {}
+impl SectionContent for Menu {}
 impl SectionContent for Row {}
+impl SectionContent for Slider {}
+impl SectionContent for Text {}
 impl SectionContent for Toggle {}
 
 /// Items that belong together.

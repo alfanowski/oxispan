@@ -4,8 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ferrux_core::Effect;
-use ferrux_protocol::{Event, Kind, NodeId, Op, Prop};
+use ferrux_core::{Effect, Signal, untracked};
+use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
 
@@ -102,6 +102,46 @@ impl Mounted {
         }
     }
 
+    /// Keeps `signal` and what the renderer shows equal, whichever changes.
+    ///
+    /// `say` is the property for a value, if it has one. `hear` is the value an
+    /// event brings: the renderer already shows that one, so it is not sent
+    /// back.
+    pub(crate) fn mirror<T>(
+        &mut self,
+        signal: &Signal<T>,
+        key: PropKey,
+        say: impl Fn(&T) -> Option<Prop> + 'static,
+        hear: impl Fn(&Event) -> Option<T> + 'static,
+    ) where
+        T: Clone + PartialEq + 'static,
+    {
+        let shown = Rc::new(RefCell::new(None));
+        self.listen({
+            let (shown, signal) = (Rc::clone(&shown), signal.clone());
+            move |event| {
+                if let Some(value) = hear(event) {
+                    shown.replace(Some(value.clone()));
+                    signal.set(value);
+                }
+            }
+        });
+
+        let (host, id, signal) = (Rc::clone(&self.host), self.id, signal.clone());
+        self.keep(Effect::new(move || {
+            let value = signal.get();
+            let previous = shown.replace(Some(value.clone()));
+            if previous.as_ref() == Some(&value) {
+                return;
+            }
+            if let Some(prop) = say(&value) {
+                host.push(Op::Set { id, prop });
+            } else if previous.is_some_and(|value| say(&value).is_some()) {
+                host.push(Op::Clear { id, key });
+            }
+        }));
+    }
+
     /// Ties `effect` to the life of this node.
     pub(crate) fn keep(&mut self, effect: Effect) {
         self.effects.push(effect);
@@ -112,6 +152,35 @@ impl Mounted {
             .listeners
             .borrow_mut()
             .insert(self.id, Rc::new(listener));
+    }
+
+    /// Shows a child for the value of `signal`, and none when it has none.
+    ///
+    /// It goes after the children already here.
+    pub(crate) fn append_optional<T>(
+        &mut self,
+        signal: &Signal<Option<T>>,
+        mount: impl Fn(&Rc<Host>, &T) -> Mounted + 'static,
+    ) where
+        T: Clone + PartialEq + 'static,
+    {
+        let (host, parent, signal) = (Rc::clone(&self.host), self.id, signal.clone());
+        let after = self.children.last().map(|child| child.id);
+        let mut shown: Option<(T, Mounted)> = None;
+        self.keep(Effect::new(move || {
+            let wanted = signal.get();
+            if shown.as_ref().map(|(value, _)| value) == wanted.as_ref() {
+                return;
+            }
+            if let Some((_, node)) = shown.take() {
+                node.remove();
+            }
+            shown = wanted.map(|value| {
+                let node = untracked(|| mount(&host, &value));
+                node.place(parent, after);
+                (value, node)
+            });
+        }));
     }
 
     /// Adds `child` after the ones already here.
