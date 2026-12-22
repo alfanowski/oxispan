@@ -1,0 +1,12 @@
+#!/bin/sh
+# Runs the renderer's own tests, then the notes app on the connected phone or
+# emulator, and uses it as a person would.
+# Needs the Android SDK with NDK 28.2.13676358, a JDK from 17 on, and
+# `rustup target add aarch64-linux-android`. Not part of CI.
+#
+#   tools/check-android
+set -eu
+cd "$(dirname "$0")/../examples/notes/android"
+
+./gradlew --quiet :ferrux:testDebugUnitTest :connectedDebugAndroidTest
+echo "The notes app works on Android."
