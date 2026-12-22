@@ -24,6 +24,7 @@ final class PageController: UICollectionViewController, Owner, PageScreen {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        collectionView.selfSizingInvalidation = .enabledIncludingConstraints
         collectionView.keyboardDismissMode = .interactive
         collectionView.collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] index, environment in
             self?.layout(ofSection: index, in: environment)

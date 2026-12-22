@@ -277,7 +277,6 @@ final class ImageCell: FilledCell<UIImageView> {
         shape = content.heightAnchor.constraint(equalTo: content.widthAnchor, multiplier: ratio)
         shape?.priority = .required - 1
         shape?.isActive = true
-        invalidateIntrinsicContentSize()
     }
 }
 
@@ -298,7 +297,6 @@ final class EditorView: UIView, UITextViewDelegate {
     let textView = UITextView()
     private let placeholder = UILabel()
     var onEdit: ((String) -> Void)?
-    var onResize: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -334,22 +332,17 @@ final class EditorView: UIView, UITextViewDelegate {
         // Half-composed text belongs to the input method: hands off.
         if textView.markedTextRange == nil, textView.text != props.text {
             textView.text = props.text
-            textView.invalidateIntrinsicContentSize()
-            onResize?()
         }
     }
 
     func textViewDidChange(_ textView: UITextView) {
         placeholder.isHidden = !(textView.text ?? "").isEmpty
-        textView.invalidateIntrinsicContentSize()
-        onResize?()
         onEdit?(textView.text ?? "")
     }
 }
 
 final class EditorCell: FilledCell<EditorView> {
     override func prepare() {
-        content.onResize = { [weak self] in self?.contentView.invalidateIntrinsicContentSize() }
         content.onEdit = { [weak self] text in
             guard let self, let node, let renderer else { return }
             renderer.textEdited(node, text)
