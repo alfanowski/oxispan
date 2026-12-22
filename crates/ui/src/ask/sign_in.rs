@@ -1,30 +1,10 @@
-use ferrux_protocol::{Answer, Credential};
+use super::Request;
+use ferrux_protocol::Credential;
 
-use super::{Outcome, Request, Sealed, status};
-
-/// Sign in with the system's identity provider.
-#[derive(Clone, Debug)]
-pub struct SignIn;
-
-/// Asks the system to sign the user in.
+/// Asks the system to sign the user in, checking the token against `nonce`.
 #[must_use]
-pub fn sign_in() -> SignIn {
-    SignIn
-}
-
-impl Sealed for SignIn {}
-
-impl Request for SignIn {
-    type Answer = Credential;
-
-    fn wire(&self) -> ferrux_protocol::Request {
-        ferrux_protocol::Request::SignIn
-    }
-
-    fn receive(&self, answer: &Answer) -> Option<Outcome<Self::Answer>> {
-        match answer {
-            Answer::Credential(credential) => Some(Outcome::Done(credential.clone())),
-            other => status(other),
-        }
-    }
+pub fn sign_in(nonce: impl Into<String>) -> Request<Credential> {
+    super::shared(ferrux_protocol::Request::SignIn {
+        nonce: nonce.into(),
+    })
 }

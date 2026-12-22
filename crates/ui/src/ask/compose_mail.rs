@@ -1,8 +1,8 @@
-use ferrux_protocol::Answer;
+use super::Request;
 
-use super::{Outcome, Request, Sealed, status};
-
-/// Write an email in the system's composer.
+/// An email for the system's composer.
+///
+/// Start with [`compose_mail`], then say what it holds.
 #[derive(Clone, Debug, Default)]
 pub struct ComposeMail {
     to: Vec<String>,
@@ -39,23 +39,12 @@ impl ComposeMail {
     }
 }
 
-impl Sealed for ComposeMail {}
-
-impl Request for ComposeMail {
-    type Answer = ();
-
-    fn wire(&self) -> ferrux_protocol::Request {
-        ferrux_protocol::Request::ComposeMail {
-            to: self.to.clone(),
-            subject: self.subject.clone(),
-            body: self.body.clone(),
-        }
-    }
-
-    fn receive(&self, answer: &Answer) -> Option<Outcome<Self::Answer>> {
-        match answer {
-            Answer::Nothing => Some(Outcome::Done(())),
-            other => status(other),
-        }
+impl From<ComposeMail> for Request<()> {
+    fn from(mail: ComposeMail) -> Self {
+        super::shared(ferrux_protocol::Request::ComposeMail {
+            to: mail.to,
+            subject: mail.subject,
+            body: mail.body,
+        })
     }
 }

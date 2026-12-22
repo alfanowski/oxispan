@@ -1,8 +1,8 @@
-use ferrux_protocol::Answer;
+use super::Request;
 
-use super::{Outcome, Request, Sealed, status};
-
-/// Write a message in the system's composer.
+/// A message for the system's composer.
+///
+/// Start with [`compose_message`], then say what it holds.
 #[derive(Clone, Debug, Default)]
 pub struct ComposeMessage {
     to: Vec<String>,
@@ -31,22 +31,11 @@ impl ComposeMessage {
     }
 }
 
-impl Sealed for ComposeMessage {}
-
-impl Request for ComposeMessage {
-    type Answer = ();
-
-    fn wire(&self) -> ferrux_protocol::Request {
-        ferrux_protocol::Request::ComposeMessage {
-            to: self.to.clone(),
-            body: self.body.clone(),
-        }
-    }
-
-    fn receive(&self, answer: &Answer) -> Option<Outcome<Self::Answer>> {
-        match answer {
-            Answer::Nothing => Some(Outcome::Done(())),
-            other => status(other),
-        }
+impl From<ComposeMessage> for Request<()> {
+    fn from(message: ComposeMessage) -> Self {
+        super::shared(ferrux_protocol::Request::ComposeMessage {
+            to: message.to,
+            body: message.body,
+        })
     }
 }
