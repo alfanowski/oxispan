@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::untracked;
-use ferrux_protocol::{Event, Kind, Prop, Role, Symbol};
+use ferrux_core::{Signal, untracked};
+use ferrux_protocol::{Event, Kind, Prop, PropKey, Role, Symbol};
 
 use super::Confirm;
 use crate::dynamic::Dynamic;
@@ -15,7 +15,8 @@ pub struct Action {
     role: Role,
     enabled: Dynamic<bool>,
     confirm: Option<Confirm>,
-    run: Rc<dyn Fn()>,
+    run: Option<Rc<dyn Fn()>>,
+    on: Option<Signal<bool>>,
 }
 
 /// An action called `title` that does `run`.
@@ -28,11 +29,25 @@ pub fn action(title: impl Into<Dynamic<String>>, run: impl Fn() + 'static) -> Ac
         role: Role::Secondary,
         enabled: Dynamic::Fixed(true),
         confirm: None,
-        run: Rc::new(run),
+        run: Some(Rc::new(run)),
+        on: None,
     }
 }
 
 impl Action {
+    /// An action called `title` that stays on or off, equal to `on`.
+    pub(crate) fn toggling(title: impl Into<Dynamic<String>>, on: &Signal<bool>) -> Self {
+        Self {
+            title: title.into(),
+            symbol: None,
+            role: Role::Secondary,
+            enabled: Dynamic::Fixed(true),
+            confirm: None,
+            run: None,
+            on: Some(on.clone()),
+        }
+    }
+
     /// The idea its icon stands for. The title stays: it is what a screen
     /// reader says.
     #[must_use]
@@ -75,14 +90,29 @@ impl Describe for Action {
         if let Some(confirm) = &self.confirm {
             node.append(confirm.mount(host));
         }
-        let (enabled, run) = (self.enabled.clone(), Rc::clone(&self.run));
-        node.listen(move |event| {
-            // Asked again here: a tap can already be on its way when the
-            // action is disabled.
-            if matches!(event, Event::Activated { .. }) && untracked(|| enabled.get()) {
-                run();
-            }
-        });
+        if let Some(on) = &self.on {
+            let enabled = self.enabled.clone();
+            node.mirror(
+                on,
+                PropKey::On,
+                |on| Some(Prop::On(*on)),
+                move |event| match event {
+                    // Asked again here: a tap can already be on its way when
+                    // the action is disabled.
+                    Event::Toggled { on, .. } if untracked(|| enabled.get()) => Some(*on),
+                    _ => None,
+                },
+            );
+        } else if let Some(run) = &self.run {
+            let (run, enabled) = (Rc::clone(run), self.enabled.clone());
+            node.listen(move |event| {
+                // Asked again here: a tap can already be on its way when the
+                // action is disabled.
+                if matches!(event, Event::Activated { .. }) && untracked(|| enabled.get()) {
+                    run();
+                }
+            });
+        }
         node
     }
 }

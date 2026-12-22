@@ -47,5 +47,5 @@ pub use components::*;
 pub use dynamic::Dynamic;
 pub use elsewhere::{Native, OnlyOn};
 pub use ferrux_core::{Effect, Signal, untracked};
-pub use ferrux_protocol::{Batch, Date, Event, Moment, Purpose, Role, Source, Symbol, Time};
+pub use ferrux_protocol::{Batch, Color, Date, Event, Moment, Purpose, Role, Source, Symbol, Time};
 pub use runtime::{Runtime, spawn};
