@@ -282,8 +282,8 @@ supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goe
 are missing, its data shares the app's WebView store and is not cleared, because clearing it would
 clear persistent pages too. A `Web` whose renderer process ends destroys its WebView and shows the
 stand-in with a way to try again, and back goes back in the web history while it has entries, then
-leaves the page. A `Map` shows the module's localized stand-in that the map is not available, and
-logs why once, when Google Play services or the app's Maps API key is missing.
+leaves the page. A `Map` shows the module's localized stand-in saying the map is not available,
+and logs why once, when Google Play services or the app's Maps API key is missing.
 
 ## Bytes
 

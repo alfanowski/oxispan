@@ -88,6 +88,9 @@ internal class ViewSlot(val content: ViewContent, private val onRelease: () -> U
     private var forgotten = false
     private var released = false
 
+    /** Whether the slot has let its content go; it never draws again. */
+    val isReleased: Boolean get() = released
+
     fun show() {
         if (released) return
         if (holders++ == 0 && !running) {
@@ -143,5 +146,5 @@ internal fun ViewContentHost(
         slot.show()
         onStopOrDispose { slot.hide() }
     }
-    slot.content.Content(modifier, padding)
+    if (!slot.isReleased) slot.content.Content(modifier, padding)
 }

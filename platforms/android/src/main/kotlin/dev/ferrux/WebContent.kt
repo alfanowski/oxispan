@@ -394,7 +394,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
                 else -> return
             }
             val failedUrl = error?.url ?: return
-            if (paused || !samePage(failedUrl, main)) return
+            if (paused || (!samePage(failedUrl, main) && !samePage(failedUrl, view?.url))) return
             val own = (state as? PageState.Loading)?.own ?: false
             mainLink = false
             val message = view?.context?.getString(R.string.ferrux_page_failed).orEmpty()

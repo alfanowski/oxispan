@@ -96,5 +96,6 @@ class ViewsTest {
         val slot = ViewSlot(probe)
         slot.forget()
         assertEquals(listOf("release"), probe.calls)
+        assertTrue(slot.isReleased)
     }
 }
