@@ -129,23 +129,28 @@ final class MenuCell: ItemCell {
     }
 }
 
+/// Pins `view` inside the cell's margins.
+func embed(_ view: UIView, in contentView: UIView) {
+    view.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(view)
+    let bottom = view.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
+    // The cell measures itself with a height of its own for a moment.
+    bottom.priority = .required - 1
+    NSLayoutConstraint.activate([
+        view.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+        view.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+        view.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
+        bottom,
+    ])
+}
+
 /// A cell filled by one view instead of a line of text.
 class FilledCell<Content: UIView>: ItemCell {
     let content = Content()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        content.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(content)
-        let bottom = content.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
-        // The cell measures itself with a height of its own for a moment.
-        bottom.priority = .required - 1
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-            content.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
-            content.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
-            bottom,
-        ])
+        embed(content, in: contentView)
         prepare()
     }
 
@@ -301,19 +306,7 @@ final class OptionalCell: ItemCell {
             content?.view.removeFromSuperview()
             content = Views.make(node.kind)
             contentKind = node.kind
-            if let view = content?.view {
-                view.translatesAutoresizingMaskIntoConstraints = false
-                contentView.addSubview(view)
-                let bottom = view.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
-                // The cell measures itself with a height of its own for a moment.
-                bottom.priority = .required - 1
-                NSLayoutConstraint.activate([
-                    view.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-                    view.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
-                    view.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
-                    bottom,
-                ])
-            }
+            if let view = content?.view { embed(view, in: contentView) }
         }
         guard let content else { return }
         let id = node.id
