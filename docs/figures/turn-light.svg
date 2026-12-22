@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" role="img" aria-label="A tap goes from the main thread to the core as an event, and comes back as a batch of changes, while the main thread keeps drawing frames" font-family="ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<rect x="0" y="0" width="960" height="190" rx="14" fill="#f3f5f8"/>
+<text x="24" y="36" font-size="18" fill="#20252d" font-weight="650">Main thread</text>
+<text x="24" y="60" font-size="15" fill="#59636e" >UIKit or Compose</text>
+<rect x="1" y="239" width="958" height="180" rx="14" fill="none" stroke="#d1d9e0" stroke-width="2"/>
+<text x="24" y="396" font-size="18" fill="#20252d" font-weight="650">Core thread</text>
+<text x="134" y="396" font-size="15" fill="#59636e" >Rust</text>
+<path d="M24 120H936" stroke="#d1d9e0" stroke-width="2"/>
+<path d="M36 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M73 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M110 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M147 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M184 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M221 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M258 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M295 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M332 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M369 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M406 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M443 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M480 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M517 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M554 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M591 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M628 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M665 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M702 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M739 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M776 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M813 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M850 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M887 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<path d="M924 114v12" stroke="#59636e" stroke-width="2" stroke-linecap="round"/>
+<text x="936" y="60" font-size="15" fill="#59636e" text-anchor="end">Every tick is a frame. None of them waits.</text>
+<path d="M184 120C184 220 232 192 232 292" fill="none" stroke="#c2512b" stroke-width="4" stroke-linecap="round"/>
+<path d="M232 292H702" fill="none" stroke="#8a3f8f" stroke-width="4" stroke-linecap="round"/>
+<path d="M702 292C702 192 776 220 776 120" fill="none" stroke="#2f62c9" stroke-width="4" stroke-linecap="round"/>
+<circle cx="232" cy="292" r="9" fill="#c2512b" stroke="#ffffff" stroke-width="3"/>
+<text x="232" y="328" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Handler</text>
+<text x="232" y="352" font-size="15" fill="#59636e" text-anchor="middle">adds a note</text>
+<circle cx="389" cy="292" r="9" fill="#8a3f8f" stroke="#ffffff" stroke-width="3"/>
+<text x="389" y="328" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Signal</text>
+<text x="389" y="352" font-size="15" fill="#59636e" text-anchor="middle">knows who read it</text>
+<circle cx="546" cy="292" r="9" fill="#8a3f8f" stroke="#ffffff" stroke-width="3"/>
+<text x="546" y="328" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Effect</text>
+<text x="546" y="352" font-size="15" fill="#59636e" text-anchor="middle">compares the rows</text>
+<circle cx="702" cy="292" r="9" fill="#2f62c9" stroke="#ffffff" stroke-width="3"/>
+<text x="702" y="328" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Batch</text>
+<text x="702" y="352" font-size="15" fill="#59636e" text-anchor="middle">only what changed</text>
+<circle cx="184" cy="120" r="9" fill="#c2512b" stroke="#ffffff" stroke-width="3"/>
+<circle cx="776" cy="120" r="9" fill="#2f62c9" stroke="#ffffff" stroke-width="3"/>
+<text x="184" y="98" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Tap on Add</text>
+<text x="776" y="98" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">New row on screen</text>
+<text x="228" y="220" font-size="16" fill="#20252d" >Event, 3 bytes</text>
+<text x="704" y="220" font-size="16" fill="#20252d" text-anchor="end">4 changes, 32 bytes</text>
+</svg>

@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" width="960" height="480" role="img" aria-label="The same page of notes, drawn as iOS would and as Android would, with lines from each meaning to the component it becomes" font-family="ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<defs><clipPath id="screen"><path d="M10 480V48a38 38 0 0 1 38-38H244a38 38 0 0 1 38 38V480Z"/></clipPath><linearGradient id="fade" x2="0" y2="1"><stop offset=".82" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="out"><rect width="960" height="480" fill="url(#fade)"/></mask></defs>
+<g mask="url(#out)">
+<g transform="translate(0 0)">
+<path d="M1 480V48A47 47 0 0 1 48 1H244a47 47 0 0 1 47 47V480Z" fill="#ffffff" stroke="#d1d9e0" stroke-width="2"/>
+<g clip-path="url(#screen)">
+<rect x="10" y="10" width="272" height="470" rx="0" fill="#f2f2f7"/>
+<circle cx="250" cy="57" r="19" fill="#ffffff" stroke="#e3e3e6"/>
+<path d="M250 49v16M242 57h16" stroke="#000000" stroke-width="2.2" stroke-linecap="round"/>
+<text x="28" y="122" font-size="31" fill="#000000" font-weight="700">Notes</text>
+<rect x="24" y="144" width="244" height="174" rx="22" fill="#ffffff"/>
+<text x="42" y="170" font-size="16" fill="#000000" >Shopping list</text>
+<text x="42" y="189" font-size="13" fill="#8a8a8e" >32 words</text>
+<path d="M246 168l5 5l-5 5" fill="none" stroke="#8a8a8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="42" y="228" font-size="16" fill="#000000" >Packing</text>
+<text x="42" y="247" font-size="13" fill="#8a8a8e" >50 words</text>
+<path d="M246 226l5 5l-5 5" fill="none" stroke="#8a8a8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M42 202H268" stroke="#e3e3e6"/>
+<text x="42" y="286" font-size="16" fill="#000000" >Books to read</text>
+<text x="42" y="305" font-size="13" fill="#8a8a8e" >18 words</text>
+<path d="M246 284l5 5l-5 5" fill="none" stroke="#8a8a8e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M42 260H268" stroke="#e3e3e6"/>
+</g></g>
+<g transform="translate(668 0)">
+<path d="M1 480V48A47 47 0 0 1 48 1H244a47 47 0 0 1 47 47V480Z" fill="#ffffff" stroke="#d1d9e0" stroke-width="2"/>
+<g clip-path="url(#screen)">
+<rect x="10" y="10" width="272" height="470" rx="0" fill="#fef7ff"/>
+<text x="30" y="86" font-size="26" fill="#1d1b20" font-family="Roboto,'Segoe UI',Helvetica,Arial,sans-serif">Notes</text>
+<g font-family="Roboto,'Segoe UI',Helvetica,Arial,sans-serif">
+<text x="44" y="146" font-size="16" fill="#1d1b20" >Shopping list</text>
+<text x="44" y="167" font-size="14" fill="#49454f" >32 words</text>
+<text x="44" y="214" font-size="16" fill="#1d1b20" >Packing</text>
+<text x="44" y="235" font-size="14" fill="#49454f" >50 words</text>
+<text x="44" y="282" font-size="16" fill="#1d1b20" >Books to read</text>
+<text x="44" y="303" font-size="14" fill="#49454f" >18 words</text>
+</g>
+<rect x="206" y="370" width="56" height="56" rx="16" fill="#eaddff"/>
+<path d="M234 389v18M225 398h18" stroke="#21005d" stroke-width="2.4" stroke-linecap="round"/>
+</g></g>
+</g>
+<path d="M396 76C259 76 259 112 122 112" fill="none" stroke="#8a3f8f" stroke-width="2.5"/>
+<circle cx="122" cy="112" r="5" fill="#8a3f8f" stroke="#ffffff" stroke-width="2"/>
+<path d="M564 76C626 76 626 77 688 77" fill="none" stroke="#8a3f8f" stroke-width="2.5"/>
+<circle cx="688" cy="77" r="5" fill="#8a3f8f" stroke="#ffffff" stroke-width="2"/>
+<rect x="396" y="44" width="168" height="64" rx="10" fill="#ffffff" stroke="#8a3f8f" stroke-width="2"/>
+<text x="480" y="71" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Page</text>
+<text x="480" y="94" font-size="14" fill="#59636e" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">page(&quot;Notes&quot;)</text>
+<path d="M396 200C332 200 332 231 268 231" fill="none" stroke="#c2512b" stroke-width="2.5"/>
+<circle cx="268" cy="231" r="5" fill="#c2512b" stroke="#ffffff" stroke-width="2"/>
+<path d="M564 200C631 200 631 224 698 224" fill="none" stroke="#c2512b" stroke-width="2.5"/>
+<circle cx="698" cy="224" r="5" fill="#c2512b" stroke="#ffffff" stroke-width="2"/>
+<rect x="396" y="168" width="168" height="64" rx="10" fill="#ffffff" stroke="#c2512b" stroke-width="2"/>
+<text x="480" y="195" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Row</text>
+<text x="480" y="218" font-size="14" fill="#59636e" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">row(&quot;Packing&quot;)</text>
+<path d="M396 324C333.5 324 333.5 57 271 57" fill="none" stroke="#2f62c9" stroke-width="2.5"/>
+<circle cx="271" cy="57" r="5" fill="#2f62c9" stroke="#ffffff" stroke-width="2"/>
+<path d="M564 324C718 324 718 398 872 398" fill="none" stroke="#2f62c9" stroke-width="2.5"/>
+<circle cx="872" cy="398" r="5" fill="#2f62c9" stroke="#ffffff" stroke-width="2"/>
+<rect x="396" y="292" width="168" height="64" rx="10" fill="#ffffff" stroke="#2f62c9" stroke-width="2"/>
+<text x="480" y="319" font-size="17" fill="#20252d" text-anchor="middle" font-weight="650">Primary action</text>
+<text x="480" y="342" font-size="14" fill="#59636e" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">action(&quot;Add&quot;, add)</text>
+<text x="480" y="424" font-size="15" fill="#59636e" text-anchor="middle">An illustration of the goal:</text>
+<text x="480" y="446" font-size="15" fill="#59636e" text-anchor="middle">the renderers are not written yet.</text>
+</svg>

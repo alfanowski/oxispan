@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-label="The 21 components in five families; the 12 that work in the core are filled" font-family="ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<text x="0" y="22" font-size="18" fill="#20252d" font-weight="650">Structure</text>
+<rect x="0" y="46" width="180" height="92" rx="6" fill="#d99a1c"/>
+<text x="16" y="93" font-size="38" fill="#14181f" font-weight="700">Ap</text>
+<text x="16" y="122" font-size="16" fill="#14181f" >App</text>
+<text x="166" y="74" font-size="15" fill="#14181f" text-anchor="end">0</text>
+<rect x="1" y="154" width="178" height="90" rx="6" fill="none" stroke="#d99a1c" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="16" y="200" font-size="38" fill="#20252d" font-weight="700">Tb</text>
+<text x="16" y="229" font-size="16" fill="#20252d" >Tabs</text>
+<text x="166" y="181" font-size="15" fill="#59636e" text-anchor="end">1</text>
+<rect x="0" y="260" width="180" height="92" rx="6" fill="#d99a1c"/>
+<text x="16" y="307" font-size="38" fill="#14181f" font-weight="700">St</text>
+<text x="16" y="336" font-size="16" fill="#14181f" >Stack</text>
+<text x="166" y="288" font-size="15" fill="#14181f" text-anchor="end">2</text>
+<rect x="0" y="367" width="180" height="92" rx="6" fill="#d99a1c"/>
+<text x="16" y="414" font-size="38" fill="#14181f" font-weight="700">Pg</text>
+<text x="16" y="443" font-size="16" fill="#14181f" >Page</text>
+<text x="166" y="395" font-size="15" fill="#14181f" text-anchor="end">3</text>
+<rect x="1" y="475" width="178" height="90" rx="6" fill="none" stroke="#d99a1c" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="16" y="521" font-size="38" fill="#20252d" font-weight="700">Sh</text>
+<text x="16" y="550" font-size="16" fill="#20252d" >Sheet</text>
+<text x="166" y="502" font-size="15" fill="#59636e" text-anchor="end">4</text>
+<text x="195" y="22" font-size="18" fill="#20252d" font-weight="650">Content</text>
+<rect x="195" y="46" width="180" height="92" rx="6" fill="#c2512b"/>
+<text x="211" y="93" font-size="38" fill="#ffffff" font-weight="700">Se</text>
+<text x="211" y="122" font-size="16" fill="#ffffff" >Section</text>
+<text x="361" y="74" font-size="15" fill="#ffffff" text-anchor="end">5</text>
+<rect x="195" y="153" width="180" height="92" rx="6" fill="#c2512b"/>
+<text x="211" y="200" font-size="38" fill="#ffffff" font-weight="700">Li</text>
+<text x="211" y="229" font-size="16" fill="#ffffff" >List</text>
+<text x="361" y="181" font-size="15" fill="#ffffff" text-anchor="end">6</text>
+<rect x="195" y="260" width="180" height="92" rx="6" fill="#c2512b"/>
+<text x="211" y="307" font-size="38" fill="#ffffff" font-weight="700">Ro</text>
+<text x="211" y="336" font-size="16" fill="#ffffff" >Row</text>
+<text x="361" y="288" font-size="15" fill="#ffffff" text-anchor="end">7</text>
+<rect x="196" y="368" width="178" height="90" rx="6" fill="none" stroke="#c2512b" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="211" y="414" font-size="38" fill="#20252d" font-weight="700">Tx</text>
+<text x="211" y="443" font-size="16" fill="#20252d" >Text</text>
+<text x="361" y="395" font-size="15" fill="#59636e" text-anchor="end">8</text>
+<rect x="196" y="475" width="178" height="90" rx="6" fill="none" stroke="#c2512b" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="211" y="521" font-size="38" fill="#20252d" font-weight="700">Im</text>
+<text x="211" y="550" font-size="16" fill="#20252d" >Image</text>
+<text x="361" y="502" font-size="15" fill="#59636e" text-anchor="end">9</text>
+<text x="390" y="22" font-size="18" fill="#20252d" font-weight="650">Input</text>
+<rect x="390" y="46" width="180" height="92" rx="6" fill="#8a3f8f"/>
+<text x="406" y="93" font-size="38" fill="#ffffff" font-weight="700">Fi</text>
+<text x="406" y="122" font-size="16" fill="#ffffff" >Field</text>
+<text x="556" y="74" font-size="15" fill="#ffffff" text-anchor="end">10</text>
+<rect x="390" y="153" width="180" height="92" rx="6" fill="#8a3f8f"/>
+<text x="406" y="200" font-size="38" fill="#ffffff" font-weight="700">Tg</text>
+<text x="406" y="229" font-size="16" fill="#ffffff" >Toggle</text>
+<text x="556" y="181" font-size="15" fill="#ffffff" text-anchor="end">11</text>
+<rect x="391" y="261" width="178" height="90" rx="6" fill="none" stroke="#8a3f8f" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="406" y="307" font-size="38" fill="#20252d" font-weight="700">Ch</text>
+<text x="406" y="336" font-size="16" fill="#20252d" >Choice</text>
+<text x="556" y="288" font-size="15" fill="#59636e" text-anchor="end">12</text>
+<rect x="391" y="368" width="178" height="90" rx="6" fill="none" stroke="#8a3f8f" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="406" y="414" font-size="38" fill="#20252d" font-weight="700">Dp</text>
+<text x="406" y="443" font-size="16" fill="#20252d" >DatePicker</text>
+<text x="556" y="395" font-size="15" fill="#59636e" text-anchor="end">13</text>
+<rect x="391" y="475" width="178" height="90" rx="6" fill="none" stroke="#8a3f8f" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="406" y="521" font-size="38" fill="#20252d" font-weight="700">Sl</text>
+<text x="406" y="550" font-size="16" fill="#20252d" >Slider</text>
+<text x="556" y="502" font-size="15" fill="#59636e" text-anchor="end">14</text>
+<text x="585" y="22" font-size="18" fill="#20252d" font-weight="650">Actions</text>
+<rect x="585" y="46" width="180" height="92" rx="6" fill="#2f62c9"/>
+<text x="601" y="93" font-size="38" fill="#ffffff" font-weight="700">Ac</text>
+<text x="601" y="122" font-size="16" fill="#ffffff" >Action</text>
+<text x="751" y="74" font-size="15" fill="#ffffff" text-anchor="end">15</text>
+<rect x="586" y="154" width="178" height="90" rx="6" fill="none" stroke="#2f62c9" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="601" y="200" font-size="38" fill="#20252d" font-weight="700">Me</text>
+<text x="601" y="229" font-size="16" fill="#20252d" >Menu</text>
+<text x="751" y="181" font-size="15" fill="#59636e" text-anchor="end">16</text>
+<rect x="586" y="261" width="178" height="90" rx="6" fill="none" stroke="#2f62c9" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="601" y="307" font-size="38" fill="#20252d" font-weight="700">Co</text>
+<text x="601" y="336" font-size="16" fill="#20252d" >Confirm</text>
+<text x="751" y="288" font-size="15" fill="#59636e" text-anchor="end">17</text>
+<text x="780" y="22" font-size="18" fill="#20252d" font-weight="650">States</text>
+<rect x="780" y="46" width="180" height="92" rx="6" fill="#59636e"/>
+<text x="796" y="93" font-size="38" fill="#ffffff" font-weight="700">Lo</text>
+<text x="796" y="122" font-size="16" fill="#ffffff" >Loading</text>
+<text x="946" y="74" font-size="15" fill="#ffffff" text-anchor="end">18</text>
+<rect x="780" y="153" width="180" height="92" rx="6" fill="#59636e"/>
+<text x="796" y="200" font-size="38" fill="#ffffff" font-weight="700">Em</text>
+<text x="796" y="229" font-size="16" fill="#ffffff" >Empty</text>
+<text x="946" y="181" font-size="15" fill="#ffffff" text-anchor="end">19</text>
+<rect x="780" y="260" width="180" height="92" rx="6" fill="#59636e"/>
+<text x="796" y="307" font-size="38" fill="#ffffff" font-weight="700">Fa</text>
+<text x="796" y="336" font-size="16" fill="#ffffff" >Failed</text>
+<text x="946" y="288" font-size="15" fill="#ffffff" text-anchor="end">20</text>
+<rect x="585" y="438" width="18" height="18" rx="4" fill="#2f62c9"/>
+<text x="615" y="453" font-size="16" fill="#20252d" >Works in the core</text>
+<rect x="586" y="471" width="16" height="16" rx="4" fill="none" stroke="#59636e" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="615" y="485" font-size="16" fill="#20252d" >Designed</text>
+<text x="585" y="518" font-size="15" fill="#59636e" >The number is the component's tag on the wire.</text>
+</svg>
