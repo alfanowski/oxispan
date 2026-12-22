@@ -75,11 +75,18 @@ final class PageController: UICollectionViewController, Owner {
         let wanted = Array(node.children).last { $0.kind == .notice }
         guard wanted?.id != noticeController?.node.id else { return }
         if let noticeController {
-            noticeController.stop()
-            noticeController.willMove(toParent: nil)
-            noticeController.view.removeFromSuperview()
-            noticeController.removeFromParent()
             self.noticeController = nil
+            noticeController.stop()
+            let remove = {
+                noticeController.willMove(toParent: nil)
+                noticeController.view.removeFromSuperview()
+                noticeController.removeFromParent()
+            }
+            if noticeController.view.alpha == 0 {
+                remove()
+            } else {
+                UIView.animate(withDuration: 0.25, animations: { noticeController.view.alpha = 0 }) { _ in remove() }
+            }
         }
         guard let wanted else { return }
         let controller = NoticeController(wanted, renderer: renderer) { [weak self] id in

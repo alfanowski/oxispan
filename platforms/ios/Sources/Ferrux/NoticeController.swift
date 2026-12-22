@@ -9,15 +9,19 @@ final class NoticeController: UIViewController, Owner {
     let node: Node
     private unowned let renderer: Renderer
     private let onLeave: (NodeId) -> Void
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let blur: UIVisualEffectView = {
+        let effect: UIVisualEffect = if #available(iOS 26.0, *) {
+            UIGlassEffect(style: .regular)
+        } else {
+            UIBlurEffect(style: .systemChromeMaterial)
+        }
+        return UIVisualEffectView(effect: effect)
+    }()
     private let label = UILabel()
     private let actionButton = UIButton(configuration: .plain())
     private let closeButton = UIButton(configuration: .plain())
     private let stack = UIStackView()
-    private let clock = ContinuousClock()
-    private var remaining = NoticeController.lifetime
     private var running: Task<Void, Never>?
-    private var runningSince: ContinuousClock.Instant?
     private var dismissed = false
     private var content = ""
     private var announced = ""
@@ -37,6 +41,7 @@ final class NoticeController: UIViewController, Owner {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.alpha = 0
         blur.clipsToBounds = true
         blur.layer.cornerRadius = 14
         blur.layer.cornerCurve = .continuous
@@ -79,10 +84,10 @@ final class NoticeController: UIViewController, Owner {
             stack.trailingAnchor.constraint(equalTo: margins.trailingAnchor),
         ])
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(resignedActive), name: UIApplication.willResignActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
-        center.addObserver(self, selector: #selector(accessibilityChanged), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
-        center.addObserver(self, selector: #selector(accessibilityChanged), name: UIAccessibility.switchControlStatusDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(syncTimer), name: UIApplication.willResignActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(syncTimer), name: UIApplication.didBecomeActiveNotification, object: nil)
+        center.addObserver(self, selector: #selector(syncTimer), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+        center.addObserver(self, selector: #selector(syncTimer), name: UIAccessibility.switchControlStatusDidChangeNotification, object: nil)
         refresh()
     }
 
@@ -90,11 +95,12 @@ final class NoticeController: UIViewController, Owner {
         super.viewDidAppear(animated)
         announce()
         syncTimer()
+        UIView.animate(withDuration: 0.25) { self.view.alpha = 1 }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        pauseTimer()
+        syncTimer()
     }
 
     func update(_ changes: Changes) {
@@ -102,8 +108,6 @@ final class NoticeController: UIViewController, Owner {
         let before = content
         refresh()
         guard content != before else { return }
-        pauseTimer()
-        remaining = Self.lifetime
         syncTimer()
         if UIApplication.shared.applicationState == .active, viewIfLoaded?.window != nil {
             announce()
@@ -113,7 +117,6 @@ final class NoticeController: UIViewController, Owner {
     func stop() {
         running?.cancel()
         running = nil
-        runningSince = nil
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -152,64 +155,30 @@ final class NoticeController: UIViewController, Owner {
         UIAccessibility.post(notification: .announcement, argument: content)
     }
 
-    private func syncTimer() {
-        guard !dismissed else { return }
+    /// Starts the wait while the notice is on screen, the app is active and no
+    /// assistive technology reads it; otherwise cancels it.
+    @objc private func syncTimer() {
+        running?.cancel()
+        running = nil
         let onScreen = viewIfLoaded?.window != nil && UIApplication.shared.applicationState == .active
         let needsTime = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
-        guard onScreen, !needsTime else {
-            pauseTimer()
-            return
-        }
-        guard running == nil else { return }
-        guard remaining > .zero else {
-            dismiss()
-            return
-        }
-        let left = remaining
-        runningSince = clock.now
+        guard onScreen, !needsTime else { return }
         running = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: left)
+            try? await Task.sleep(for: Self.lifetime)
             guard let self, !Task.isCancelled else { return }
-            self.expire()
+            self.dismiss()
         }
-    }
-
-    private func pauseTimer() {
-        guard let running else { return }
-        running.cancel()
-        self.running = nil
-        if let runningSince {
-            let elapsed = clock.now - runningSince
-            remaining = remaining > elapsed ? remaining - elapsed : .zero
-        }
-        runningSince = nil
-    }
-
-    private func expire() {
-        running = nil
-        runningSince = nil
-        remaining = .zero
-        dismiss()
     }
 
     private func dismiss() {
         guard !dismissed else { return }
         dismissed = true
         stop()
-        view.isHidden = true
-        onLeave(node.id)
-    }
-
-    @objc private func resignedActive() {
-        pauseTimer()
-    }
-
-    @objc private func becameActive() {
-        syncTimer()
-        if viewIfLoaded?.window != nil { announce() }
-    }
-
-    @objc private func accessibilityChanged() {
-        syncTimer()
+        UIView.animate(withDuration: 0.25, animations: {
+            self.view.alpha = 0
+        }, completion: { _ in
+            self.view.isHidden = true
+            self.onLeave(self.node.id)
+        })
     }
 }

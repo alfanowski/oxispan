@@ -99,7 +99,7 @@ Properties carry meaning too.
 | `badge` | How many things wait inside; zero shows nothing | A red circle |
 | `refresh` | Whether a collection can be pulled to ask for it again, and whether that is under way | A pull control |
 | `tip` | Help for whoever has not used it yet | A tooltip style |
-| `actions` | What swiping a row offers, also as VoiceOver custom actions | Gesture buttons alone |
+| `actions` | What swiping a row offers, or its context menu in a grid or carousel, also as VoiceOver custom actions | Gesture buttons alone |
 | `on` | Whether a toggle or toggle action is on | A tint |
 | `range`, `step` | What a value goes between, and by how much | A size |
 | `amount`, `span`, `period` | Where a value, span or range is | A position |
@@ -122,8 +122,8 @@ the picture of a grid or carousel cell. When a page has several refreshable coll
 one pull asks all of them and the page is refreshing while any of them is.
 
 A `notice` can be dismissed by hand, by its action, or by the escape gesture. Its time
-runs only while it is visible and the app is active, and stops while VoiceOver or Switch
-Control is running.
+runs only while it is visible, the app is active and no screen reader or switch control
+is running; an interruption starts the whole wait again.
 
 ## Rules the compiler enforces
 
