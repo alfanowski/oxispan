@@ -48,7 +48,7 @@ worth adding only when a measurement asks for it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../figures/change-dark.svg">
-  <img src="../figures/change-light.svg" alt="Changing one row sends 15 or 16 bytes whether the list has 10 rows or 10,000. Sending the whole page again would take 368,335 bytes at 10,000 rows." width="100%">
+  <img src="../figures/change-light.svg" alt="Changing one row sends 15 or 16 bytes whether the list has 10 rows or 10,000. Sending the whole page again would take 368,336 bytes at 10,000 rows." width="100%">
 </picture>
 
 A list compares items, not views. Items are matched by key; `row` is called again only

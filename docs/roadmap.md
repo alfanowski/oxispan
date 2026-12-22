@@ -64,7 +64,7 @@ this part.
 
 *Would someone choose it?*
 
-- The 52 words left in the [catalogue](catalog/README.md)
+- The six words left in the [catalogue](catalog/README.md)
 - Hot reload
 - Deep links, state restored after the system kills the app
 - Errors that name the page and the component

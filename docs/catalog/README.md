@@ -14,10 +14,11 @@ and the place.
 
 | | Words | |
 | --- | --- | --- |
-| In the core | 39 | Implemented and tested in Rust. See the [vocabulary](../spec/vocabulary.md) |
-| To write, on both systems | 14 | Badge, editor, grid, map, pages, pay, progress, refresh, search, split, swipe actions, tip, video, web |
-| To write, mostly iOS | 13 | Calendar, collaboration, color picker, drawing, font picker, games, identity, link preview, location button, music subscription, paste, shared album, stepper |
-| To write, mostly Android | 7 | Carousel, date range, filters, notice, range slider, toggle action, tokens |
+| On both systems | 53 | See the [vocabulary](../spec/vocabulary.md) |
+| On iOS only | 12 | Calendar, color picker, current location, dictionary, drawing, font picker, link preview, look around, paste, show place, stepper, video editor |
+| On Android only | 2 | Date range, range slider |
+| Not written yet | 6 | Pay, which needs [a design of its own](../decisions/0008-asking-the-system.md); collaboration, games, identity, music subscription and shared album, which belong to services of Apple's |
 
-"In the core" does not mean on a phone: no renderer exists yet. A word that only one system has
-follows [decision 7](../decisions/0007-every-native-component.md).
+"Written" means in the core, with tests, and in the renderer of every system that has it. The
+renderers have not proved themselves on a phone yet. A word that only one system has follows
+[decision 7](../decisions/0007-every-native-component.md).

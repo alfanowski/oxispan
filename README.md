@@ -45,8 +45,8 @@ No padding, no fonts, no colours, and [no way to add them](docs/decisions/0002-n
 Forget to say what an empty list shows, and it does not compile.
 
 > [!IMPORTANT]
-> **You cannot build an app with this yet.** The Rust core works and is tested. The iOS and
-> Android renderers are not written.
+> **Not ready for your app yet.** The Rust core works and is tested. The iOS and Android renderers
+> are written, and have still to prove themselves on a phone.
 
 ## How it works
 
@@ -97,15 +97,15 @@ The handler runs, the effect runs, and one operation comes back:
 07 33 20 6e 6f 74 65 73        "3 notes"
 ```
 
-There are five operations in all: `Create`, `Set`, `Clear`, `Place` and `Remove`. No JSON, no
-reflection, and no generated code to keep in step. A test holds these very bytes.
+There are five operations in all: `Create`, `Set`, `Clear`, `Place` and `Remove`. No JSON and no
+reflection. A test holds these very bytes.
 [The whole protocol](docs/spec/protocol.md) fits on one page.
 
 ### 3. The cost follows the change
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/change-dark.svg">
-  <img src="docs/figures/change-light.svg" alt="Changing one row sends 15 or 16 bytes whether the list has 10 rows or 10,000. Sending the whole page again would take 368,335 bytes at 10,000 rows." width="100%">
+  <img src="docs/figures/change-light.svg" alt="Changing one row sends 15 or 16 bytes whether the list has 10 rows or 10,000. Sending the whole page again would take 368,336 bytes at 10,000 rows." width="100%">
 </picture>
 
 Rows are matched by key, and a row is described again only if its data changed. When a list is
@@ -144,24 +144,51 @@ counts its own edits, each write carries the count it was based on, and
 | What a list shows when it is empty, or fails | A compile error |
 | What the user can do after a failure | A compile error |
 | What a picture shows, for whoever cannot see it | A compile error |
+| What Android shows in place of a component only iOS has, or the reverse | A compile error |
+| To draw a component of your own on one of the two systems | A build error |
 | To stay on the core thread with a signal | A compile error |
 
 ## The elements
 
-These 21 components are written and tested in the core:
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/components-dark.svg">
-  <img src="docs/figures/components-light.svg" alt="The 21 components in five families: structure, content, input, actions and states. All of them work in the core." width="100%">
+  <img src="docs/figures/components-light.svg" alt="The 67 words of the vocabulary as a periodic table, in seven families: structure, content, input, actions, states, views and the system. Fourteen exist on one system only, and say so. Six more are still to be written, and one place is for components of your own." width="100%">
 </picture>
 
-They are the beginning. **The goal is every native component of both systems**, and that list is
-not written from memory: 124 views and controllers from the iOS SDK and 219 composables from
-Material 3 and Compose Foundation, each with its place in the [catalogue](docs/catalog/README.md).
-Together they make 73 words, since many are the same meaning in a different look.
+**The goal is every native component of both systems**, and that list is not written from memory:
+124 views and controllers from the iOS SDK and 219 composables from Material 3 and Compose
+Foundation, each with its place in the [catalogue](docs/catalog/README.md). Together they make 73
+words, since many are the same meaning in a different look. 67 are written.
 
-When only one system has a component, its word will ask what to show on the other.
-[Ferrux will not guess](docs/decisions/0007-every-native-component.md).
+### When only one system has it
+
+iOS has a stepper and Android does not. Ferrux [will not guess](docs/decisions/0007-every-native-component.md)
+what to show there, so it asks you:
+
+```rust
+stepper("Copies", 1..=20, &copies)
+    .elsewhere(slider("Copies", 1.0..=20.0, &amount).step(1.0))
+```
+
+Leave the second line out and it does not compile. If the answer is nothing, `.nowhere_else()`
+says so on purpose.
+
+### When the system has the whole screen
+
+Picking a photo, scanning a page, signing in: each system already has a screen for it, and people
+already know it. All of them are one shape. You ask, and one outcome comes back:
+
+```rust
+ask("Scan a page", scan(), move |outcome| match outcome {
+    Outcome::Done(pages) => attach(pages),
+    Outcome::Cancelled => {}
+    Outcome::Refused(_) => problem.set(true),
+})
+.symbol(Symbol::Camera)
+```
+
+The type of `pages` follows from `scan()`. What asks is an ordinary action: it goes in a bar, in a
+menu or on a row, and [everything else](docs/decisions/0008-asking-the-system.md) is the system's.
 
 ## Your own components
 
@@ -172,9 +199,29 @@ When only one system has a component, its word will ask what to show on the othe
 | Scales, geometry, state, what a touch means | Rust | Once |
 | Pixels, gestures, animation, accessibility | Swift and Kotlin | Once each |
 
-The two sides meet in a typed contract. If one platform is missing, the app does not build. Both
-must mean the same thing, and each may feel at home. This part is
-[designed, not written](docs/spec/custom-components.md).
+The two sides meet in one declaration. This is a theatre's seating plan:
+
+```rust
+component! {
+    /// A theatre seen from above, to choose a seat.
+    pub struct SeatingPlan {
+        pub seats: Vec<Seat>,
+        pub columns: u32,
+        pub chosen: Option<u32>,
+    }
+
+    drawn {
+        ios: "../ios/App/SeatingPlanView.swift",
+        android: "../android/src/main/kotlin/dev/ferrux/theatre/SeatingPlanView.kt",
+    }
+    …
+}
+```
+
+From it come the Swift and the Kotlin types, and both drawings ask the same Rust where a seat is
+and which one is under a finger. If one of the two files is missing, the app does not build.
+[The guide](docs/spec/custom-components.md) goes through the whole of
+[the example](examples/theatre), and the [line chart](crates/chart) is made the same way.
 
 ## Where it stands
 
@@ -182,12 +229,14 @@ must mean the same thing, and each may feel at home. This part is
 | --- | --- |
 | Signals, effects, the core thread | Written and tested |
 | Wire protocol | Written and tested, corrupted messages included |
-| First 21 components, in the core | Written and tested |
+| 67 of the 73 words, in the core | Written and tested |
 | Reference renderer, without a screen | Written and tested |
-| iOS renderer, in UIKit | Next |
-| Android renderer, in Jetpack Compose | Not started |
-| The other 52 words | Not started |
-| Custom components, hot reload | Designed |
+| iOS renderer, in UIKit | Written, its tests not run yet |
+| Android renderer, in Jetpack Compose | Written, its tests not run yet |
+| Custom components, and a line chart made of one | Written, tested in the core |
+| Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
+| Hot reload | Designed |
+| [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it
 
@@ -217,24 +266,30 @@ App
 ```text
 ferrux
 ├── crates
-│   ├── ui          the components: what an app imports
-│   ├── core        signals and effects
-│   ├── protocol    what crosses to the renderers
-│   └── headless    the reference renderer, without a screen
+│   ├── ui            the components: what an app imports
+│   ├── core          signals and effects
+│   ├── protocol      what crosses to the renderers
+│   ├── ffi           the way across, and the only unsafe code
+│   ├── chart         a line chart, as a component of its own
+│   └── headless      the reference renderer, without a screen
 ├── platforms
-│   ├── ios         UIKit: not started
-│   └── android     Jetpack Compose: not started
+│   ├── ios           UIKit, as a Swift package
+│   └── android       Jetpack Compose, as a Gradle library
 ├── examples
-│   └── notes       the app above
+│   ├── notes         the app above
+│   └── theatre       a component of its own, and a chart
 ├── docs
-│   ├── catalog     every native component, and where it goes
-│   ├── spec        precise enough to write a renderer from
-│   ├── decisions   why it is this way, and what would change our mind
+│   ├── catalog       every native component, and where it goes
+│   ├── spec          precise enough to write a renderer from
+│   ├── decisions     why it is this way, and what would change our mind
 │   └── roadmap.md
 └── tools
-    ├── check       everything CI checks, in one command
-    ├── catalog     looks for native components we forgot
-    └── figures     draws the pictures on this page from the real code
+    ├── check         everything CI checks, in one command
+    ├── check-ios     builds and tests the iOS side, on a simulator
+    ├── check-android the same for Android
+    ├── bindings      writes the Swift and Kotlin of a custom component
+    ├── catalog       looks for native components we forgot
+    └── figures       draws the pictures on this page from the real code
 ```
 
 ## Is it for you?

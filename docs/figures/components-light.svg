@@ -1,92 +1,314 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 580" width="960" height="580" role="img" aria-label="The 21 components in five families, all working in the core" font-family="ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<text x="0" y="22" font-size="18" fill="#20252d" font-weight="650">Structure</text>
-<rect x="0" y="46" width="180" height="92" rx="6" fill="#d99a1c"/>
-<text x="16" y="93" font-size="38" fill="#14181f" font-weight="700">Ap</text>
-<text x="16" y="122" font-size="16" fill="#14181f" >App</text>
-<text x="166" y="74" font-size="15" fill="#14181f" text-anchor="end">0</text>
-<rect x="0" y="153" width="180" height="92" rx="6" fill="#d99a1c"/>
-<text x="16" y="200" font-size="38" fill="#14181f" font-weight="700">Tb</text>
-<text x="16" y="229" font-size="16" fill="#14181f" >Tabs</text>
-<text x="166" y="181" font-size="15" fill="#14181f" text-anchor="end">1</text>
-<rect x="0" y="260" width="180" height="92" rx="6" fill="#d99a1c"/>
-<text x="16" y="307" font-size="38" fill="#14181f" font-weight="700">St</text>
-<text x="16" y="336" font-size="16" fill="#14181f" >Stack</text>
-<text x="166" y="288" font-size="15" fill="#14181f" text-anchor="end">2</text>
-<rect x="0" y="367" width="180" height="92" rx="6" fill="#d99a1c"/>
-<text x="16" y="414" font-size="38" fill="#14181f" font-weight="700">Pg</text>
-<text x="16" y="443" font-size="16" fill="#14181f" >Page</text>
-<text x="166" y="395" font-size="15" fill="#14181f" text-anchor="end">3</text>
-<rect x="0" y="474" width="180" height="92" rx="6" fill="#d99a1c"/>
-<text x="16" y="521" font-size="38" fill="#14181f" font-weight="700">Sh</text>
-<text x="16" y="550" font-size="16" fill="#14181f" >Sheet</text>
-<text x="166" y="502" font-size="15" fill="#14181f" text-anchor="end">4</text>
-<text x="195" y="22" font-size="18" fill="#20252d" font-weight="650">Content</text>
-<rect x="195" y="46" width="180" height="92" rx="6" fill="#c2512b"/>
-<text x="211" y="93" font-size="38" fill="#ffffff" font-weight="700">Se</text>
-<text x="211" y="122" font-size="16" fill="#ffffff" >Section</text>
-<text x="361" y="74" font-size="15" fill="#ffffff" text-anchor="end">5</text>
-<rect x="195" y="153" width="180" height="92" rx="6" fill="#c2512b"/>
-<text x="211" y="200" font-size="38" fill="#ffffff" font-weight="700">Li</text>
-<text x="211" y="229" font-size="16" fill="#ffffff" >List</text>
-<text x="361" y="181" font-size="15" fill="#ffffff" text-anchor="end">6</text>
-<rect x="195" y="260" width="180" height="92" rx="6" fill="#c2512b"/>
-<text x="211" y="307" font-size="38" fill="#ffffff" font-weight="700">Ro</text>
-<text x="211" y="336" font-size="16" fill="#ffffff" >Row</text>
-<text x="361" y="288" font-size="15" fill="#ffffff" text-anchor="end">7</text>
-<rect x="195" y="367" width="180" height="92" rx="6" fill="#c2512b"/>
-<text x="211" y="414" font-size="38" fill="#ffffff" font-weight="700">Tx</text>
-<text x="211" y="443" font-size="16" fill="#ffffff" >Text</text>
-<text x="361" y="395" font-size="15" fill="#ffffff" text-anchor="end">8</text>
-<rect x="195" y="474" width="180" height="92" rx="6" fill="#c2512b"/>
-<text x="211" y="521" font-size="38" fill="#ffffff" font-weight="700">Im</text>
-<text x="211" y="550" font-size="16" fill="#ffffff" >Image</text>
-<text x="361" y="502" font-size="15" fill="#ffffff" text-anchor="end">9</text>
-<text x="390" y="22" font-size="18" fill="#20252d" font-weight="650">Input</text>
-<rect x="390" y="46" width="180" height="92" rx="6" fill="#8a3f8f"/>
-<text x="406" y="93" font-size="38" fill="#ffffff" font-weight="700">Fi</text>
-<text x="406" y="122" font-size="16" fill="#ffffff" >Field</text>
-<text x="556" y="74" font-size="15" fill="#ffffff" text-anchor="end">10</text>
-<rect x="390" y="153" width="180" height="92" rx="6" fill="#8a3f8f"/>
-<text x="406" y="200" font-size="38" fill="#ffffff" font-weight="700">Tg</text>
-<text x="406" y="229" font-size="16" fill="#ffffff" >Toggle</text>
-<text x="556" y="181" font-size="15" fill="#ffffff" text-anchor="end">11</text>
-<rect x="390" y="260" width="180" height="92" rx="6" fill="#8a3f8f"/>
-<text x="406" y="307" font-size="38" fill="#ffffff" font-weight="700">Ch</text>
-<text x="406" y="336" font-size="16" fill="#ffffff" >Choice</text>
-<text x="556" y="288" font-size="15" fill="#ffffff" text-anchor="end">12</text>
-<rect x="390" y="367" width="180" height="92" rx="6" fill="#8a3f8f"/>
-<text x="406" y="414" font-size="38" fill="#ffffff" font-weight="700">Dp</text>
-<text x="406" y="443" font-size="16" fill="#ffffff" >DatePicker</text>
-<text x="556" y="395" font-size="15" fill="#ffffff" text-anchor="end">13</text>
-<rect x="390" y="474" width="180" height="92" rx="6" fill="#8a3f8f"/>
-<text x="406" y="521" font-size="38" fill="#ffffff" font-weight="700">Sl</text>
-<text x="406" y="550" font-size="16" fill="#ffffff" >Slider</text>
-<text x="556" y="502" font-size="15" fill="#ffffff" text-anchor="end">14</text>
-<text x="585" y="22" font-size="18" fill="#20252d" font-weight="650">Actions</text>
-<rect x="585" y="46" width="180" height="92" rx="6" fill="#2f62c9"/>
-<text x="601" y="93" font-size="38" fill="#ffffff" font-weight="700">Ac</text>
-<text x="601" y="122" font-size="16" fill="#ffffff" >Action</text>
-<text x="751" y="74" font-size="15" fill="#ffffff" text-anchor="end">15</text>
-<rect x="585" y="153" width="180" height="92" rx="6" fill="#2f62c9"/>
-<text x="601" y="200" font-size="38" fill="#ffffff" font-weight="700">Me</text>
-<text x="601" y="229" font-size="16" fill="#ffffff" >Menu</text>
-<text x="751" y="181" font-size="15" fill="#ffffff" text-anchor="end">16</text>
-<rect x="585" y="260" width="180" height="92" rx="6" fill="#2f62c9"/>
-<text x="601" y="307" font-size="38" fill="#ffffff" font-weight="700">Co</text>
-<text x="601" y="336" font-size="16" fill="#ffffff" >Confirm</text>
-<text x="751" y="288" font-size="15" fill="#ffffff" text-anchor="end">17</text>
-<text x="780" y="22" font-size="18" fill="#20252d" font-weight="650">States</text>
-<rect x="780" y="46" width="180" height="92" rx="6" fill="#59636e"/>
-<text x="796" y="93" font-size="38" fill="#ffffff" font-weight="700">Lo</text>
-<text x="796" y="122" font-size="16" fill="#ffffff" >Loading</text>
-<text x="946" y="74" font-size="15" fill="#ffffff" text-anchor="end">18</text>
-<rect x="780" y="153" width="180" height="92" rx="6" fill="#59636e"/>
-<text x="796" y="200" font-size="38" fill="#ffffff" font-weight="700">Em</text>
-<text x="796" y="229" font-size="16" fill="#ffffff" >Empty</text>
-<text x="946" y="181" font-size="15" fill="#ffffff" text-anchor="end">19</text>
-<rect x="780" y="260" width="180" height="92" rx="6" fill="#59636e"/>
-<text x="796" y="307" font-size="38" fill="#ffffff" font-weight="700">Fa</text>
-<text x="796" y="336" font-size="16" fill="#ffffff" >Failed</text>
-<text x="946" y="288" font-size="15" fill="#ffffff" text-anchor="end">20</text>
-<text x="585" y="453" font-size="15" fill="#59636e" >The number is the component's tag on the wire.</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 806" width="960" height="806" role="img" aria-label="The 67 words of the vocabulary in 7 families, like a periodic table. 6 more are still to be written, and one is for components of your own." font-family="ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
+<text x="0" y="104" font-size="16" fill="#20252d" font-weight="650">Structure</text>
+<rect x="0" y="118" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="162" font-size="28" fill="#14181f" font-weight="700">Ap</text>
+<text x="9" y="181" font-size="12" fill="#14181f" >App</text>
+<text x="79.8" y="135" font-size="11" fill="#14181f" text-anchor="end">1</text>
+<rect x="0" y="200" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="244" font-size="28" fill="#14181f" font-weight="700">Tb</text>
+<text x="9" y="263" font-size="12" fill="#14181f" >Tabs</text>
+<text x="79.8" y="217" font-size="11" fill="#14181f" text-anchor="end">2</text>
+<rect x="0" y="282" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="326" font-size="28" fill="#14181f" font-weight="700">St</text>
+<text x="9" y="345" font-size="12" fill="#14181f" >Stack</text>
+<text x="79.8" y="299" font-size="11" fill="#14181f" text-anchor="end">3</text>
+<rect x="0" y="364" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="408" font-size="28" fill="#14181f" font-weight="700">Sp</text>
+<text x="9" y="427" font-size="12" fill="#14181f" >Split</text>
+<text x="79.8" y="381" font-size="11" fill="#14181f" text-anchor="end">4</text>
+<rect x="0" y="446" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="490" font-size="28" fill="#14181f" font-weight="700">Pp</text>
+<text x="9" y="509" font-size="12" fill="#14181f" >Pages</text>
+<text x="79.8" y="463" font-size="11" fill="#14181f" text-anchor="end">5</text>
+<rect x="0" y="528" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="572" font-size="28" fill="#14181f" font-weight="700">Pg</text>
+<text x="9" y="591" font-size="12" fill="#14181f" >Page</text>
+<text x="79.8" y="545" font-size="11" fill="#14181f" text-anchor="end">6</text>
+<rect x="0" y="610" width="88.8" height="74" rx="6" fill="#d99a1c"/>
+<text x="9" y="654" font-size="28" fill="#14181f" font-weight="700">Sh</text>
+<text x="9" y="673" font-size="12" fill="#14181f" >Sheet</text>
+<text x="79.8" y="627" font-size="11" fill="#14181f" text-anchor="end">7</text>
+<text x="96.8" y="22" font-size="16" fill="#20252d" font-weight="650">Content</text>
+<rect x="96.8" y="36" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="80" font-size="28" fill="#14181f" font-weight="700">Se</text>
+<text x="105.8" y="99" font-size="12" fill="#14181f" >Section</text>
+<text x="176.6" y="53" font-size="11" fill="#14181f" text-anchor="end">8</text>
+<rect x="96.8" y="118" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="162" font-size="28" fill="#14181f" font-weight="700">Li</text>
+<text x="105.8" y="181" font-size="12" fill="#14181f" >List</text>
+<text x="176.6" y="135" font-size="11" fill="#14181f" text-anchor="end">9</text>
+<rect x="96.8" y="200" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="244" font-size="28" fill="#14181f" font-weight="700">Gr</text>
+<text x="105.8" y="263" font-size="12" fill="#14181f" >Grid</text>
+<text x="176.6" y="217" font-size="11" fill="#14181f" text-anchor="end">10</text>
+<rect x="96.8" y="282" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="326" font-size="28" fill="#14181f" font-weight="700">Ca</text>
+<text x="105.8" y="345" font-size="12" fill="#14181f" >Carousel</text>
+<text x="176.6" y="299" font-size="11" fill="#14181f" text-anchor="end">11</text>
+<rect x="96.8" y="364" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="408" font-size="28" fill="#14181f" font-weight="700">Ro</text>
+<text x="105.8" y="427" font-size="12" fill="#14181f" >Row</text>
+<text x="176.6" y="381" font-size="11" fill="#14181f" text-anchor="end">12</text>
+<rect x="96.8" y="446" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="490" font-size="28" fill="#14181f" font-weight="700">Tx</text>
+<text x="105.8" y="509" font-size="12" fill="#14181f" >Text</text>
+<text x="176.6" y="463" font-size="11" fill="#14181f" text-anchor="end">13</text>
+<rect x="96.8" y="528" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="572" font-size="28" fill="#14181f" font-weight="700">Im</text>
+<text x="105.8" y="591" font-size="12" fill="#14181f" >Image</text>
+<text x="176.6" y="545" font-size="11" fill="#14181f" text-anchor="end">14</text>
+<rect x="96.8" y="610" width="88.8" height="74" rx="6" fill="#d18221"/>
+<text x="105.8" y="654" font-size="28" fill="#14181f" font-weight="700">Bd</text>
+<text x="105.8" y="673" font-size="12" fill="#14181f" >Badge</text>
+<text x="176.6" y="627" font-size="11" fill="#14181f" text-anchor="end">15</text>
+<text x="193.6" y="22" font-size="16" fill="#20252d" font-weight="650">Input</text>
+<rect x="193.6" y="36" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="80" font-size="28" fill="#14181f" font-weight="700">Fi</text>
+<text x="202.6" y="99" font-size="12" fill="#14181f" >Field</text>
+<text x="273.4" y="53" font-size="11" fill="#14181f" text-anchor="end">16</text>
+<rect x="193.6" y="118" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="162" font-size="28" fill="#14181f" font-weight="700">Ed</text>
+<text x="202.6" y="181" font-size="12" fill="#14181f" >Editor</text>
+<text x="273.4" y="135" font-size="11" fill="#14181f" text-anchor="end">17</text>
+<rect x="193.6" y="200" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="244" font-size="28" fill="#14181f" font-weight="700">Sc</text>
+<text x="202.6" y="263" font-size="12" fill="#14181f" >Search</text>
+<text x="273.4" y="217" font-size="11" fill="#14181f" text-anchor="end">18</text>
+<rect x="193.6" y="282" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="326" font-size="28" fill="#14181f" font-weight="700">Tg</text>
+<text x="202.6" y="345" font-size="12" fill="#14181f" >Toggle</text>
+<text x="273.4" y="299" font-size="11" fill="#14181f" text-anchor="end">19</text>
+<rect x="193.6" y="364" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="408" font-size="28" fill="#14181f" font-weight="700">Ch</text>
+<text x="202.6" y="427" font-size="12" fill="#14181f" >Choice</text>
+<text x="273.4" y="381" font-size="11" fill="#14181f" text-anchor="end">20</text>
+<rect x="193.6" y="446" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="490" font-size="28" fill="#14181f" font-weight="700">Ft</text>
+<text x="202.6" y="509" font-size="12" fill="#14181f" >Filters</text>
+<text x="273.4" y="463" font-size="11" fill="#14181f" text-anchor="end">21</text>
+<rect x="193.6" y="528" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="572" font-size="28" fill="#14181f" font-weight="700">Tk</text>
+<text x="202.6" y="591" font-size="12" fill="#14181f" >Tokens</text>
+<text x="273.4" y="545" font-size="11" fill="#14181f" text-anchor="end">22</text>
+<rect x="193.6" y="610" width="88.8" height="74" rx="6" fill="#ca6926"/>
+<text x="202.6" y="654" font-size="28" fill="#14181f" font-weight="700">Pt</text>
+<text x="202.6" y="673" font-size="12" fill="#14181f" >Paste</text>
+<text x="273.4" y="627" font-size="11" fill="#14181f" text-anchor="end">23</text>
+<text x="202.6" y="627" font-size="9" fill="#14181f" >iOS only</text>
+<rect x="290.4" y="36" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="80" font-size="28" fill="#ffffff" font-weight="700">Dp</text>
+<text x="299.4" y="99" font-size="12" fill="#ffffff" >DatePicker</text>
+<text x="370.2" y="53" font-size="11" fill="#ffffff" text-anchor="end">24</text>
+<rect x="290.4" y="118" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="162" font-size="28" fill="#ffffff" font-weight="700">Dr</text>
+<text x="299.4" y="181" font-size="12" fill="#ffffff" >DateRange</text>
+<text x="370.2" y="135" font-size="11" fill="#ffffff" text-anchor="end">25</text>
+<text x="299.4" y="135" font-size="9" fill="#ffffff" >Android only</text>
+<rect x="290.4" y="200" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="244" font-size="28" fill="#ffffff" font-weight="700">Cl</text>
+<text x="299.4" y="263" font-size="12" fill="#ffffff" >Calendar</text>
+<text x="370.2" y="217" font-size="11" fill="#ffffff" text-anchor="end">26</text>
+<text x="299.4" y="217" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="290.4" y="282" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="326" font-size="28" fill="#ffffff" font-weight="700">Sl</text>
+<text x="299.4" y="345" font-size="12" fill="#ffffff" >Slider</text>
+<text x="370.2" y="299" font-size="11" fill="#ffffff" text-anchor="end">27</text>
+<rect x="290.4" y="364" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="408" font-size="28" fill="#ffffff" font-weight="700">Rs</text>
+<text x="299.4" y="427" font-size="12" fill="#ffffff" >RangeSlider</text>
+<text x="370.2" y="381" font-size="11" fill="#ffffff" text-anchor="end">28</text>
+<text x="299.4" y="381" font-size="9" fill="#ffffff" >Android only</text>
+<rect x="290.4" y="446" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="490" font-size="28" fill="#ffffff" font-weight="700">Sr</text>
+<text x="299.4" y="509" font-size="12" fill="#ffffff" >Stepper</text>
+<text x="370.2" y="463" font-size="11" fill="#ffffff" text-anchor="end">29</text>
+<text x="299.4" y="463" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="290.4" y="528" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="572" font-size="28" fill="#ffffff" font-weight="700">Cp</text>
+<text x="299.4" y="591" font-size="12" fill="#ffffff" >ColorPicker</text>
+<text x="370.2" y="545" font-size="11" fill="#ffffff" text-anchor="end">30</text>
+<text x="299.4" y="545" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="290.4" y="610" width="88.8" height="74" rx="6" fill="#c2512b"/>
+<text x="299.4" y="654" font-size="28" fill="#ffffff" font-weight="700">Fp</text>
+<text x="299.4" y="673" font-size="12" fill="#ffffff" >FontPicker</text>
+<text x="370.2" y="627" font-size="11" fill="#ffffff" text-anchor="end">31</text>
+<text x="299.4" y="627" font-size="9" fill="#ffffff" >iOS only</text>
+<text x="387.2" y="186" font-size="16" fill="#20252d" font-weight="650">Actions</text>
+<rect x="387.2" y="200" width="88.8" height="74" rx="6" fill="#af4b4c"/>
+<text x="396.2" y="244" font-size="28" fill="#ffffff" font-weight="700">Ac</text>
+<text x="396.2" y="263" font-size="12" fill="#ffffff" >Action</text>
+<text x="467" y="217" font-size="11" fill="#ffffff" text-anchor="end">32</text>
+<rect x="387.2" y="282" width="88.8" height="74" rx="6" fill="#af4b4c"/>
+<text x="396.2" y="326" font-size="28" fill="#ffffff" font-weight="700">Ta</text>
+<text x="396.2" y="345" font-size="12" fill="#ffffff" >Toggle action</text>
+<text x="467" y="299" font-size="11" fill="#ffffff" text-anchor="end">33</text>
+<rect x="387.2" y="364" width="88.8" height="74" rx="6" fill="#af4b4c"/>
+<text x="396.2" y="408" font-size="28" fill="#ffffff" font-weight="700">Sw</text>
+<text x="396.2" y="427" font-size="12" fill="#ffffff" >Swipe action</text>
+<text x="467" y="381" font-size="11" fill="#ffffff" text-anchor="end">34</text>
+<rect x="387.2" y="446" width="88.8" height="74" rx="6" fill="#af4b4c"/>
+<text x="396.2" y="490" font-size="28" fill="#ffffff" font-weight="700">Me</text>
+<text x="396.2" y="509" font-size="12" fill="#ffffff" >Menu</text>
+<text x="467" y="463" font-size="11" fill="#ffffff" text-anchor="end">35</text>
+<rect x="387.2" y="528" width="88.8" height="74" rx="6" fill="#af4b4c"/>
+<text x="396.2" y="572" font-size="28" fill="#ffffff" font-weight="700">Co</text>
+<text x="396.2" y="591" font-size="12" fill="#ffffff" >Confirm</text>
+<text x="467" y="545" font-size="11" fill="#ffffff" text-anchor="end">36</text>
+<rect x="387.2" y="610" width="88.8" height="74" rx="6" fill="#af4b4c"/>
+<text x="396.2" y="654" font-size="28" fill="#ffffff" font-weight="700">Ti</text>
+<text x="396.2" y="673" font-size="12" fill="#ffffff" >Tip</text>
+<text x="467" y="627" font-size="11" fill="#ffffff" text-anchor="end">37</text>
+<text x="484" y="186" font-size="16" fill="#20252d" font-weight="650">States</text>
+<rect x="484" y="200" width="88.8" height="74" rx="6" fill="#9d456e"/>
+<text x="493" y="244" font-size="28" fill="#ffffff" font-weight="700">Lo</text>
+<text x="493" y="263" font-size="12" fill="#ffffff" >Loading</text>
+<text x="563.8" y="217" font-size="11" fill="#ffffff" text-anchor="end">38</text>
+<rect x="484" y="282" width="88.8" height="74" rx="6" fill="#9d456e"/>
+<text x="493" y="326" font-size="28" fill="#ffffff" font-weight="700">Pr</text>
+<text x="493" y="345" font-size="12" fill="#ffffff" >Progress</text>
+<text x="563.8" y="299" font-size="11" fill="#ffffff" text-anchor="end">39</text>
+<rect x="484" y="364" width="88.8" height="74" rx="6" fill="#9d456e"/>
+<text x="493" y="408" font-size="28" fill="#ffffff" font-weight="700">Re</text>
+<text x="493" y="427" font-size="12" fill="#ffffff" >Refresh</text>
+<text x="563.8" y="381" font-size="11" fill="#ffffff" text-anchor="end">40</text>
+<rect x="484" y="446" width="88.8" height="74" rx="6" fill="#9d456e"/>
+<text x="493" y="490" font-size="28" fill="#ffffff" font-weight="700">No</text>
+<text x="493" y="509" font-size="12" fill="#ffffff" >Notice</text>
+<text x="563.8" y="463" font-size="11" fill="#ffffff" text-anchor="end">41</text>
+<rect x="484" y="528" width="88.8" height="74" rx="6" fill="#9d456e"/>
+<text x="493" y="572" font-size="28" fill="#ffffff" font-weight="700">Em</text>
+<text x="493" y="591" font-size="12" fill="#ffffff" >Empty</text>
+<text x="563.8" y="545" font-size="11" fill="#ffffff" text-anchor="end">42</text>
+<rect x="484" y="610" width="88.8" height="74" rx="6" fill="#9d456e"/>
+<text x="493" y="654" font-size="28" fill="#ffffff" font-weight="700">Fa</text>
+<text x="493" y="673" font-size="12" fill="#ffffff" >Failed</text>
+<text x="563.8" y="627" font-size="11" fill="#ffffff" text-anchor="end">43</text>
+<text x="580.8" y="268" font-size="16" fill="#20252d" font-weight="650">Views</text>
+<rect x="580.8" y="282" width="88.8" height="74" rx="6" fill="#8a3f8f"/>
+<text x="589.8" y="326" font-size="28" fill="#ffffff" font-weight="700">We</text>
+<text x="589.8" y="345" font-size="12" fill="#ffffff" >Web</text>
+<text x="660.6" y="299" font-size="11" fill="#ffffff" text-anchor="end">44</text>
+<rect x="580.8" y="364" width="88.8" height="74" rx="6" fill="#8a3f8f"/>
+<text x="589.8" y="408" font-size="28" fill="#ffffff" font-weight="700">Vi</text>
+<text x="589.8" y="427" font-size="12" fill="#ffffff" >Video</text>
+<text x="660.6" y="381" font-size="11" fill="#ffffff" text-anchor="end">45</text>
+<rect x="580.8" y="446" width="88.8" height="74" rx="6" fill="#8a3f8f"/>
+<text x="589.8" y="490" font-size="28" fill="#ffffff" font-weight="700">Ma</text>
+<text x="589.8" y="509" font-size="12" fill="#ffffff" >Map</text>
+<text x="660.6" y="463" font-size="11" fill="#ffffff" text-anchor="end">46</text>
+<rect x="580.8" y="528" width="88.8" height="74" rx="6" fill="#8a3f8f"/>
+<text x="589.8" y="572" font-size="28" fill="#ffffff" font-weight="700">Lp</text>
+<text x="589.8" y="591" font-size="12" fill="#ffffff" >LinkPreview</text>
+<text x="660.6" y="545" font-size="11" fill="#ffffff" text-anchor="end">47</text>
+<text x="589.8" y="545" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="580.8" y="610" width="88.8" height="74" rx="6" fill="#8a3f8f"/>
+<text x="589.8" y="654" font-size="28" fill="#ffffff" font-weight="700">Dw</text>
+<text x="589.8" y="673" font-size="12" fill="#ffffff" >Drawing</text>
+<text x="660.6" y="627" font-size="11" fill="#ffffff" text-anchor="end">48</text>
+<text x="589.8" y="627" font-size="9" fill="#ffffff" >iOS only</text>
+<text x="677.6" y="104" font-size="16" fill="#20252d" font-weight="650">The system</text>
+<rect x="677.6" y="200" width="88.8" height="74" rx="6" fill="#6c4ba2"/>
+<text x="686.6" y="244" font-size="28" fill="#ffffff" font-weight="700">Si</text>
+<text x="686.6" y="263" font-size="12" fill="#ffffff" >sign_in</text>
+<text x="757.4" y="217" font-size="11" fill="#ffffff" text-anchor="end">49</text>
+<rect x="677.6" y="282" width="88.8" height="74" rx="6" fill="#6c4ba2"/>
+<text x="686.6" y="326" font-size="28" fill="#ffffff" font-weight="700">Ev</text>
+<text x="686.6" y="345" font-size="12" fill="#ffffff" >add_event</text>
+<text x="757.4" y="299" font-size="11" fill="#ffffff" text-anchor="end">50</text>
+<rect x="677.6" y="364" width="88.8" height="74" rx="6" fill="#6c4ba2"/>
+<text x="686.6" y="408" font-size="28" fill="#ffffff" font-weight="700">Ps</text>
+<text x="686.6" y="427" font-size="12" fill="#ffffff" >add_pass</text>
+<text x="757.4" y="381" font-size="11" fill="#ffffff" text-anchor="end">51</text>
+<rect x="677.6" y="446" width="88.8" height="74" rx="6" fill="#6c4ba2"/>
+<text x="686.6" y="490" font-size="28" fill="#ffffff" font-weight="700">Pc</text>
+<text x="686.6" y="509" font-size="12" fill="#ffffff" >pick_contact</text>
+<text x="757.4" y="463" font-size="11" fill="#ffffff" text-anchor="end">52</text>
+<rect x="677.6" y="528" width="88.8" height="74" rx="6" fill="#6c4ba2"/>
+<text x="686.6" y="572" font-size="28" fill="#ffffff" font-weight="700">Ct</text>
+<text x="686.6" y="591" font-size="12" fill="#ffffff" >show_contact</text>
+<text x="757.4" y="545" font-size="11" fill="#ffffff" text-anchor="end">53</text>
+<rect x="677.6" y="610" width="88.8" height="74" rx="6" fill="#6c4ba2"/>
+<text x="686.6" y="654" font-size="28" fill="#ffffff" font-weight="700">Lc</text>
+<text x="686.6" y="673" font-size="12" fill="#ffffff" >location</text>
+<text x="757.4" y="627" font-size="11" fill="#ffffff" text-anchor="end">54</text>
+<text x="686.6" y="627" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="774.4" y="200" width="88.8" height="74" rx="6" fill="#4d56b6"/>
+<text x="783.4" y="244" font-size="28" fill="#ffffff" font-weight="700">Sa</text>
+<text x="783.4" y="263" font-size="12" fill="#ffffff" >share</text>
+<text x="854.2" y="217" font-size="11" fill="#ffffff" text-anchor="end">55</text>
+<rect x="774.4" y="282" width="88.8" height="74" rx="6" fill="#4d56b6"/>
+<text x="783.4" y="326" font-size="28" fill="#ffffff" font-weight="700">Br</text>
+<text x="783.4" y="345" font-size="12" fill="#ffffff" >browse</text>
+<text x="854.2" y="299" font-size="11" fill="#ffffff" text-anchor="end">56</text>
+<rect x="774.4" y="364" width="88.8" height="74" rx="6" fill="#4d56b6"/>
+<text x="783.4" y="408" font-size="28" fill="#ffffff" font-weight="700">Mp</text>
+<text x="783.4" y="427" font-size="12" fill="#ffffff" >pick_media</text>
+<text x="854.2" y="381" font-size="11" fill="#ffffff" text-anchor="end">57</text>
+<rect x="774.4" y="446" width="88.8" height="74" rx="6" fill="#4d56b6"/>
+<text x="783.4" y="490" font-size="28" fill="#ffffff" font-weight="700">Tp</text>
+<text x="783.4" y="509" font-size="12" fill="#ffffff" >take_photo</text>
+<text x="854.2" y="463" font-size="11" fill="#ffffff" text-anchor="end">58</text>
+<rect x="774.4" y="528" width="88.8" height="74" rx="6" fill="#4d56b6"/>
+<text x="783.4" y="572" font-size="28" fill="#ffffff" font-weight="700">Pf</text>
+<text x="783.4" y="591" font-size="12" fill="#ffffff" >pick_file</text>
+<text x="854.2" y="545" font-size="11" fill="#ffffff" text-anchor="end">59</text>
+<rect x="774.4" y="610" width="88.8" height="74" rx="6" fill="#4d56b6"/>
+<text x="783.4" y="654" font-size="28" fill="#ffffff" font-weight="700">Sn</text>
+<text x="783.4" y="673" font-size="12" fill="#ffffff" >scan</text>
+<text x="854.2" y="627" font-size="11" fill="#ffffff" text-anchor="end">60</text>
+<rect x="871.2" y="118" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="162" font-size="28" fill="#ffffff" font-weight="700">Cm</text>
+<text x="880.2" y="181" font-size="12" fill="#ffffff" >mail</text>
+<text x="951" y="135" font-size="11" fill="#ffffff" text-anchor="end">61</text>
+<rect x="871.2" y="200" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="244" font-size="28" fill="#ffffff" font-weight="700">Ms</text>
+<text x="880.2" y="263" font-size="12" fill="#ffffff" >message</text>
+<text x="951" y="217" font-size="11" fill="#ffffff" text-anchor="end">62</text>
+<rect x="871.2" y="282" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="326" font-size="28" fill="#ffffff" font-weight="700">Pv</text>
+<text x="880.2" y="345" font-size="12" fill="#ffffff" >preview</text>
+<text x="951" y="299" font-size="11" fill="#ffffff" text-anchor="end">63</text>
+<rect x="871.2" y="364" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="408" font-size="28" fill="#ffffff" font-weight="700">Df</text>
+<text x="880.2" y="427" font-size="12" fill="#ffffff" >define</text>
+<text x="951" y="381" font-size="11" fill="#ffffff" text-anchor="end">64</text>
+<text x="880.2" y="381" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="871.2" y="446" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="490" font-size="28" fill="#ffffff" font-weight="700">Ve</text>
+<text x="880.2" y="509" font-size="12" fill="#ffffff" >edit_video</text>
+<text x="951" y="463" font-size="11" fill="#ffffff" text-anchor="end">65</text>
+<text x="880.2" y="463" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="871.2" y="528" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="572" font-size="28" fill="#ffffff" font-weight="700">Pl</text>
+<text x="880.2" y="591" font-size="12" fill="#ffffff" >show_place</text>
+<text x="951" y="545" font-size="11" fill="#ffffff" text-anchor="end">66</text>
+<text x="880.2" y="545" font-size="9" fill="#ffffff" >iOS only</text>
+<rect x="871.2" y="610" width="88.8" height="74" rx="6" fill="#2f62c9"/>
+<text x="880.2" y="654" font-size="28" fill="#ffffff" font-weight="700">La</text>
+<text x="880.2" y="673" font-size="12" fill="#ffffff" >look_around</text>
+<text x="951" y="627" font-size="11" fill="#ffffff" text-anchor="end">67</text>
+<text x="880.2" y="627" font-size="9" fill="#ffffff" >iOS only</text>
+<text x="0" y="758" font-size="16" fill="#20252d" font-weight="650">Not yet</text>
+<text x="0" y="778" font-size="12" fill="#59636e" >Six of the 73</text>
+<rect x="194.1" y="726.5" width="87.8" height="73" rx="6" fill="none" stroke="#d1d9e0" stroke-dasharray="4 4"/>
+<text x="202.6" y="770" font-size="28" fill="#59636e" font-weight="700">Py</text>
+<text x="202.6" y="789" font-size="12" fill="#59636e" >Pay</text>
+<rect x="290.9" y="726.5" width="87.8" height="73" rx="6" fill="none" stroke="#d1d9e0" stroke-dasharray="4 4"/>
+<text x="299.4" y="770" font-size="28" fill="#59636e" font-weight="700">Cb</text>
+<text x="299.4" y="789" font-size="12" fill="#59636e" >Collaboration</text>
+<rect x="387.7" y="726.5" width="87.8" height="73" rx="6" fill="none" stroke="#d1d9e0" stroke-dasharray="4 4"/>
+<text x="396.2" y="770" font-size="28" fill="#59636e" font-weight="700">Al</text>
+<text x="396.2" y="789" font-size="12" fill="#59636e" >Shared album</text>
+<rect x="484.5" y="726.5" width="87.8" height="73" rx="6" fill="none" stroke="#d1d9e0" stroke-dasharray="4 4"/>
+<text x="493" y="770" font-size="28" fill="#59636e" font-weight="700">Mu</text>
+<text x="493" y="789" font-size="12" fill="#59636e" >Music</text>
+<rect x="581.3" y="726.5" width="87.8" height="73" rx="6" fill="none" stroke="#d1d9e0" stroke-dasharray="4 4"/>
+<text x="589.8" y="770" font-size="28" fill="#59636e" font-weight="700">Gm</text>
+<text x="589.8" y="789" font-size="12" fill="#59636e" >Games</text>
+<rect x="678.1" y="726.5" width="87.8" height="73" rx="6" fill="none" stroke="#d1d9e0" stroke-dasharray="4 4"/>
+<text x="686.6" y="770" font-size="28" fill="#59636e" font-weight="700">Id</text>
+<text x="686.6" y="789" font-size="12" fill="#59636e" >Identity</text>
+<rect x="871.2" y="726" width="88.8" height="74" rx="6" fill="#20252d"/>
+<text x="880.2" y="770" font-size="28" fill="#ffffff" font-weight="700">Yo</text>
+<text x="880.2" y="789" font-size="12" fill="#ffffff" >Your own</text>
 </svg>
