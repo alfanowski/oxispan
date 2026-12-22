@@ -80,10 +80,6 @@ private fun share(request: AskRequest.Share, session: AskSession, activity: Comp
             clipData = clip
         }
     }
-    if (send.resolveActivity(activity.packageManager) == null) {
-        session.send(AskAnswer.Refused(Refusal.Unavailable))
-        return
-    }
     val chooser = Intent.createChooser(send, null).apply {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = send.clipData
