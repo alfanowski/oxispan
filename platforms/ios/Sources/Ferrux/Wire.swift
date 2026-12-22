@@ -32,7 +32,7 @@ struct Batch: Sendable {
 /// A batch that cannot be read is a bug in the core or here, never a condition
 /// to recover from.
 enum WireError: Error {
-    case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow
+    case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow, number, depth
 }
 
 private struct Reader {
@@ -94,6 +94,38 @@ private struct Reader {
         return Double(bitPattern: UInt64(littleEndian: bits))
     }
 
+    /// Many numbers at once: a line can have as many as the screen has pixels, and more.
+    private mutating func numbers() throws(WireError) -> [Double] {
+        let count = try integer()
+        guard count <= (bytes.count - position) / 8 else { throw .truncated }
+        let packed = UnsafeRawBufferPointer(try take(count * 8))
+        let numbers = (0..<count).map {
+            Double(bitPattern: UInt64(littleEndian: packed.loadUnaligned(fromByteOffset: $0 * 8, as: UInt64.self)))
+        }
+        guard numbers.allSatisfy(\.isFinite) else { throw .number }
+        return numbers
+    }
+
+    /// The bytes choose how deep this recursion goes, so it has an end of its own.
+    private mutating func value(depth: Int = 0) throws(WireError) -> WireValue {
+        guard depth <= WireValue.deepest else { throw .depth }
+        let tag = try byte()
+        switch tag {
+        case 0: return .flag(try flag())
+        case 1:
+            let number = try number()
+            guard number.isFinite else { throw .number }
+            return .number(number)
+        case 2: return .text(try text())
+        case 3: return .numbers(try numbers())
+        case 4:
+            var values: [WireValue] = []
+            for _ in 0..<(try integer()) { values.append(try value(depth: depth + 1)) }
+            return .list(values)
+        default: throw .unknown("value", tag)
+        }
+    }
+
     mutating func moment() throws(WireError) -> Moment {
         if try flag() { return .time(hour: Int(try byte()), minute: Int(try byte())) }
         return .date(year: try integer(), month: Int(try byte()), day: Int(try byte()))
@@ -141,6 +173,8 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 90: let name = try text(); return .set(id) { $0.component = name }
+        case 91: let data = try value(); return .set(id) { $0.data = data }
         default: throw .unknown("property", key)
         }
     }
@@ -168,6 +202,7 @@ enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case reported(NodeId, UInt8, [WireValue])
 
     var bytes: [UInt8] {
         var out = Writer()
@@ -195,7 +230,11 @@ enum Event {
             out.bytes += [1, UInt8(hour), UInt8(minute)]
         case .slid(let id, let amount):
             out.start(6, id)
-            withUnsafeBytes(of: amount.bitPattern.littleEndian) { out.bytes += $0 }
+            out.number(amount)
+        case .reported(let id, let event, let values):
+            out.start(60, id)
+            out.bytes.append(event)
+            out.values(values)
         }
         return out.bytes
     }
@@ -216,5 +255,32 @@ private struct Writer {
             value >>= 7
         }
         bytes.append(UInt8(value))
+    }
+
+    mutating func number(_ number: Double) {
+        withUnsafeBytes(of: number.bitPattern.littleEndian) { bytes += $0 }
+    }
+
+    mutating func values(_ values: [WireValue]) {
+        varint(UInt64(values.count))
+        for value in values {
+            switch value {
+            case .flag(let flag): bytes += [0, flag ? 1 : 0]
+            case .number(let number):
+                bytes.append(1)
+                self.number(number)
+            case .text(let text):
+                bytes.append(2)
+                varint(UInt64(text.utf8.count))
+                bytes += text.utf8
+            case .numbers(let numbers):
+                bytes.append(3)
+                varint(UInt64(numbers.count))
+                for number in numbers { self.number(number) }
+            case .list(let list):
+                bytes.append(4)
+                self.values(list)
+            }
+        }
     }
 }

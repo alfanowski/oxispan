@@ -5,15 +5,25 @@ import UIKit
 final class Renderer: Owner {
     private let window: UIWindow
     private let tree = Tree()
+    private let drawings: [String: any Drawing.Type]
     private var core: Core?
 
-    init(window: UIWindow) {
+    init(window: UIWindow, drawings: [any Drawing.Type]) {
         self.window = window
+        self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
         tree.root.owner = self
         core = Core { [weak self] batch in self?.tree.apply(batch) }
     }
 
     func node(_ id: NodeId) -> Node? { tree[id] }
+
+    /// The drawing that the app registered for `component`.
+    func drawing(of component: String) -> any Drawing.Type {
+        guard let drawing = drawings[component] else {
+            fatalError("Ferrux: nothing draws \(component): `drawings` of the app has to return `Drawings.all`")
+        }
+        return drawing
+    }
 
     func send(_ event: Event) { core?.send(event) }
 

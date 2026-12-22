@@ -253,6 +253,9 @@ pub mod jni {
     #[must_use]
     pub unsafe fn input<'a>(env: Env, buffer: Input, count: Index) -> &'a [f64] {
         let count = index(count) as usize;
+        if count == 0 {
+            return &[];
+        }
         // SAFETY: the caller promises the buffer, `start` checks its size.
         unsafe { std::slice::from_raw_parts(start(env, buffer, count), count) }
     }
@@ -265,6 +268,9 @@ pub mod jni {
     #[must_use]
     pub unsafe fn output<'a>(env: Env, buffer: Output, count: Index) -> &'a mut [f64] {
         let count = index(count) as usize;
+        if count == 0 {
+            return &mut [];
+        }
         // SAFETY: the caller promises the buffer, `start` checks its size.
         unsafe { std::slice::from_raw_parts_mut(start(env, buffer, count), count) }
     }
