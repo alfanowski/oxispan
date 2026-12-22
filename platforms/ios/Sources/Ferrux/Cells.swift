@@ -5,21 +5,19 @@ import UIKit
 final class PictureLoader {
     private var source: Source?
     private var loading: Task<Void, Never>?
-    private(set) var image: UIImage?
 
-    /// Makes the picture at `source` current and returns what is ready now;
-    /// `show` receives the picture when it arrives. Another source cancels
-    /// the one on its way.
-    func load(_ source: Source?, show: @escaping (UIImage?) -> Void) -> UIImage? {
-        guard source != self.source else { return image }
+    /// Makes `source` current, calling `show` with what is ready now and again
+    /// when the picture arrives. The same source does nothing.
+    func load(_ source: Source?, show: @escaping (UIImage?) -> Void) {
+        guard source != self.source else { return }
         self.source = source
         loading?.cancel()
-        image = nil
         switch source {
         case .asset(let name):
-            image = UIImage(named: name)
+            show(UIImage(named: name))
         case .url(let address):
-            guard let url = URL(string: address) else { return nil }
+            show(nil)
+            guard let url = URL(string: address) else { return }
             loading = Task { [weak self] in
                 guard let (data, _) = try? await URLSession.shared.data(from: url),
                       let image = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled
@@ -27,14 +25,61 @@ final class PictureLoader {
                 self?.arrived(image, show)
             }
         case nil:
-            break
+            show(nil)
         }
-        return image
     }
 
     private func arrived(_ image: UIImage, _ show: @escaping (UIImage?) -> Void) {
-        self.image = image
         show(image)
+    }
+}
+
+/// A picture that loads its source and keeps its own aspect ratio.
+final class PictureView: UIImageView {
+    private let pictures = PictureLoader()
+    private var shape: NSLayoutConstraint?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentMode = .scaleAspectFit
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Shows the picture at `source`, or a half-height placeholder while it
+    /// comes.
+    func showPhoto(_ source: Source?, changed: @escaping () -> Void = {}) {
+        guard let source else {
+            pictures.load(nil) { _ in }
+            present(nil, ratio: 0.5, hidden: false, changed: changed)
+            return
+        }
+        pictures.load(source) { [weak self] image in
+            guard let self else { return }
+            let ratio = image.map { $0.size.height / max($0.size.width, 1) } ?? 0.5
+            present(image, ratio: ratio, hidden: false, changed: changed)
+        }
+    }
+
+    /// Shows `symbol`, or nothing, while there is no picture.
+    func showSymbol(_ symbol: Symbol?, changed: @escaping () -> Void = {}) {
+        pictures.load(nil) { _ in }
+        present(symbol?.image, ratio: nil, hidden: symbol == nil, changed: changed)
+    }
+
+    private func present(_ image: UIImage?, ratio: Double?, hidden: Bool, changed: () -> Void) {
+        self.image = image
+        isHidden = hidden
+        shape?.isActive = false
+        shape = nil
+        if let ratio {
+            let shape = heightAnchor.constraint(equalTo: widthAnchor, multiplier: ratio)
+            shape.priority = .required - 1
+            shape.isActive = true
+            self.shape = shape
+        }
+        changed()
     }
 }
 
@@ -91,12 +136,6 @@ class ItemCell: UICollectionViewListCell {
             node.kind == .row && node.parent?.kind == .section ? .valueCell() : .subtitleCell()
         content.text = props.title
         content.secondaryText = props.detail
-        if let source = props.source {
-            content.image = pictures.load(source) { [weak self] image in self?.pictureArrived(image) }
-        } else {
-            _ = pictures.load(nil) { _ in }
-            content.image = props.symbol?.image
-        }
         if node.kind == .action {
             content.textProperties.color =
                 !props.enabled ? .tertiaryLabel : props.role == .destructive ? .systemRed : .tintColor
@@ -104,7 +143,15 @@ class ItemCell: UICollectionViewListCell {
         } else {
             content.secondaryTextProperties.color = .secondaryLabel
         }
-        contentConfiguration = content
+        if let source = props.source {
+            content.image = (contentConfiguration as? UIListContentConfiguration)?.image
+            contentConfiguration = content
+            pictures.load(source) { [weak self] image in self?.pictureArrived(image) }
+        } else {
+            pictures.load(nil) { _ in }
+            content.image = props.symbol?.image
+            contentConfiguration = content
+        }
         var accessories: [UICellAccessory] = props.opens ? [.disclosureIndicator()] : []
         if let badge = props.badgeText {
             accessories.append(.label(text: badge))
@@ -326,55 +373,30 @@ final class FieldCell: FilledCell<UITextField>, UITextFieldDelegate {
     }
 }
 
-final class ImageCell: FilledCell<UIImageView> {
-    private let pictures = PictureLoader()
-    private var shape: NSLayoutConstraint?
-    private var shown: UIImage?
-    private var presented = false
-
+final class ImageCell: FilledCell<PictureView> {
     override func prepare() {
-        content.contentMode = .scaleAspectFit
         content.isAccessibilityElement = true
         content.accessibilityTraits = .image
     }
 
     override func configure(_ props: Props, _: Node) {
         content.accessibilityLabel = props.title
-        present(pictures.load(props.source) { [weak self] image in self?.present(image) })
-    }
-
-    private func present(_ image: UIImage?) {
-        if presented && image === shown { return }
-        presented = true
-        shown = image
-        content.image = image
-        shape?.isActive = false
-        let ratio = image.map { $0.size.height / max($0.size.width, 1) } ?? 0.5
-        let shape = content.heightAnchor.constraint(equalTo: content.widthAnchor, multiplier: ratio)
-        shape.priority = .required - 1
-        shape.isActive = true
-        self.shape = shape
-        invalidateIntrinsicContentSize()
+        content.showPhoto(props.source) { [weak self] in self?.invalidateIntrinsicContentSize() }
     }
 }
 
 /// A grid or carousel cell: a picture with a title, and opens when tapped.
 final class GridCell: FilledCell<UIStackView> {
-    private let picture = UIImageView()
+    private let picture = PictureView(frame: .zero)
     private let label = UILabel()
     private let caption = UILabel()
     private let count = UILabel()
-    private let pictures = PictureLoader()
-    private var shape: NSLayoutConstraint?
     private var width: NSLayoutConstraint?
-    private var shown: UIImage?
-    private var presented = false
 
     override func prepare() {
         content.axis = .vertical
         content.alignment = .center
         content.spacing = 6
-        picture.contentMode = .scaleAspectFit
         picture.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .largeTitle)
         picture.tintColor = .tintColor
         picture.setContentHuggingPriority(.required, for: .vertical)
@@ -402,19 +424,9 @@ final class GridCell: FilledCell<UIStackView> {
 
     override func configure(_ props: Props, _: Node) {
         if let source = props.source {
-            showPhoto(pictures.load(source) { [weak self] image in self?.showPhoto(image) })
+            picture.showPhoto(source) { [weak self] in self?.fitPhoto() }
         } else {
-            _ = pictures.load(nil) { _ in }
-            shape?.isActive = false
-            shape = nil
-            width?.isActive = false
-            width = nil
-            shown = nil
-            presented = false
-            picture.setContentHuggingPriority(.required, for: .vertical)
-            picture.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
-            picture.image = props.symbol?.image
-            picture.isHidden = props.symbol == nil
+            picture.showSymbol(props.symbol) { [weak self] in self?.fitSymbol() }
         }
         label.text = props.title
         caption.text = props.detail
@@ -431,24 +443,20 @@ final class GridCell: FilledCell<UIStackView> {
         accessibilityTraits = props.opens ? .button : []
     }
 
-    private func showPhoto(_ image: UIImage?) {
-        if presented && image === shown { return }
-        presented = true
-        shown = image
-        picture.image = image
-        picture.isHidden = false
+    private func fitPhoto() {
         picture.setContentHuggingPriority(.defaultLow, for: .vertical)
         picture.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        shape?.isActive = false
         width?.isActive = false
         let width = picture.widthAnchor.constraint(equalTo: content.widthAnchor)
         width.isActive = true
-        let ratio = image.map { $0.size.height / max($0.size.width, 1) } ?? 0.5
-        let shape = picture.heightAnchor.constraint(equalTo: picture.widthAnchor, multiplier: ratio)
-        shape.priority = .required - 1
-        shape.isActive = true
         self.width = width
-        self.shape = shape
+    }
+
+    private func fitSymbol() {
+        width?.isActive = false
+        width = nil
+        picture.setContentHuggingPriority(.required, for: .vertical)
+        picture.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
     }
 }
 
