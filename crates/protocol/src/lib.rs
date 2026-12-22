@@ -10,7 +10,6 @@
 mod ask;
 mod color;
 mod coordinate;
-mod drawing;
 mod event;
 mod moment;
 mod op;
@@ -22,7 +21,6 @@ mod wire;
 pub use ask::{Answer, Contact, Credential, File, Place, Refusal, Request};
 pub use color::Color;
 pub use coordinate::Coordinate;
-pub use drawing::Drawing;
 pub use event::Event;
 pub use moment::{Date, DateTime, Moment, Time};
 pub use op::{Batch, NodeId, Op};

@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use device::Device;
 use ferrux::{
-    Coordinate, Drawing, Signal, Source, Symbol, drawing, field, link_preview, map, page, pin,
-    section, text, video, web,
+    Coordinate, Signal, Source, Symbol, drawing, field, link_preview, map, page, pin, section,
+    text, video, web,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -223,7 +223,7 @@ fn a_link_preview_carries_its_address_and_what_stands_in_for_it() {
 
 #[test]
 fn views_can_fill_a_page() {
-    let ink = Signal::new(Drawing::empty());
+    let ink = Signal::new(Vec::new());
     let places = Signal::new(Vec::<String>::new());
     let pages = [
         (
@@ -273,7 +273,7 @@ fn views_can_fill_a_page() {
 #[test]
 fn a_field_and_a_canvas_share_the_revision_rule() {
     let name = Signal::new(String::new());
-    let ink = Signal::new(Drawing::empty());
+    let ink = Signal::new(Vec::new());
     let mut device = Device::page(
         page("P").content(
             section()
@@ -304,7 +304,7 @@ fn a_field_and_a_canvas_share_the_revision_rule() {
     );
 
     let canvas = device.find(Kind::Drawing, "Sketch");
-    let stroke = Drawing::new(vec![1, 2]).unwrap();
+    let stroke = vec![1, 2];
     assert_eq!(
         device.send(&Event::Drawn {
             id: canvas,
@@ -313,7 +313,7 @@ fn a_field_and_a_canvas_share_the_revision_rule() {
         }),
         []
     );
-    let next = Drawing::new(vec![3]).unwrap();
+    let next = vec![3];
     ink.set(next.clone());
     assert_eq!(
         device.turn(),
@@ -329,7 +329,7 @@ fn a_field_and_a_canvas_share_the_revision_rule() {
 
 #[test]
 fn a_drawing_goes_both_ways_with_its_revision() {
-    let first = Drawing::new(vec![1, 2, 3]).unwrap();
+    let first = vec![1, 2, 3];
     let ink = Signal::new(first.clone());
     let mut device =
         Device::page(page("P").content(section().item(drawing("Sketch", &ink).nowhere_else())));
@@ -342,7 +342,7 @@ fn a_drawing_goes_both_ways_with_its_revision() {
         })
     );
 
-    let second = Drawing::new(vec![4, 5]).unwrap();
+    let second = vec![4, 5];
     let event = Event::Drawn {
         id,
         drawing: second.clone(),
@@ -351,7 +351,7 @@ fn a_drawing_goes_both_ways_with_its_revision() {
     assert_eq!(device.send(&event), []);
     assert_eq!(ink.get(), second);
 
-    let third = Drawing::new(vec![6]).unwrap();
+    let third = vec![6];
     ink.set(third.clone());
     assert_eq!(
         device.turn(),
@@ -363,6 +363,5 @@ fn a_drawing_goes_both_ways_with_its_revision() {
             },
         }]
     );
-    assert!(Drawing::new(vec![0; Drawing::MAX_BYTES + 1]).is_none());
     assert_eq!(Coordinate::new(91.0, 0.0), None);
 }

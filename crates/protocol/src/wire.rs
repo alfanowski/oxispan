@@ -3,8 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Color, Coordinate, Date, DateTime, Drawing, Moment, NodeId, Prop, PropKey, Purpose, Request,
-    Role, Source, Symbol, Time, Value, WIRE_VERSION,
+    Color, Coordinate, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role,
+    Source, Symbol, Time, Value, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -33,13 +33,6 @@ pub enum DecodeError {
     Moment,
     /// A point that is not on the Earth.
     Coordinate,
-    /// A value larger than its limit.
-    TooLarge {
-        /// What was too large.
-        what: &'static str,
-        /// The largest size allowed, in bytes.
-        limit: usize,
-    },
     /// A value outside what its meaning allows.
     Value,
     /// Lists inside lists, deeper than any contract goes.
@@ -60,7 +53,6 @@ impl fmt::Display for DecodeError {
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
             Self::Coordinate => f.write_str("there is no such coordinate"),
-            Self::TooLarge { what, limit } => write!(f, "{what} is larger than {limit} bytes"),
             Self::Value => f.write_str("a value is outside its meaning"),
             Self::Depth => f.write_str("a value is nested too deep"),
         }
@@ -123,9 +115,9 @@ impl Writer {
         self.number(coordinate.longitude());
     }
 
-    pub(crate) fn drawing(&mut self, drawing: &Drawing) {
+    pub(crate) fn drawing(&mut self, drawing: &[u8]) {
         self.length(drawing.len());
-        self.0.extend_from_slice(drawing.bytes());
+        self.0.extend_from_slice(drawing);
     }
 
     pub(crate) fn date(&mut self, date: Date) {
@@ -370,16 +362,9 @@ impl<'a> Reader<'a> {
         Coordinate::new(self.number()?, self.number()?).ok_or(DecodeError::Coordinate)
     }
 
-    pub(crate) fn drawing(&mut self) -> Result<Drawing, DecodeError> {
+    pub(crate) fn drawing(&mut self) -> Result<Vec<u8>, DecodeError> {
         let length = self.length()?;
-        if length > Drawing::MAX_BYTES {
-            return Err(DecodeError::TooLarge {
-                what: "a drawing",
-                limit: Drawing::MAX_BYTES,
-            });
-        }
-        let bytes = self.take(length)?.to_vec();
-        Ok(Drawing::from_bounded(bytes))
+        Ok(self.take(length)?.to_vec())
     }
 
     pub(crate) fn moment(&mut self) -> Result<Moment, DecodeError> {

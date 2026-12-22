@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Coordinate, Date, Drawing, Moment, Purpose, Request, Role, Symbol, Value};
+use crate::{Color, Coordinate, Date, Moment, Purpose, Request, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -94,13 +94,14 @@ pub enum Prop {
     Playing(bool),
     /// Where a place stands on a map.
     Coordinate(Coordinate),
-    /// A drawing, and the last edit the core had seen when it wrote it.
+    /// A drawing, as opaque bytes, and the last edit the core had seen when
+    /// it wrote it.
     ///
     /// The renderer owns the canvas while a stroke is under way: it drops a
     /// write whose `revision` is older than its own.
     Drawing {
         /// The new drawing.
-        value: Drawing,
+        value: Vec<u8>,
         /// The revision of the last [`Drawn`](crate::Event::Drawn) the core had
         /// received; `0` before any.
         revision: u64,

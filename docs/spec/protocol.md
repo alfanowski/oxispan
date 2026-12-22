@@ -241,7 +241,7 @@ The words the system draws have these tags: `Web` 70, `Video` 71, `Map` 72,
 | `Persistent` | Whether a web view keeps its cookies and data across pages (`persistent`) |
 | `Playing` | Whether a video is playing |
 | `Coordinate` | Where a pin stands: latitude within `[-90, 90]`, longitude within `[-180, 180]`, both finite |
-| `Drawing` | A bounded drawing and the last `Drawn` revision the core had seen |
+| `Drawing` | A drawing as opaque bytes, and the last `Drawn` revision the core had seen |
 
 A web navigation is decided in the renderer from `Hosts` and the host of `Address`, because the
 core cannot answer while WebKit waits. The renderer parses the address it loads with the
@@ -262,11 +262,9 @@ state with a way to try again; after `webViewWebContentProcessDidTerminate` it r
 renderer pauses to save power is not reported as `Played`: only the user's play and pause are.
 
 A coordinate that is not on the Earth is refused when it is built and when it is read
-(`Coordinate`). A drawing is at most `Drawing::MAX_BYTES` (1 MiB), and a longer one is
-refused (`TooLarge`). Like text, a drawing carries a revision: the renderer owns the canvas
-while a stroke is under way and drops a write older than its last `Drawn`. A stroke that would
-take the drawing past the limit is undone and the user is told; the core never receives one
-that is too large.
+(`Coordinate`). Like text, a drawing carries a revision: the renderer owns the canvas while a
+stroke is under way and drops a write older than its last `Drawn`. The protocol sets no size
+limit on a drawing; the reader bounds its length by the bytes that are left.
 
 A map's places are `Pin` children, reconciled by key like a list's rows. Choosing one sends
 `Activated` for the pin, every time it is chosen. The visible region is the renderer's: it fits

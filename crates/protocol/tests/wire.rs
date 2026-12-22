@@ -1,9 +1,9 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
 use ferrux_protocol::{
-    Answer, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError, Drawing,
-    Event, File, Kind, Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Refusal, Request, Role,
-    Source, Symbol, Time, Value, WIRE_VERSION,
+    Answer, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError, Event,
+    File, Kind, Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Refusal, Request, Role, Source,
+    Symbol, Time, Value, WIRE_VERSION,
 };
 
 fn moments() -> [Moment; 2] {
@@ -207,7 +207,7 @@ fn every_prop() -> Vec<Prop> {
         Prop::Playing(false),
         Prop::Coordinate(Coordinate::new(45.0703, 7.6869).unwrap()),
         Prop::Drawing {
-            value: Drawing::new(vec![0, 1, 2, 3]).unwrap(),
+            value: vec![0, 1, 2, 3],
             revision: 7,
         },
     ];
@@ -297,7 +297,7 @@ fn every_event() -> Vec<Event> {
         Event::Played { id, playing: true },
         Event::Drawn {
             id,
-            drawing: Drawing::new(vec![4, 5, 6]).unwrap(),
+            drawing: vec![4, 5, 6],
             revision: 9,
         },
         Event::Reported {
@@ -395,17 +395,13 @@ fn what_does_not_exist_is_refused() {
     assert_eq!(Coordinate::new(91.0, 0.0), None);
     assert_eq!(Coordinate::new(0.0, -181.0), None);
     assert_eq!(Coordinate::new(f64::NAN, 0.0), None);
-    assert_eq!(Drawing::new(vec![0; Drawing::MAX_BYTES + 1]), None);
     let mut bad = vec![WIRE_VERSION, 1, 1, 1, 1, 74];
     bad.extend_from_slice(&0_f64.to_le_bytes());
     bad.extend_from_slice(&91_f64.to_le_bytes());
     assert_eq!(Batch::decode(&bad), Err(DecodeError::Coordinate));
-    // A drawing length of 1,048,577, one past the limit.
+    // A drawing length larger than the bytes that are left is cut short.
     let huge = vec![WIRE_VERSION, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40];
-    assert!(matches!(
-        Batch::decode(&huge),
-        Err(DecodeError::TooLarge { .. })
-    ));
+    assert_eq!(Batch::decode(&huge), Err(DecodeError::Truncated));
 }
 
 #[test]
@@ -497,4 +493,26 @@ fn long_texts_and_many_files_cross_the_wire() {
         answer: Answer::Files(files),
     };
     assert_eq!(Event::decode(&event.encode()), Ok(event));
+}
+
+#[test]
+fn a_drawing_has_no_size_limit() {
+    let bytes = vec![7; (1 << 20) + 1];
+    let batch = Batch {
+        sequence: 1,
+        ops: vec![
+            Op::Create {
+                id: NodeId(2),
+                kind: Kind::Drawing,
+            },
+            Op::Set {
+                id: NodeId(2),
+                prop: Prop::Drawing {
+                    value: bytes,
+                    revision: 1,
+                },
+            },
+        ],
+    };
+    assert_eq!(Batch::decode(&batch.encode()), Ok(batch));
 }

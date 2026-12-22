@@ -196,8 +196,6 @@ package enum Words {
     package static let dismiss = localized("Dismiss")
     package static let tryAgain = localized("Try Again")
     package static let pageUnavailable = localized("Couldn't Load Page")
-    package static let drawingTooLarge = localized("Drawing Too Large")
-    package static let drawingTooLargeDetail = localized("The last stroke was not saved.")
 
     private static func localized(_ value: String) -> String {
         Bundle(for: UIApplication.self).localizedString(forKey: value, value: value, table: nil)

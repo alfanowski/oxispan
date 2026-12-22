@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Drawing, Event, Kind, Prop};
+use ferrux_protocol::{Event, Kind, Prop};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
@@ -11,7 +11,7 @@ use crate::host::{Describe, Host, Mounted};
 #[derive(Clone)]
 pub struct Canvas {
     description: Dynamic<String>,
-    drawing: Signal<Drawing>,
+    drawing: Signal<Vec<u8>>,
 }
 
 /// A canvas that shows `drawing` and edits it in place. Only iOS has one.
@@ -20,7 +20,7 @@ pub struct Canvas {
 /// stroke ends and gives it back.
 pub fn drawing(
     description: impl Into<Dynamic<String>>,
-    drawing: &Signal<Drawing>,
+    drawing: &Signal<Vec<u8>>,
 ) -> OnlyOn<Canvas> {
     OnlyOn::new(Canvas {
         description: description.into(),

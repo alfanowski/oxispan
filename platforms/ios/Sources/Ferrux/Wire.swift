@@ -4,8 +4,6 @@ package typealias NodeId = UInt32
 
 let wireVersion: UInt8 = 1
 
-/// The largest drawing the core accepts, in bytes.
-package let maxDrawingBytes = 1 << 20
 
 /// One change to the tree. See docs/spec/protocol.md.
 package enum Op: Sendable {
@@ -37,7 +35,7 @@ package struct Batch: Sendable {
 /// to recover from.
 package enum WireError: Error {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow
-    case number, coordinate, tooLarge, depth
+    case number, coordinate, depth
     case invalidText, invalidNumber, invalidValue
 }
 
@@ -107,10 +105,8 @@ private struct Reader {
         return texts
     }
 
-    mutating func bytes(max: Int) throws(WireError) -> Data {
-        let count = try integer()
-        guard count <= max else { throw .tooLarge }
-        return Data(try take(count))
+    mutating func data() throws(WireError) -> Data {
+        Data(try take(try integer()))
     }
 
     mutating func number() throws(WireError) -> Double {
@@ -273,7 +269,7 @@ private struct Reader {
         case 73: let playing = try flag(); return .set(id) { $0.playing = playing }
         case 74: let coordinate = try coordinate(); return .set(id) { $0.coordinate = coordinate }
         case 75:
-            let data = try bytes(max: maxDrawingBytes)
+            let data = try data()
             return .drawing(id, data: data, revision: try varint())
         case 90: let name = try text(); return .set(id) { $0.component = name }
         case 91: let data = try value(); return .set(id) { $0.data = data }

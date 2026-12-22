@@ -154,8 +154,8 @@ hosts (`keep_inside`) inside; an outside link opens in the browser only when it 
 the user followed it. A redirect of the app's own address stays inside wherever it leads, and
 the host where it ends joins the inside ones. `persistent` keeps its cookies and data across
 pages. A `Video` reports
-when the user starts or stops it; a `Drawing` reports a finished stroke, and one that would make
-the drawing larger than the limit is undone and said so to the user.
+when the user starts or stops it; a `Drawing` reports a finished stroke as opaque bytes with its
+revision.
 
 `Web`, `Video`, `Map` and `Drawing` can sit in a section, or fill a page: a page that holds one
 gives it all its room, edge to edge under the bars, without a collection view. A page-filling

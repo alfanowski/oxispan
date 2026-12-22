@@ -71,32 +71,9 @@ private final class DrawingContent: NSObject, ViewContent, PKCanvasViewDelegate 
         guard let node else { return }
         let data = canvas.drawing.dataRepresentation()
         guard data != shownData else { return }
-        guard data.count <= maxDrawingBytes else {
-            rejectStroke()
-            return
-        }
         shownData = data
         node.drawingRevision += 1
         node.props.drawing = data
         node.send(.drawn(node.id, data, revision: node.drawingRevision))
-    }
-
-    /// A drawing over the wire's limit cannot be sent; undo the stroke and
-    /// say so, instead of showing what the app will never hear of.
-    private func rejectStroke() {
-        applying = true
-        canvas.drawing = shownData.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
-        applying = false
-        guard let node else { return }
-        var top = node.controller
-        while let presented = top?.presentedViewController { top = presented }
-        guard let top, !(top is UIAlertController) else { return }
-        let alert = UIAlertController(
-            title: Words.drawingTooLarge,
-            message: Words.drawingTooLargeDetail,
-            preferredStyle: .alert
-        )
-        alert.addAction(UIAlertAction(title: Words.ok, style: .default))
-        top.present(alert, animated: true)
     }
 }

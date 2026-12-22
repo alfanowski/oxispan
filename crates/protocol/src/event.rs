@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Answer, Color, Date, DecodeError, Drawing, Moment, NodeId, Value};
+use crate::{Answer, Color, Date, DecodeError, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -132,7 +132,7 @@ pub enum Event {
         /// The canvas.
         id: NodeId,
         /// The whole drawing, after the stroke.
-        drawing: Drawing,
+        drawing: Vec<u8>,
         /// The canvas's edit count, from 1 and growing.
         revision: u64,
     },
