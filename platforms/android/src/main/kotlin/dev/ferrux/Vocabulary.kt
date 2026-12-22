@@ -18,10 +18,9 @@ internal enum class Kind(private val tag: Int) {
     /** A component this renderer does not have: what is under its [Elsewhere] is shown instead. */
     Foreign(-1);
 
-    /** Whether Android has a composable for this word. The words it lacks show what their `Elsewhere` holds. */
+    /** Whether Android has a composable for this word. The words it lacks for good show what their `Elsewhere` holds. */
     val hasAndroidComponent: Boolean
         get() = when (this) {
-            Grid, Carousel, Pages, Split, Progress, Notice,
             Stepper, Calendar, ColorPicker, FontPicker, Paste, Foreign -> false
             else -> true
         }
