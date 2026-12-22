@@ -340,12 +340,19 @@ fn a_message_cut_anywhere_is_refused() {
 
 #[test]
 fn a_corrupted_message_never_panics() {
-    let clean = every_op().encode();
-    for position in 0..clean.len() {
-        for value in 0..=u8::MAX {
+    // One op at a time: every byte takes every value, and each try reads the whole message.
+    for op in every_op().ops {
+        let clean = Batch {
+            sequence: 1,
+            ops: vec![op],
+        }
+        .encode();
+        for position in 0..clean.len() {
             let mut bytes = clean.clone();
-            bytes[position] = value;
-            let _ = Batch::decode(&bytes);
+            for value in 0..=u8::MAX {
+                bytes[position] = value;
+                let _ = Batch::decode(&bytes);
+            }
         }
     }
 }
@@ -396,8 +403,8 @@ fn what_does_not_exist_is_refused() {
     assert_eq!(Coordinate::new(0.0, -181.0), None);
     assert_eq!(Coordinate::new(f64::NAN, 0.0), None);
     let mut bad = vec![WIRE_VERSION, 1, 1, 1, 1, 74];
-    bad.extend_from_slice(&0_f64.to_le_bytes());
     bad.extend_from_slice(&91_f64.to_le_bytes());
+    bad.extend_from_slice(&0_f64.to_le_bytes());
     assert_eq!(Batch::decode(&bad), Err(DecodeError::Coordinate));
     // A drawing length larger than the bytes that are left is cut short.
     let huge = vec![WIRE_VERSION, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40];

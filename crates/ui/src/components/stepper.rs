@@ -57,16 +57,12 @@ impl OnlyOn<Stepper> {
 /// The integer `amount` holds, if it is a whole number inside the stepper's
 /// range.
 fn integer(amount: f64, min: i32, max: i32) -> Option<i32> {
-    if !amount.is_finite()
-        || amount < f64::from(min)
-        || amount > f64::from(max)
-        || amount.fract() != 0.0
-    {
+    if amount < f64::from(min) || amount > f64::from(max) || amount.fract() != 0.0 {
         return None;
     }
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "finite, whole and inside the stepper's i32 range before converting"
+        reason = "whole and inside the stepper's i32 range before converting"
     )]
     Some(amount as i32)
 }

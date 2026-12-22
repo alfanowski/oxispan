@@ -447,8 +447,14 @@ fn a_tip_follows_its_text_and_clears_when_taken_away() {
         Some(&Prop::Tip("Changes it".into()))
     );
     edit(&tiles, |tiles| tiles[0].open = false);
-    let prop = Prop::Tip("Changes the note".into());
-    assert_eq!(device.turn(), [Op::Set { id, prop }]);
+    device.turn();
+    // A row's action that says something else is another action.
+    let changed = device.find(Kind::Action, "Edit");
+    assert_ne!(changed, id);
+    assert_eq!(
+        device.prop(changed, PropKey::Tip),
+        Some(&Prop::Tip("Changes the note".into()))
+    );
 }
 
 #[test]
