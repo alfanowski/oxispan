@@ -2,10 +2,10 @@ package dev.ferrux
 
 import android.Manifest
 import android.app.Activity
-import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
@@ -21,7 +21,6 @@ internal fun peopleAsk(request: AskRequest): AskScreen? = when (request) {
 }
 
 private fun pickContact(session: AskSession, activity: ComponentActivity) {
-    val context = activity.applicationContext
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
         val intent = Intent(ContactsPickerSessionContract.ACTION_PICK_CONTACTS).apply {
             putStringArrayListExtra(
@@ -34,45 +33,55 @@ private fun pickContact(session: AskSession, activity: ComponentActivity) {
             )
             putExtra(ContactsPickerSessionContract.EXTRA_PICK_CONTACTS_SELECTION_LIMIT, 1)
         }
-        session.launch(ActivityResultContracts.StartActivityForResult(), intent) { result ->
-            if (result.resultCode != Activity.RESULT_OK) {
-                session.send(AskAnswer.Cancelled)
-                return@launch
-            }
-            val uri = result.data?.data
-            if (uri == null) {
-                session.send(AskAnswer.Refused(Refusal.Failed))
-                return@launch
-            }
-            readContact(context, session) { readSessionContact(it, uri) }
-        }
+        pickContact(session, activity, intent, ::readSessionContact)
     } else {
         val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
-        session.launch(ActivityResultContracts.StartActivityForResult(), intent) { result ->
-            if (result.resultCode != Activity.RESULT_OK) {
-                session.send(AskAnswer.Cancelled)
-                return@launch
-            }
-            val uri = result.data?.data
-            if (uri == null) {
-                session.send(AskAnswer.Refused(Refusal.Failed))
-                return@launch
-            }
-            readContact(context, session) { readOlderContact(context, uri) }
+        pickContact(session, activity, intent, ::readOlderContact)
+    }
+}
+
+private fun pickContact(
+    session: AskSession,
+    activity: ComponentActivity,
+    intent: Intent,
+    read: (Context, Uri) -> AskContact,
+) {
+    val context = activity.applicationContext
+    session.launch(ActivityResultContracts.StartActivityForResult(), intent) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            session.send(AskAnswer.Cancelled)
+            return@launch
+        }
+        val uri = result.data?.data
+        if (uri == null) {
+            session.send(AskAnswer.Refused(Refusal.Failed))
+            return@launch
+        }
+        AskFiles.offMain({ read(context, uri) }) { outcome ->
+            outcome.fold(
+                { contact -> session.send(AskAnswer.Contact(contact)) },
+                { error -> session.send(AskAnswer.failed(error)) },
+            )
         }
     }
 }
 
-private fun readContact(context: Context, session: AskSession, read: (ContentResolver) -> AskContact) {
-    AskFiles.offMain({ read(context.contentResolver) }) { outcome ->
-        outcome.fold(
-            { contact -> session.send(AskAnswer.Contact(contact)) },
-            { session.send(AskAnswer.Refused(Refusal.Failed)) },
-        )
+/** Walks the rows of [cursor], adding their phone numbers and postal addresses. */
+private fun walk(cursor: Cursor, phones: MutableSet<String>, addresses: MutableSet<String>, each: (Cursor) -> Unit = {}) {
+    val mime = cursor.getColumnIndexOrThrow(ContactsContract.Data.MIMETYPE)
+    val data = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA1)
+    while (cursor.moveToNext()) {
+        each(cursor)
+        val value = cursor.getString(data)?.trim().orEmpty()
+        if (value.isEmpty()) continue
+        when (cursor.getString(mime)) {
+            ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> phones += value
+            ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE -> addresses += value
+        }
     }
 }
 
-private fun readSessionContact(resolver: ContentResolver, uri: Uri): AskContact {
+private fun readSessionContact(context: Context, uri: Uri): AskContact {
     val projection = arrayOf(
         ContactsContract.Contacts.LOOKUP_KEY,
         ContactsContract.Contacts.DISPLAY_NAME_PRIMARY,
@@ -84,12 +93,10 @@ private fun readSessionContact(resolver: ContentResolver, uri: Uri): AskContact 
     var name: String? = null
     val phones = linkedSetOf<String>()
     val addresses = linkedSetOf<String>()
-    resolver.query(uri, projection, null, null, null)?.use { cursor ->
+    context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
         val lookup = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.LOOKUP_KEY)
         val display = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY)
-        val mime = cursor.getColumnIndexOrThrow(ContactsContract.Data.MIMETYPE)
-        val data = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA1)
-        while (cursor.moveToNext()) {
+        walk(cursor, phones, addresses) {
             val key = cursor.getString(lookup).orEmpty()
             if (key.isNotBlank()) {
                 keys += key
@@ -97,16 +104,10 @@ private fun readSessionContact(resolver: ContentResolver, uri: Uri): AskContact 
             }
             val shown = cursor.getString(display)
             if (!shown.isNullOrBlank()) name = shown
-            val value = cursor.getString(data)?.trim().orEmpty()
-            if (value.isEmpty()) continue
-            when (cursor.getString(mime)) {
-                ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> phones += value
-                ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE -> addresses += value
-            }
         }
     } ?: throw IllegalStateException("the contact picker returned no cursor")
     if (keys.size > 1) throw IllegalStateException("the contact picker returned more than one person")
-    val id = identifier?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("the contact has no identifier")
+    val id = identifier ?: throw IllegalStateException("the contact has no identifier")
     return AskContact(id, name?.trim()?.takeIf { it.isNotEmpty() } ?: id, phones.toList(), addresses.toList())
 }
 
@@ -131,6 +132,8 @@ private fun readOlderContact(context: Context, uri: Uri): AskContact {
         if (idColumn >= 0) contactId = cursor.getString(idColumn)
     } ?: throw IllegalStateException("the contact picker returned no cursor")
 
+    val identifier = lookupKey?.takeIf { it.isNotBlank() }
+        ?: throw IllegalStateException("the contact has no identifier")
     val phones = linkedSetOf<String>()
     val addresses = linkedSetOf<String>()
     number?.trim()?.takeIf { it.isNotEmpty() }?.let(phones::add)
@@ -143,26 +146,12 @@ private fun readOlderContact(context: Context, uri: Uri): AskContact {
                 "${ContactsContract.Data.CONTACT_ID} = ?",
                 arrayOf(id),
                 null,
-            )?.use { cursor ->
-                val mime = cursor.getColumnIndexOrThrow(ContactsContract.Data.MIMETYPE)
-                val data = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA1)
-                while (cursor.moveToNext()) {
-                    val value = cursor.getString(data)?.trim().orEmpty()
-                    if (value.isEmpty()) continue
-                    when (cursor.getString(mime)) {
-                        ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE -> phones += value
-                        ContactsContract.CommonDataKinds.StructuredPostal.CONTENT_ITEM_TYPE -> addresses += value
-                    }
-                }
-            }
-        } catch (_: Exception) {
+            )?.use { cursor -> walk(cursor, phones, addresses) }
+        } catch (error: SecurityException) {
             // The picked row is still a valid answer when the wider read is refused.
+            logFailure(error)
         }
     }
-    val identifier = lookupKey?.takeIf { it.isNotBlank() }
-        ?: id?.takeIf { it.isNotBlank() }
-        ?: uri.lastPathSegment?.takeIf { it.isNotBlank() }
-        ?: throw IllegalStateException("the contact has no identifier")
     return AskContact(identifier, name?.trim()?.takeIf { it.isNotEmpty() } ?: identifier, phones.toList(), addresses.toList())
 }
 
@@ -171,13 +160,8 @@ private fun showContact(contact: AskContact, session: AskSession, activity: Comp
         session.send(AskAnswer.Refused(Refusal.Failed))
         return
     }
-    val id = contact.identifier.toLongOrNull()
-    val uri = if (id != null) {
-        android.content.ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id)
-    } else {
-        ContactsContract.Contacts.CONTENT_LOOKUP_URI.buildUpon()
-            .appendPath(contact.identifier)
-            .build()
-    }
+    val uri = ContactsContract.Contacts.CONTENT_LOOKUP_URI.buildUpon()
+        .appendPath(contact.identifier)
+        .build()
     session.present(Intent(Intent.ACTION_VIEW, uri))
 }
