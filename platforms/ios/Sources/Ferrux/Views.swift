@@ -71,8 +71,10 @@ final class ContentHost: UIView {
     /// Detaches the content, so an off-screen one can be made again.
     func clear() {
         guard let content else { return }
-        content.pause()
-        content.view.removeFromSuperview()
+        if content.view.superview === self {
+            content.pause()
+            content.view.removeFromSuperview()
+        }
         ratio?.isActive = false
         ratio = nil
         self.content = nil
@@ -104,7 +106,7 @@ final class ContentHost: UIView {
     }
 
     private func sync() {
-        guard let content else { return }
+        guard let content, content.view.superview === self else { return }
         let active = window != nil
         guard self.active != active else { return }
         self.active = active
