@@ -12,11 +12,6 @@ enum class Refusal(internal val tag: Int) {
     Denied(0),
     Unavailable(1),
     Failed(2),
-    ;
-
-    companion object {
-        internal fun of(tag: Int): Refusal? = entries.firstOrNull { it.tag == tag }
-    }
 }
 
 /** A copy of a file in Ferrux's cache directory, with the name it had where it came from. */
@@ -31,14 +26,7 @@ data class AskContact(
 )
 
 /** A place on the earth. */
-data class AskPlace(val name: String, val latitude: Double, val longitude: Double) {
-    init {
-        require(
-            latitude.isFinite() && longitude.isFinite() &&
-                latitude in -90.0..90.0 && longitude in -180.0..180.0,
-        ) { "a place is off the earth" }
-    }
-}
+data class AskPlace(val name: String, val coordinate: Coordinate)
 
 /** What a sign-in gave back. */
 data class AskCredential(

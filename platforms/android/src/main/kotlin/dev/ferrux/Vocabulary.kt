@@ -73,6 +73,16 @@ internal sealed interface Moment {
     data class Hour(val time: LocalTime) : Moment
 }
 
+/** A point on the Earth, in degrees. */
+data class Coordinate(val latitude: Double, val longitude: Double) {
+    init {
+        require(
+            latitude.isFinite() && longitude.isFinite() &&
+                latitude in -90.0..90.0 && longitude in -180.0..180.0,
+        ) { "a place is off the earth" }
+    }
+}
+
 /** A first and a last day, the first not after the last. */
 internal data class Period(val from: LocalDate, val to: LocalDate) {
     init {

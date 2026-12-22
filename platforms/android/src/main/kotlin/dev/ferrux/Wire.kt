@@ -261,13 +261,13 @@ private class Reader(private val bytes: ByteArray) {
 
     private fun place(): AskPlace {
         val name = text()
-        val latitude = number()
-        val longitude = number()
-        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) refuse("a place is off the earth")
-        return AskPlace(name, latitude, longitude)
+        val coordinate = try {
+            Coordinate(number(), number())
+        } catch (_: IllegalArgumentException) {
+            refuse("a place is off the earth")
+        }
+        return AskPlace(name, coordinate)
     }
-
-    private fun credential(): AskCredential = AskCredential(text(), optionalText(), optionalText(), optionalText(), optionalText())
 
     private fun request(): AskRequest = when (val tag = byte()) {
         0 -> AskRequest.Share(optionalText(), optionalText(), files())
@@ -301,33 +301,6 @@ private class Reader(private val bytes: ByteArray) {
         17 -> AskRequest.ShowPlace(place())
         18 -> AskRequest.LookAround(place())
         else -> refuse("unknown request $tag")
-    }
-
-    private fun answer(): AskAnswer = when (val tag = byte()) {
-        0 -> AskAnswer.Nothing
-        1 -> AskAnswer.Files(files())
-        2 -> AskAnswer.Contact(contact())
-        3 -> AskAnswer.Place(place())
-        4 -> AskAnswer.Credential(credential())
-        5 -> AskAnswer.Cancelled
-        6 -> {
-            val tag = byte()
-            AskAnswer.Refused(Refusal.of(tag) ?: refuse("unknown refusal $tag"))
-        }
-        7 -> AskAnswer.File(file())
-        else -> refuse("unknown answer $tag")
-    }
-
-    fun requestMessage(): AskRequest {
-        val value = request()
-        if (position != bytes.size) refuse("${bytes.size - position} bytes after the request")
-        return value
-    }
-
-    fun answerMessage(): AskAnswer {
-        val value = answer()
-        if (position != bytes.size) refuse("${bytes.size - position} bytes after the answer")
-        return value
     }
 
     /** The bytes choose how deep this goes, so it has an end of its own. */
@@ -532,8 +505,8 @@ internal class Writer : ByteArrayOutputStream() {
 
     fun place(value: AskPlace) {
         text(value.name)
-        number(value.latitude)
-        number(value.longitude)
+        number(value.coordinate.latitude)
+        number(value.coordinate.longitude)
     }
 
     fun credential(value: AskCredential) {
@@ -542,83 +515,6 @@ internal class Writer : ByteArrayOutputStream() {
         optionalText(value.email)
         optionalText(value.token)
         optionalText(value.code)
-    }
-
-    fun askRequest(value: AskRequest) {
-        when (value) {
-            is AskRequest.Share -> {
-                byte(0)
-                optionalText(value.text)
-                optionalText(value.address)
-                files(value.files)
-            }
-            is AskRequest.Browse -> {
-                byte(1)
-                text(value.address)
-            }
-            is AskRequest.PickMedia -> {
-                byte(2)
-                varint(value.limit)
-            }
-            is AskRequest.TakePhoto -> byte(3)
-            is AskRequest.PickFile -> {
-                byte(4)
-                byte(if (value.multiple) 1 else 0)
-            }
-            is AskRequest.Scan -> byte(5)
-            is AskRequest.ComposeMail -> {
-                byte(6)
-                texts(value.to)
-                optionalText(value.subject)
-                optionalText(value.body)
-            }
-            is AskRequest.ComposeMessage -> {
-                byte(7)
-                texts(value.to)
-                optionalText(value.body)
-            }
-            is AskRequest.PickContact -> byte(8)
-            is AskRequest.ShowContact -> {
-                byte(9)
-                contact(value.contact)
-            }
-            is AskRequest.AddEvent -> {
-                byte(10)
-                text(value.title)
-                datetime(value.start)
-                datetime(value.end)
-                optionalText(value.notes)
-            }
-            is AskRequest.Preview -> {
-                byte(11)
-                files(value.files)
-            }
-            is AskRequest.SignIn -> {
-                byte(12)
-                text(value.nonce)
-            }
-            is AskRequest.AddPass -> {
-                byte(13)
-                file(value.file)
-            }
-            is AskRequest.Define -> {
-                byte(14)
-                text(value.term)
-            }
-            is AskRequest.CurrentLocation -> byte(15)
-            is AskRequest.EditVideo -> {
-                byte(16)
-                file(value.file)
-            }
-            is AskRequest.ShowPlace -> {
-                byte(17)
-                place(value.place)
-            }
-            is AskRequest.LookAround -> {
-                byte(18)
-                place(value.place)
-            }
-        }
     }
 
     fun askAnswer(value: AskAnswer) {
@@ -682,19 +578,4 @@ internal class Writer : ByteArrayOutputStream() {
     }
 }
 
-/** The ask payloads on their own, for the wire tests and for reading a value apart from a message. */
-internal object AskWire {
-    fun readRequest(bytes: ByteArray): AskRequest = Reader(bytes).requestMessage()
 
-    fun readAnswer(bytes: ByteArray): AskAnswer = Reader(bytes).answerMessage()
-
-    fun writeRequest(request: AskRequest): ByteArray = Writer().run {
-        askRequest(request)
-        toByteArray()
-    }
-
-    fun writeAnswer(answer: AskAnswer): ByteArray = Writer().run {
-        askAnswer(answer)
-        toByteArray()
-    }
-}
