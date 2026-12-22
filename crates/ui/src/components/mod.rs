@@ -59,7 +59,7 @@ pub use link_preview::{LinkPreview, link_preview};
 pub use map::{Map, Pin, map, pin};
 pub use menu::{Menu, menu};
 pub use notice::{Notice, notice};
-pub use page::{Blank, Filled, Page, PageAction, PageContent, PageFilling, Sections, page};
+pub use page::{Blank, Body, Filled, Page, PageAction, PageContent, PageFilling, Sections, page};
 pub use pages::{Pages, pages};
 pub use paste::{Paste, paste};
 pub use progress::{Progress, progress};

@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferrux_core::{Effect, Signal, untracked};
 use ferrux_protocol::{Event, Kind, Prop};
 
-use super::Page;
+use super::page::{Body, Page};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mount, Mounted};
 
@@ -24,8 +24,8 @@ pub fn stack<R, S, T>(
 ) -> Stack
 where
     R: Clone + PartialEq + 'static,
-    S: 'static,
-    T: 'static,
+    S: Body + 'static,
+    T: Body + 'static,
 {
     let path = path.clone();
     let page = Rc::new(page);

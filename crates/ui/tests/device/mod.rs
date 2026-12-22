@@ -2,7 +2,7 @@
 
 #![allow(dead_code, reason = "each test uses its own part")]
 
-use ferrux::{App, Page, Root, Signal, stack};
+use ferrux::{App, Body, Page, Root, Signal, stack};
 use ferrux_headless::Headless;
 use ferrux_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
 
@@ -22,7 +22,7 @@ impl Device {
         device
     }
 
-    pub(crate) fn page<S: 'static>(page: Page<S>) -> Self {
+    pub(crate) fn page<S: Body + 'static>(page: Page<S>) -> Self {
         Self::launch(&stack(
             page,
             &Signal::new(Vec::<()>::new()),

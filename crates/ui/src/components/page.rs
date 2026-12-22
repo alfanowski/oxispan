@@ -1,4 +1,3 @@
-use std::marker::PhantomData;
 use std::rc::Rc;
 
 use ferrux_core::Signal;
@@ -15,12 +14,44 @@ use crate::host::{Describe, Host, Mounted};
 pub struct Blank;
 
 /// Sections and lists, one under another.
-#[derive(Clone)]
-pub struct Sections;
+#[derive(Clone, Default)]
+pub struct Sections(Vec<Rc<dyn Describe>>);
 
 /// The one view word that fills a page.
 #[derive(Clone)]
-pub struct Filled;
+pub struct Filled(Rc<dyn Describe>);
+
+mod sealed {
+    pub trait Sealed {}
+}
+
+/// What a page holds, mounted under its title and around its chrome.
+pub trait Body: sealed::Sealed {
+    /// Points the page's body into `node`'s children.
+    fn mount(&self, node: &mut Mounted, host: &Rc<Host>);
+}
+
+impl sealed::Sealed for Blank {}
+impl sealed::Sealed for Sections {}
+impl sealed::Sealed for Filled {}
+
+impl Body for Blank {
+    fn mount(&self, _: &mut Mounted, _: &Rc<Host>) {}
+}
+
+impl Body for Sections {
+    fn mount(&self, node: &mut Mounted, host: &Rc<Host>) {
+        for part in &self.0 {
+            node.append(part.mount(host));
+        }
+    }
+}
+
+impl Body for Filled {
+    fn mount(&self, node: &mut Mounted, host: &Rc<Host>) {
+        node.append(self.0.mount(host));
+    }
+}
 
 /// What a [`Page`] can hold.
 ///
@@ -65,22 +96,14 @@ impl<T: PageAction> PageAction for Native<T> {}
 /// Adds a sheet to a page being mounted.
 type Present = dyn Fn(&mut Mounted);
 
-#[derive(Clone)]
-enum Body {
-    Empty,
-    Sections(Vec<Rc<dyn Describe>>),
-    Filled(Rc<dyn Describe>),
-}
-
 /// One screen of content.
 #[derive(Clone)]
 pub struct Page<S = Sections> {
     title: Dynamic<String>,
-    body: Body,
+    body: S,
     actions: Vec<Rc<dyn Describe>>,
     search: Option<Search>,
     sheets: Vec<Rc<Present>>,
-    state: PhantomData<S>,
     notices: Vec<Rc<Present>>,
 }
 
@@ -88,11 +111,10 @@ pub struct Page<S = Sections> {
 pub fn page(title: impl Into<Dynamic<String>>) -> Page<Blank> {
     Page {
         title: title.into(),
-        body: Body::Empty,
+        body: Blank,
         actions: Vec::new(),
         search: None,
         sheets: Vec::new(),
-        state: PhantomData,
         notices: Vec::new(),
     }
 }
@@ -101,13 +123,13 @@ impl Page<Blank> {
     /// Adds a section or list as the page's content.
     #[must_use]
     pub fn content(self, content: impl PageContent + 'static) -> Page<Sections> {
-        self.with_body(Body::Sections(vec![Rc::new(content)]))
+        self.with_body(Sections(vec![Rc::new(content)]))
     }
 
     /// Fills the page with one view word, which then stands alone in it.
     #[must_use]
     pub fn fill(self, content: impl PageFilling + 'static) -> Page<Filled> {
-        self.with_body(Body::Filled(Rc::new(content)))
+        self.with_body(Filled(Rc::new(content)))
     }
 }
 
@@ -115,23 +137,19 @@ impl Page<Sections> {
     /// Adds content under what is already there.
     #[must_use]
     pub fn content(mut self, content: impl PageContent + 'static) -> Self {
-        // Only `Page<Blank>::content` builds `Page<Sections>`, with sections.
-        if let Body::Sections(parts) = &mut self.body {
-            parts.push(Rc::new(content));
-        }
+        self.body.0.push(Rc::new(content));
         self
     }
 }
 
 impl<S> Page<S> {
-    fn with_body<B>(self, body: Body) -> Page<B> {
+    fn with_body<B>(self, body: B) -> Page<B> {
         Page {
             title: self.title,
             body,
             actions: self.actions,
             search: self.search,
             sheets: self.sheets,
-            state: PhantomData,
             notices: self.notices,
         }
     }
@@ -161,7 +179,7 @@ impl<S> Page<S> {
     ) -> Self
     where
         T: Clone + PartialEq + 'static,
-        R: 'static,
+        R: Body + 'static,
     {
         let (subject, page) = (subject.clone(), Rc::new(page));
         self.sheets.push(Rc::new(move |node| {
@@ -210,19 +228,11 @@ impl<S> Page<S> {
     }
 }
 
-impl<S> Describe for Page<S> {
+impl<S: Body> Describe for Page<S> {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Page);
         node.bind(&self.title, Prop::Title);
-        match &self.body {
-            Body::Empty => {}
-            Body::Sections(parts) => {
-                for part in parts {
-                    node.append(part.mount(host));
-                }
-            }
-            Body::Filled(content) => node.append(content.mount(host)),
-        }
+        self.body.mount(&mut node, host);
         for action in &self.actions {
             node.append(action.mount(host));
         }

@@ -3,7 +3,8 @@ use std::rc::Rc;
 use ferrux_core::{Effect, Signal, untracked};
 use ferrux_protocol::{Event, Kind};
 
-use super::{Empty, Page};
+use super::Empty;
+use super::page::{Body, Page};
 use crate::host::{Describe, Host, Mount, Mounted};
 
 /// A page, and what it opens beside it.
@@ -21,8 +22,8 @@ pub fn split<T, S, P>(
 ) -> Split
 where
     T: Clone + PartialEq + 'static,
-    S: 'static,
-    P: 'static,
+    S: Body + 'static,
+    P: Body + 'static,
 {
     let open = open.clone();
     let page = Rc::new(page);
