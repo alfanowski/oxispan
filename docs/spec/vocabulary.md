@@ -3,8 +3,9 @@
 A component is here because at least one system **already has its own**. If a renderer had to
 be told how to draw it, it is not part of the vocabulary.
 
-This page describes the 21 that the core implements. The [catalogue](../catalog/README.md)
-holds the 73 that make the goal, and where each native component goes.
+This page describes the components that the core implements. The
+[catalogue](../catalog/README.md) holds the 73 that make the goal, and where each native
+component goes.
 
 ## Components
 
@@ -13,8 +14,8 @@ holds the 73 that make the goal, and where each native component goes.
   <img src="../figures/components-light.svg" alt="The 21 components in five families. All of them work in the core." width="100%">
 </picture>
 
-The native columns are the intended mapping. No renderer exists yet, and each will be
-confirmed or corrected when its component is built.
+The native columns are the intended mapping, each confirmed or corrected as its component
+is built.
 
 ### Structure
 

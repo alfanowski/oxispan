@@ -51,6 +51,12 @@ longest run of rows already in order stays, the others move.
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
 
+An event can cross a removal on the way. The core drops events for nodes that are gone,
+and asks again whether an action is enabled before running it.
+
+A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
+only after a yes.
+
 ## Collections
 
 `List`, `Grid` and `Carousel` share one keyed reconciliation. Their children are `Row`
@@ -106,12 +112,6 @@ event as `Title` and has at most one `Action` child, such as Undo. A renderer sh
 passing, announces it to VoiceOver and keeps it above the keyboard. When it goes away by
 itself it reports `Left`, and the core clears the signal; tapping its action reports
 `Activated` for that action.
-
-An event can cross a removal on the way. The core drops events for nodes that are gone,
-and asks again whether an action is enabled before running it.
-
-A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
-only after a yes.
 
 ## Text
 
