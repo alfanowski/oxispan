@@ -84,8 +84,8 @@ internal class Renderer(
         session.attach(activity)
         try {
             screen(session, activity)
-        } catch (_: Exception) {
-            session.send(AskAnswer.Refused(Refusal.Failed))
+        } catch (error: RuntimeException) {
+            session.send(AskAnswer.failed(error))
         }
     }
 

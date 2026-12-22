@@ -2,7 +2,6 @@ package dev.ferrux
 
 import android.Manifest
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
+import java.io.IOException
 import java.time.ZoneId
 
 /** The system screens that need only Android, always in the core library. */
@@ -43,28 +43,38 @@ private fun share(request: AskRequest.Share, session: AskSession, activity: Comp
         session.send(AskAnswer.Refused(Refusal.Failed))
         return
     }
-    val uris = mutableListOf<Uri>()
-    for (file in request.files) {
-        val uri = try {
-            AskFiles.uri(activity, file)
-        } catch (_: Exception) {
-            session.send(AskAnswer.Refused(Refusal.Failed))
-            return
-        }
-        uris += uri
+    if (request.files.isEmpty()) {
+        showShare(text, emptyList(), session, activity)
+        return
+    }
+    val context = activity.applicationContext
+    AskFiles.offMain({ AskFiles.adoptAll(context, request.files) }) { outcome ->
+        outcome.fold(
+            { files -> showShare(text, files, session, activity) },
+            { error -> session.send(AskAnswer.failed(error)) },
+        )
+    }
+}
+
+private fun showShare(text: String?, files: List<AskFile>, session: AskSession, activity: ComponentActivity) {
+    val uris = try {
+        files.map { AskFiles.uri(activity, it) }
+    } catch (error: IOException) {
+        session.send(AskAnswer.failed(error))
+        return
     }
     val resolver = activity.applicationContext.contentResolver
     val send = Intent().apply {
         when {
             uris.size > 1 -> {
                 action = Intent.ACTION_SEND_MULTIPLE
-                val types = request.files.map { it.contentType }.distinct()
+                val types = files.map { it.contentType }.distinct()
                 type = types.singleOrNull()?.takeIf { it.isNotBlank() } ?: "*/*"
                 putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
             }
             uris.size == 1 -> {
                 action = Intent.ACTION_SEND
-                type = request.files.single().contentType.takeIf { it.isNotBlank() } ?: "*/*"
+                type = files.single().contentType.takeIf { it.isNotBlank() } ?: "*/*"
                 putExtra(Intent.EXTRA_STREAM, uris.single())
             }
             else -> {
@@ -105,7 +115,11 @@ private fun pickMedia(limit: Long, session: AskSession, activity: ComponentActiv
     val request = PickVisualMediaRequest.Builder().setMediaType(media).build()
     if (limit == 1L) {
         session.launch(ActivityResultContracts.PickVisualMedia(), request) { uri ->
-            if (uri == null) session.send(AskAnswer.Cancelled) else copyFiles(context, listOf(uri), session)
+            if (uri == null) {
+                session.send(AskAnswer.Cancelled)
+            } else {
+                AskFiles.copyAll(context, session) { listOf(AskCopy(uri)) }
+            }
         }
         return
     }
@@ -118,32 +132,10 @@ private fun pickMedia(limit: Long, session: AskSession, activity: ComponentActiv
     session.launch(ActivityResultContracts.PickMultipleVisualMedia(most), request) { uris ->
         if (uris.isEmpty()) {
             session.send(AskAnswer.Cancelled)
-            return@launch
+        } else {
+            val first = limit.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            AskFiles.copyAll(context, session) { uris.take(first).map { AskCopy(it) } }
         }
-        val first = limit.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        copyFiles(context, uris.take(first), session)
-    }
-}
-
-private fun copyFiles(context: Context, uris: List<Uri>, session: AskSession) {
-    if (uris.isEmpty()) {
-        session.send(AskAnswer.Cancelled)
-        return
-    }
-    AskFiles.offMain({
-        val files = mutableListOf<AskFile>()
-        try {
-            for (uri in uris) files += AskFiles.copy(context, uri)
-            files
-        } catch (error: Exception) {
-            AskFiles.discard(files)
-            throw error
-        }
-    }) { outcome ->
-        outcome.fold(
-            { files -> session.send(AskAnswer.Files(files)) },
-            { session.send(AskAnswer.Refused(Refusal.Failed)) },
-        )
     }
 }
 
@@ -151,28 +143,35 @@ private fun takePhoto(session: AskSession, activity: ComponentActivity) {
     if (declaresCamera(activity) &&
         activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
     ) {
-        session.send(AskAnswer.Refused(Refusal.Denied))
+        session.launch(ActivityResultContracts.RequestPermission(), Manifest.permission.CAMERA) { granted ->
+            if (granted) shoot(session, activity) else session.send(AskAnswer.Refused(Refusal.Denied))
+        }
         return
     }
+    shoot(session, activity)
+}
+
+private fun shoot(session: AskSession, activity: ComponentActivity) {
     val context = activity.applicationContext
     val (file, uri) = try {
         AskFiles.photo(context)
-    } catch (_: Exception) {
-        session.send(AskAnswer.Refused(Refusal.Failed))
+    } catch (error: IOException) {
+        session.send(AskAnswer.failed(error))
         return
     }
-    val launched = session.launch(ActivityResultContracts.TakePicture(), uri) { saved ->
-        if (!saved) {
-            file.delete()
-            session.send(AskAnswer.Cancelled)
-        } else if (!file.isFile || file.length() <= 0L) {
-            file.delete()
-            session.send(AskAnswer.Refused(Refusal.Failed))
-        } else {
-            session.send(AskAnswer.File(AskFile(file.absolutePath, "image/jpeg", "photo.jpg")))
+    val photo = AskFile(file.absolutePath, "image/jpeg", "photo.jpg")
+    var delivered = false
+    session.onClose { if (!delivered) AskFiles.discard(listOf(photo)) }
+    session.launch(ActivityResultContracts.TakePicture(), uri) { saved ->
+        when {
+            !saved -> session.send(AskAnswer.Cancelled)
+            !file.isFile || file.length() <= 0L -> session.send(AskAnswer.Refused(Refusal.Failed))
+            else -> {
+                delivered = true
+                session.send(AskAnswer.File(photo))
+            }
         }
     }
-    if (!launched) file.delete()
 }
 
 private fun declaresCamera(activity: ComponentActivity): Boolean {
@@ -193,11 +192,19 @@ private fun pickFile(multiple: Boolean, session: AskSession, activity: Component
     val context = activity.applicationContext
     if (multiple) {
         session.launch(ActivityResultContracts.OpenMultipleDocuments(), arrayOf("*/*")) { uris ->
-            if (uris.isEmpty()) session.send(AskAnswer.Cancelled) else copyFiles(context, uris, session)
+            if (uris.isEmpty()) {
+                session.send(AskAnswer.Cancelled)
+            } else {
+                AskFiles.copyAll(context, session) { uris.map { AskCopy(it) } }
+            }
         }
     } else {
         session.launch(ActivityResultContracts.OpenDocument(), arrayOf("*/*")) { uri ->
-            if (uri == null) session.send(AskAnswer.Cancelled) else copyFiles(context, listOf(uri), session)
+            if (uri == null) {
+                session.send(AskAnswer.Cancelled)
+            } else {
+                AskFiles.copyAll(context, session) { listOf(AskCopy(uri)) }
+            }
         }
     }
 }
@@ -244,29 +251,37 @@ private fun preview(request: AskRequest.Preview, session: AskSession, activity: 
         return
     }
     val file = request.files.single()
-    val uri = try {
-        AskFiles.uri(activity, file)
-    } catch (_: Exception) {
-        session.send(AskAnswer.Refused(Refusal.Failed))
-        return
-    }
     val type = file.contentType.takeIf { it.isNotBlank() } ?: "*/*"
-    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).apply {
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        clipData = ClipData.newUri(activity.applicationContext.contentResolver, null, uri)
-    }
-    session.present(intent)
+    viewFile(file, type, session, activity)
 }
 
 private fun addPass(request: AskRequest.AddPass, session: AskSession, activity: ComponentActivity) {
-    val file = request.file
+    val type = request.file.contentType.takeIf { it.isNotBlank() } ?: "application/vnd.apple.pkpass"
+    viewFile(request.file, type, session, activity)
+}
+
+private fun viewFile(file: AskFile, type: String, session: AskSession, activity: ComponentActivity) {
+    val context = activity.applicationContext
+    AskFiles.offMain({ AskFiles.adopt(context, file) }) { outcome ->
+        outcome.fold(
+            { shown -> presentAdopted(shown, type, session, activity) },
+            { error -> session.send(AskAnswer.failed(error)) },
+        )
+    }
+}
+
+private fun presentAdopted(
+    file: AskFile,
+    type: String,
+    session: AskSession,
+    activity: ComponentActivity,
+) {
     val uri = try {
         AskFiles.uri(activity, file)
-    } catch (_: Exception) {
-        session.send(AskAnswer.Refused(Refusal.Failed))
+    } catch (error: IOException) {
+        session.send(AskAnswer.failed(error))
         return
     }
-    val type = file.contentType.takeIf { it.isNotBlank() } ?: "application/vnd.apple.pkpass"
     val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).apply {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = ClipData.newUri(activity.applicationContext.contentResolver, null, uri)

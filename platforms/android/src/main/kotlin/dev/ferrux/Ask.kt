@@ -2,6 +2,7 @@ package dev.ferrux
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
@@ -83,6 +84,20 @@ sealed interface AskAnswer {
     data object Cancelled : AskAnswer
     data class Refused(val refusal: Refusal) : AskAnswer
     data class File(val file: AskFile) : AskAnswer
+
+    companion object {
+        /** Logs [error] by class name only, never its message, and answers `Refused(Failed)`. */
+        fun failed(error: Throwable): AskAnswer {
+            logFailure(error)
+            return Refused(Refusal.Failed)
+        }
+    }
+}
+
+/** Logs only the class: an exception's message can hold personal data. */
+internal fun logFailure(error: Throwable) {
+    val name = error::class.java.simpleName.ifEmpty { error::class.java.name }
+    Log.e("Ferrux", name)
 }
 
 /**
@@ -138,7 +153,7 @@ class AskSession internal constructor(
         host = activity
         pending?.let {
             it.attach(activity)
-            it.launch()
+            it.start()
         }
     }
 
@@ -150,20 +165,20 @@ class AskSession internal constructor(
     /**
      * Launches [contract] with [input], and passes its result to [onResult] on the main thread.
      * A result that arrives after the activity is made again reaches the same [onResult], under a
-     * key that names the Ask node. Answers `Refused(Unavailable)` when nothing handles it, and
-     * returns false when the caller has something to clean up. [onResult] answers the session.
+     * key that names the Ask node. Answers `Refused(Unavailable)` when nothing handles it.
+     * [onResult] answers the session.
      */
-    fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I, onResult: (O) -> Unit): Boolean {
-        if (isFinished) return false
+    fun <I, O> launch(contract: ActivityResultContract<I, O>, input: I, onResult: (O) -> Unit) {
+        if (isFinished) return
         if (pending != null) {
             send(AskAnswer.Refused(Refusal.Failed))
-            return false
+            return
         }
         val launch = Pending(this, contract, input, onResult)
         pending = launch
-        val activity = host ?: return true
+        val activity = host ?: return
         launch.attach(activity)
-        return launch.launch()
+        launch.start()
     }
 
     /** Starts [intent], answering `Nothing` once it is shown, or `Unavailable` when nothing handles it. */
@@ -180,8 +195,6 @@ class AskSession internal constructor(
             send(AskAnswer.Refused(Refusal.Unavailable))
         } catch (_: SecurityException) {
             send(AskAnswer.Refused(Refusal.Denied))
-        } catch (_: RuntimeException) {
-            send(AskAnswer.Refused(Refusal.Failed))
         }
     }
 
@@ -199,22 +212,16 @@ class AskSession internal constructor(
             launcher = activity.activityResultRegistry.register(session.key, contract) { deliver(it) }
         }
 
-        fun launch(): Boolean {
-            if (launched) return true
-            val launcher = launcher ?: return true
+        fun start() {
+            if (launched) return
+            val launcher = launcher ?: return
             launched = true
-            return try {
+            try {
                 launcher.launch(input)
-                true
             } catch (_: ActivityNotFoundException) {
                 fail(AskAnswer.Refused(Refusal.Unavailable))
-                false
-            } catch (_: SecurityException) {
-                fail(AskAnswer.Refused(Refusal.Failed))
-                false
-            } catch (_: RuntimeException) {
-                fail(AskAnswer.Refused(Refusal.Failed))
-                false
+            } catch (error: SecurityException) {
+                fail(AskAnswer.failed(error))
             }
         }
 
@@ -228,11 +235,7 @@ class AskSession internal constructor(
             if (session.pending !== this) return
             session.pending = null
             unregister()
-            try {
-                onResult(result)
-            } catch (_: Exception) {
-                session.send(AskAnswer.Refused(Refusal.Failed))
-            }
+            onResult(result)
         }
 
         fun unregister() {
