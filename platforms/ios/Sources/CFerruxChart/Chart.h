@@ -1,7 +1,10 @@
-// Written by ferrux-bindings from the Rust declaration. Change that, not this.
+// Written by `cargo run -p ferrux-bindings` from the Rust declaration. Change that, not this.
 #pragma once
 
 #include <stdint.h>
+
+/// The fingerprint of the contract that the library was built from.
+uint64_t ferrux_contract_Chart(void);
 
 /// The part of the chart between two places.
 typedef struct {

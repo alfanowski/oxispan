@@ -5,7 +5,7 @@ use std::fmt::Write;
 use ferrux::custom::{Contract, Field, Function, Passed, Record, Shape, Spoken};
 
 use crate::names::{camel, slashes};
-use crate::{Bindings, NOTICE, Owner};
+use crate::{Bindings, Owner};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
     let mut modules = vec!["Ferrux"];
@@ -16,12 +16,12 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
     modules.sort_unstable();
     modules.dedup();
 
-    let mut out = NOTICE.to_owned();
+    let mut out = bindings.notice();
     for module in modules {
         let _ = writeln!(out, "import {module}");
     }
     for contract in bindings.contracts {
-        component(&mut out, contract);
+        component(&mut out, contract, bindings.command);
     }
     for found in bindings.records() {
         record(&mut out, &found, "Datum");
@@ -44,7 +44,7 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
     out
 }
 
-fn component(out: &mut String, contract: &Contract) {
+fn component(out: &mut String, contract: &Contract, command: &str) {
     let name = contract.data.name;
     record(out, &contract.data, "Component");
     let spoken = match contract.spoken {
@@ -56,7 +56,11 @@ fn component(out: &mut String, contract: &Contract) {
         "\nextension {name} {{\n    \
          public typealias Event = {name}Event\n    \
          public static let name = \"{name}\"\n    \
-         public static let spoken = Spoken.{spoken}\n}}\n"
+         public static let spoken = Spoken.{spoken}\n    \
+         public static var origin: Origin {{\n        \
+         Origin(bindings: {:#018x}, library: ferrux_contract_{name}(), command: {command:?})\n    \
+         }}\n}}\n",
+        contract.fingerprint()
     );
     events(out, name, contract.events);
     let doc = slashes("", contract.spoken_doc);

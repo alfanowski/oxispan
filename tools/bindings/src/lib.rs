@@ -5,8 +5,8 @@
 //! the data, the events and the interface that a drawing has to satisfy.
 //!
 //! An app has a small binary that calls [`Bindings::main`]. Its Xcode and
-//! Gradle builds run it before they compile, so that the three sides cannot
-//! drift apart.
+//! Gradle builds run it before they compile. If one does not, the renderer finds
+//! out when it starts: the bindings hold the fingerprint of the contract.
 
 #![allow(
     clippy::format_collect,
@@ -31,6 +31,9 @@ pub struct Bindings<'a> {
     pub contracts: &'a [Contract],
     /// Who draws them.
     pub owner: Owner<'a>,
+    /// What writes these files again, from the root of the repository. They
+    /// say it, and so does a renderer that finds them out of date.
+    pub command: &'a str,
     /// The C header.
     pub header: &'a Path,
     /// The Swift file.
@@ -57,10 +60,6 @@ pub enum Owner<'a> {
     },
 }
 
-/// Heads every file.
-const NOTICE: &str =
-    "// Written by ferrux-bindings from the Rust declaration. Change that, not this.\n";
-
 impl Bindings<'_> {
     /// Writes the files that are out of date, or with `--check` only names
     /// them, and fails if there are any.
@@ -82,6 +81,14 @@ impl Bindings<'_> {
             }
         }
         code
+    }
+
+    /// Heads every file.
+    fn notice(&self) -> String {
+        format!(
+            "// Written by `{}` from the Rust declaration. Change that, not this.\n",
+            self.command
+        )
     }
 
     fn files(&self) -> [(&Path, String); 3] {

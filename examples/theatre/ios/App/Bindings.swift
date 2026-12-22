@@ -1,4 +1,4 @@
-// Written by ferrux-bindings from the Rust declaration. Change that, not this.
+// Written by `cargo run -p theatre --bin bindings` from the Rust declaration. Change that, not this.
 import Ferrux
 import FerruxChart
 
@@ -29,6 +29,9 @@ extension SeatingPlan {
     public typealias Event = SeatingPlanEvent
     public static let name = "SeatingPlan"
     public static let spoken = Spoken.parts
+    public static var origin: Origin {
+        Origin(bindings: 0x16d6c987a020391b, library: ferrux_contract_SeatingPlan(), command: "cargo run -p theatre --bin bindings")
+    }
 }
 
 /// What a `SeatingPlan` reports.

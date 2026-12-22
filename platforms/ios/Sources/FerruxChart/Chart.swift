@@ -1,4 +1,4 @@
-// Written by ferrux-bindings from the Rust declaration. Change that, not this.
+// Written by `cargo run -p ferrux-bindings` from the Rust declaration. Change that, not this.
 import CFerruxChart
 import Ferrux
 
@@ -41,6 +41,9 @@ extension Chart {
     public typealias Event = ChartEvent
     public static let name = "Chart"
     public static let spoken = Spoken.values
+    public static var origin: Origin {
+        Origin(bindings: 0x199715cf5601988b, library: ferrux_contract_Chart(), command: "cargo run -p ferrux-bindings")
+    }
 }
 
 /// What a `Chart` reports.

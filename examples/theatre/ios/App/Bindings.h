@@ -1,7 +1,10 @@
-// Written by ferrux-bindings from the Rust declaration. Change that, not this.
+// Written by `cargo run -p theatre --bin bindings` from the Rust declaration. Change that, not this.
 #pragma once
 
 #include <stdint.h>
+
+/// The fingerprint of the contract that the library was built from.
+uint64_t ferrux_contract_SeatingPlan(void);
 
 /// A square with a seat in it. The unit is the width of the plan.
 typedef struct {

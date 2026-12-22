@@ -81,6 +81,7 @@ const fn double(numbers: &[f64], doubled: &mut [f64]) -> f64 {
 }
 
 unsafe extern "C" {
+    safe fn ferrux_contract_Dial() -> u64;
     fn ferrux_Dial_tip(amount: f64, side: f64, place: *mut Tip);
     fn ferrux_Dial_mark(marks: *const f64, count: u32, amount: f64) -> u32;
     fn ferrux_Dial_double(from: *const f64, count: u32, to: *mut f64, room: u32) -> f64;
@@ -99,6 +100,11 @@ fn the_contract_says_what_was_declared() {
         [("numbers", Passed::Input), ("doubled", Passed::Output)]
     );
     assert!(contract.kotlin.starts_with("package com.example.dials"));
+}
+
+#[test]
+fn the_library_says_which_contract_it_was_built_from() {
+    assert_eq!(ferrux_contract_Dial(), Dial::CONTRACT.fingerprint());
 }
 
 #[test]

@@ -30,7 +30,7 @@ ferrux_ffi::component! {
 
     drawn {
         ios: "../ios/App/SeatingPlanView.swift",
-        android: "../android/SeatingPlanView.kt",
+        android: "../android/src/main/kotlin/dev/ferrux/theatre/SeatingPlanView.kt",
     }
 
     /// Each seat: its name, and whether it is free. A free one can be chosen.

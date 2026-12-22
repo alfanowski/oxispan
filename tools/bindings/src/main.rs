@@ -18,9 +18,10 @@ fn main() -> ExitCode {
         owner: Owner::Library {
             module: "CFerruxChart",
         },
+        command: "cargo run -p ferrux-bindings",
         header: &platforms.join("ios/Sources/CFerruxChart/Chart.h"),
         swift: &platforms.join("ios/Sources/FerruxChart/Chart.swift"),
-        kotlin: &platforms.join("android/custom/chart/Chart.kt"),
+        kotlin: &platforms.join("android/chart/src/main/kotlin/dev/ferrux/custom/Chart.kt"),
     }
     .main()
 }

@@ -4,13 +4,18 @@ use std::fmt::Write;
 
 use ferrux::custom::{Function, Passed};
 
+use crate::Bindings;
 use crate::names::slashes;
-use crate::{Bindings, NOTICE};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
-    let mut out = format!("{NOTICE}#pragma once\n\n#include <stdint.h>\n");
+    let mut out = format!("{}#pragma once\n\n#include <stdint.h>\n", bindings.notice());
     for contract in bindings.contracts {
         let name = contract.data.name;
+        let _ = write!(
+            out,
+            "\n/// The fingerprint of the contract that the library was built from.\n\
+             uint64_t ferrux_contract_{name}(void);\n"
+        );
         for place in contract.places {
             let sides: String = place
                 .fields

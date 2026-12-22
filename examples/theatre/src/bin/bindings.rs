@@ -16,9 +16,10 @@ fn main() -> ExitCode {
         owner: Owner::App {
             libraries: &[("FerruxChart", Chart::CONTRACT)],
         },
+        command: "cargo run -p theatre --bin bindings",
         header: &app.join("ios/App/Bindings.h"),
         swift: &app.join("ios/App/Bindings.swift"),
-        kotlin: &app.join("android/Bindings.kt"),
+        kotlin: &app.join("android/src/main/kotlin/dev/ferrux/custom/Bindings.kt"),
     }
     .main()
 }

@@ -34,7 +34,8 @@ class ShapeError(message: String) : IllegalArgumentException(message)
  * into one of these is the only copy it ever has.
  */
 class Numbers(val size: Int) {
-    internal val buffer: DoubleBuffer =
+    /** The memory itself, for the bindings to hand to Rust. Its position stays at the start. */
+    val buffer: DoubleBuffer =
         ByteBuffer.allocateDirect(Math.multiplyExact(size, Double.SIZE_BYTES)).order(ByteOrder.nativeOrder()).asDoubleBuffer()
 
     operator fun get(index: Int): Double = buffer.get(index)

@@ -1,4 +1,4 @@
-// Written by ferrux-bindings from the Rust declaration. Change that, not this.
+// Written by `cargo run -p ferrux-bindings` from the Rust declaration. Change that, not this.
 package dev.ferrux.custom
 
 import java.nio.DoubleBuffer
@@ -23,6 +23,8 @@ data class Chart(
     companion object : Component<Chart> {
         override val name = "Chart"
         override val spoken = Spoken.Values
+        override val origin get() =
+            Origin(0x199715cf5601988buL.toLong(), ChartContract::fingerprint, "cargo run -p ferrux-bindings")
 
         override fun read(value: WireValue): Chart {
             val fields = value.fields(7)
@@ -47,6 +49,11 @@ data class Chart(
             NumberShape.write(shown.top),
         ))
     }
+}
+
+internal object ChartContract {
+    /** The fingerprint of the contract that the library was built from. */
+    external fun fingerprint(): Long
 }
 
 /** What a `Chart` reports. */

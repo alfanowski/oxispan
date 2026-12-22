@@ -31,6 +31,16 @@ extension Drawing {
     public var audioGraph: AXChartDescriptor? { nil }
 
     static var component: String { Shown.name }
+
+    /// Stops the app if its Swift and its Rust would not understand each other.
+    static func checkOrigin() {
+        let origin = Shown.origin
+        guard origin.bindings == origin.library else {
+            fatalError(
+                "Ferrux: the bindings of \(component) are not those of the Rust library: run `\(origin.command)`, then build again"
+            )
+        }
+    }
 }
 
 /// One thing that a screen reader can reach.
@@ -68,6 +78,21 @@ public protocol Component: Datum {
     associatedtype Event: Report
     static var name: String { get }
     static var spoken: Spoken { get }
+    static var origin: Origin { get }
+}
+
+/// Which contract each side of a component was made from, as a fingerprint.
+///
+/// C does not notice that a function has got other parameters: it reads whatever is there. So the
+/// two are compared before anything of the component is used.
+public struct Origin: Sendable {
+    let bindings, library: UInt64
+    /// What writes the bindings again.
+    let command: String
+
+    public init(bindings: UInt64, library: UInt64, command: String) {
+        (self.bindings, self.library, self.command) = (bindings, library, command)
+    }
 }
 
 /// What a component tells the core.

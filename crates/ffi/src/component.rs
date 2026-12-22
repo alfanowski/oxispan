@@ -169,6 +169,8 @@ macro_rules! component {
             };
         }
 
+        $crate::fingerprint!($name);
+
         $($(
             $crate::geometry!($name $function -> $gives { $($takes)* });
         )*)?
@@ -222,6 +224,35 @@ macro_rules! drawn {
             ::core::stringify!($name),
             "`: a component is drawn on both systems, so add `ios: \"…\"`",
         ))
+    };
+}
+
+/// Exports the fingerprint of `$name`'s contract, for a renderer to compare
+/// with the one in its bindings before it calls anything else.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! fingerprint {
+    ($name:ident) => {
+        const _: () = {
+            const FINGERPRINT: u64 =
+                <$name as $crate::ferrux::custom::Component>::CONTRACT.fingerprint();
+
+            #[unsafe(export_name = ::core::concat!("ferrux_contract_", ::core::stringify!($name)))]
+            extern "C" fn exported() -> u64 {
+                FINGERPRINT
+            }
+
+            #[cfg(target_os = "android")]
+            #[unsafe(export_name = ::core::concat!(
+                        "Java_dev_ferrux_custom_", ::core::stringify!($name), "Contract_fingerprint"
+                    ))]
+            extern "C" fn exported_to_java(
+                _env: $crate::geometry::jni::Env,
+                _contract: $crate::geometry::jni::Object,
+            ) -> i64 {
+                FINGERPRINT.cast_signed()
+            }
+        };
     };
 }
 

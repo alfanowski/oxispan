@@ -9,6 +9,7 @@ final class Renderer: Owner {
     private var core: Core?
 
     init(window: UIWindow, drawings: [any Drawing.Type]) {
+        for drawing in drawings { drawing.checkOrigin() }
         self.window = window
         self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
         tree.root.owner = self

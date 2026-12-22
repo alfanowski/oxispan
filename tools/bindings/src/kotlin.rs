@@ -6,7 +6,7 @@ use std::fmt::Write;
 use ferrux::custom::{Contract, Function, Passed, Record, Shape, Spoken};
 
 use crate::names::{camel, lines};
-use crate::{Bindings, NOTICE, Owner};
+use crate::{Bindings, Owner};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
     let mut functions = bindings.contracts.iter().flat_map(|it| it.geometry);
@@ -32,9 +32,12 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
         imports.insert(0, "\n".to_owned());
     }
     let imports = imports.concat();
-    let mut out = format!("{NOTICE}package dev.ferrux.custom\n{imports}{drawings}");
+    let mut out = format!(
+        "{}package dev.ferrux.custom\n{imports}{drawings}",
+        bindings.notice()
+    );
     for contract in bindings.contracts {
-        component(&mut out, contract);
+        component(&mut out, contract, bindings.command);
     }
     for found in bindings.records() {
         record(&mut out, &found, &format!("Shape<{}>", found.name), "");
@@ -81,7 +84,7 @@ fn stars(indent: &str, doc: &str) -> String {
     }
 }
 
-fn component(out: &mut String, contract: &Contract) {
+fn component(out: &mut String, contract: &Contract, command: &str) {
     let name = contract.data.name;
     let spoken = match contract.spoken {
         Spoken::Parts => "Parts",
@@ -89,9 +92,18 @@ fn component(out: &mut String, contract: &Contract) {
     };
     let more = format!(
         "        override val name = \"{name}\"\n        \
-         override val spoken = Spoken.{spoken}\n"
+         override val spoken = Spoken.{spoken}\n        \
+         override val origin get() =\n            \
+         Origin({:#018x}uL.toLong(), {name}Contract::fingerprint, {command:?})\n",
+        contract.fingerprint()
     );
     record(out, &contract.data, &format!("Component<{name}>"), &more);
+    let _ = write!(
+        out,
+        "\ninternal object {name}Contract {{\n    \
+         /** The fingerprint of the contract that the library was built from. */\n    \
+         external fun fingerprint(): Long\n}}\n"
+    );
     events(out, name, contract.events);
     let doc = format!(
         "Draws a `{name}`. What `part` has to say:\n\n{}",

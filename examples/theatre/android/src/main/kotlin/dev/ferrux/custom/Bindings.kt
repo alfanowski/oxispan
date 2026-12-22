@@ -1,4 +1,4 @@
-// Written by ferrux-bindings from the Rust declaration. Change that, not this.
+// Written by `cargo run -p theatre --bin bindings` from the Rust declaration. Change that, not this.
 package dev.ferrux.custom
 
 import dev.ferrux.theatre.SeatingPlanView
@@ -24,6 +24,8 @@ data class SeatingPlan(
     companion object : Component<SeatingPlan> {
         override val name = "SeatingPlan"
         override val spoken = Spoken.Parts
+        override val origin get() =
+            Origin(0x16d6c987a020391buL.toLong(), SeatingPlanContract::fingerprint, "cargo run -p theatre --bin bindings")
 
         override fun read(value: WireValue): SeatingPlan {
             val fields = value.fields(3)
@@ -40,6 +42,11 @@ data class SeatingPlan(
             OptionalShape(IndexShape).write(shown.chosen),
         ))
     }
+}
+
+internal object SeatingPlanContract {
+    /** The fingerprint of the contract that the library was built from. */
+    external fun fingerprint(): Long
 }
 
 /** What a `SeatingPlan` reports. */

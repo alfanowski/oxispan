@@ -57,7 +57,7 @@ ferrux_ffi::component! {
 
     drawn {
         ios: "../../../platforms/ios/Sources/FerruxChart/ChartView.swift",
-        android: "../../../platforms/android/custom/chart/ChartView.kt",
+        android: "../../../platforms/android/chart/src/main/kotlin/dev/ferrux/custom/ChartView.kt",
     }
 
     /// Each value with its unit, and where it is: the number or the day.
