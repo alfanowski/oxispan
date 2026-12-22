@@ -9,9 +9,9 @@ use std::rc::Rc;
 
 use device::Device;
 use ferrux::{
-    Contact, File, Outcome, PageAction, Place, Refusal, Signal, Symbol, add_event, add_pass, ask,
-    browse, compose_mail, compose_message, confirm, current_location, define, edit_video,
-    look_around, page, pay, pick_contact, pick_file, pick_media, preview, scan, share,
+    Contact, File, Outcome, PageAction, Place, Refusal, Request, Signal, Symbol, add_event,
+    add_pass, ask, browse, compose_mail, compose_message, confirm, current_location, define,
+    edit_video, look_around, page, pay, pick_contact, pick_file, pick_media, preview, scan, share,
     show_contact, show_place, sign_in, stack, take_photo,
 };
 use ferrux_protocol::{Answer, Event, Kind, Prop, PropKey};
@@ -337,6 +337,77 @@ fn a_wrong_shaped_answer_is_refused_and_its_files_deleted() {
         "files of a refused answer are not left behind"
     );
     clean_up(&file);
+}
+
+fn nothing<R: Request<Answer = ()>>(request: &R) {
+    assert_eq!(request.receive(&Answer::Nothing), Some(Outcome::Done(())));
+    assert_eq!(
+        request.receive(&Answer::Cancelled),
+        Some(Outcome::Cancelled)
+    );
+    assert_eq!(
+        request.receive(&Answer::Refused(Refusal::Denied)),
+        Some(Outcome::Refused(Refusal::Denied))
+    );
+    assert_eq!(request.receive(&Answer::Files(Vec::new())), None);
+}
+
+fn files<R: Request<Answer = Vec<File>>>(request: &R, file: &File) {
+    assert_eq!(
+        request.receive(&Answer::Files(vec![file.clone()])),
+        Some(Outcome::Done(vec![file.clone()]))
+    );
+    assert_eq!(
+        request.receive(&Answer::Cancelled),
+        Some(Outcome::Cancelled)
+    );
+    assert_eq!(
+        request.receive(&Answer::Refused(Refusal::Unavailable)),
+        Some(Outcome::Refused(Refusal::Unavailable))
+    );
+    assert_eq!(request.receive(&Answer::Nothing), None);
+}
+
+#[test]
+fn every_request_maps_only_the_answer_it_asks_for() {
+    let file = File {
+        path: "/tmp/ferrux/file".into(),
+        content_type: "text/plain".into(),
+        name: "file.txt".into(),
+    };
+    let contact = Contact {
+        identifier: "c1".into(),
+        name: "Ada".into(),
+    };
+    nothing(&share().text("hi"));
+    nothing(&browse("https://example.com"));
+    nothing(&compose_mail().to("a@b.c"));
+    nothing(&compose_message().to("+1"));
+    nothing(&show_contact(contact.clone()));
+    nothing(&add_event());
+    nothing(&preview([file.clone()]));
+    nothing(&pay("merchant", "Order", 1.5, "EUR"));
+    nothing(&add_pass(file.clone()));
+    files(&take_photo(), &file);
+    files(&pick_file(), &file);
+    files(&pick_media(), &file);
+    files(&scan(), &file);
+    assert_eq!(
+        pick_contact().receive(&Answer::Contact(contact.clone())),
+        Some(Outcome::Done(contact))
+    );
+    assert_eq!(pick_contact().receive(&Answer::Nothing), None);
+    let credential = ferrux_protocol::Credential {
+        identifier: "u1".into(),
+        name: None,
+        email: Some("a@b.c".into()),
+        token: Some("token".into()),
+    };
+    assert_eq!(
+        sign_in().receive(&Answer::Credential(credential.clone())),
+        Some(Outcome::Done(credential))
+    );
+    assert_eq!(sign_in().receive(&Answer::Nothing), None);
 }
 
 #[test]
