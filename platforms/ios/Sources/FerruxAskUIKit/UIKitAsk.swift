@@ -111,9 +111,9 @@ private final class UIKitPresenter: AskPresenting {
         )
         let nav = UINavigationController(rootViewController: reference)
         let coordinator = DismissCoordinator(session: session)
-        nav.presentationController?.delegate = coordinator
         AskHold.keep(coordinator, on: nav)
         controller.present(nav, animated: true)
+        nav.presentationController?.delegate = coordinator
     }
 }
 
@@ -166,6 +166,11 @@ private final class FileCoordinator: NSObject, UIDocumentPickerDelegate {
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard urls.count <= AskLimits.files else {
+            controller.dismiss(animated: true)
+            session.send(.refused(.failed))
+            return
+        }
         var files: [AskFile] = []
         do {
             for url in urls {

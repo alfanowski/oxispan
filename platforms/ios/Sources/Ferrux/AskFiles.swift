@@ -40,7 +40,12 @@ public enum AskFiles {
         let ext = source.pathExtension
         let stored = UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
         let destination = directory.appendingPathComponent(stored)
-        try manager.copyItem(at: source, to: destination)
+        do {
+            try manager.copyItem(at: source, to: destination)
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw error
+        }
         return AskFile(path: destination.path, contentType: contentType, name: kept)
     }
 
@@ -53,7 +58,12 @@ public enum AskFiles {
         let ext = (original as NSString).pathExtension
         let stored = UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
         let destination = directory.appendingPathComponent(stored)
-        try data.write(to: destination, options: .atomic)
+        do {
+            try data.write(to: destination, options: .atomic)
+        } catch {
+            try? manager.removeItem(at: destination)
+            throw error
+        }
         return AskFile(path: destination.path, contentType: contentType, name: original)
     }
 

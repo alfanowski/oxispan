@@ -43,9 +43,9 @@ private final class MapPresenter: AskPresenting {
         let detail = MKMapItemDetailViewController(mapItem: item)
         let coordinator = PlaceCoordinator(session: session)
         detail.delegate = coordinator
-        detail.presentationController?.delegate = coordinator
         AskHold.keep(coordinator, on: detail)
         controller.present(detail, animated: true)
+        detail.presentationController?.delegate = coordinator
     }
 }
 
@@ -90,6 +90,10 @@ private final class LookAroundCoordinator: NSObject, UIAdaptivePresentationContr
             session.send(.refused(.unavailable))
             return
         }
+        guard controller.viewIfLoaded?.window != nil else {
+            session.send(.cancelled)
+            return
+        }
         let look = MKLookAroundViewController(scene: scene)
         let session = session
         look.navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -99,9 +103,9 @@ private final class LookAroundCoordinator: NSObject, UIAdaptivePresentationContr
             }
         )
         let nav = UINavigationController(rootViewController: look)
-        nav.presentationController?.delegate = self
         AskHold.keep(self, on: nav)
         controller.present(nav, animated: true)
+        nav.presentationController?.delegate = self
     }
 
     func presentationControllerDidDismiss(_: UIPresentationController) {

@@ -30,9 +30,9 @@ private final class SafariPresenter: AskPresenting {
         let browser = SFSafariViewController(url: url)
         let coordinator = SafariCoordinator(session: session)
         browser.delegate = coordinator
-        browser.presentationController?.delegate = coordinator
         AskHold.keep(coordinator, on: browser)
         controller.present(browser, animated: true)
+        browser.presentationController?.delegate = coordinator
     }
 }
 

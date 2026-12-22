@@ -51,6 +51,11 @@ private final class ScanCoordinator: NSObject, @MainActor VNDocumentCameraViewCo
         _ controller: VNDocumentCameraViewController,
         didFinishWith scan: VNDocumentCameraScan
     ) {
+        guard scan.pageCount <= AskLimits.files else {
+            controller.dismiss(animated: true)
+            session.send(.refused(.failed))
+            return
+        }
         var files: [AskFile] = []
         for index in 0..<scan.pageCount {
             let image = scan.imageOfPage(at: index)

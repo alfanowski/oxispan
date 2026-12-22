@@ -48,9 +48,9 @@ private final class ContactsPresenter: AskPresenting {
             let coordinator = CardCoordinator(session: session)
             view.delegate = coordinator
             let nav = UINavigationController(rootViewController: view)
-            nav.presentationController?.delegate = coordinator
             AskHold.keep(coordinator, on: nav)
             controller.present(nav, animated: true)
+            nav.presentationController?.delegate = coordinator
         default:
             session.send(.refused(.unavailable))
         }

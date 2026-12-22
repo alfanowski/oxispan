@@ -139,9 +139,15 @@ public enum AskAnswer: Equatable, Sendable {
     case refused(Refusal)
 }
 
+/// Limits shared with the optional presenters.
+public enum AskLimits {
+    /// The most files one answer may carry.
+    public static let files = 32
+}
+
 /// The wire bounds, matching `crates/protocol/src/ask.rs`.
 enum AskBounds {
-    static let files = 32
+    static let files = AskLimits.files
     static let recipients = 32
     static let text = 64 * 1024
     static let short = 1024
