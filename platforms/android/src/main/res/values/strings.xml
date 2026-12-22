@@ -1,4 +1,5 @@
 <resources>
-    <!-- The one word the system does not lend. An app translates it by declaring the same name. -->
+    <!-- The words the system does not lend. An app translates them by declaring the same names. -->
     <string name="ferrux_back">Back</string>
+    <string name="ferrux_remove">Remove</string>
 </resources>

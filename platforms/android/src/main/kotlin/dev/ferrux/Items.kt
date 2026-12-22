@@ -24,6 +24,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
@@ -65,8 +66,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -536,6 +539,7 @@ private fun TokensItem(item: Node, renderer: Renderer, modifier: Modifier) {
         renderer.send(Event.TokensEdited(item.id, tokens))
         draft.setTextAndPlaceCursorAtEnd("")
     }
+    val remove = stringResource(R.string.ferrux_remove)
     Column(modifier.fillMaxWidth().inset(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (props.tokens.isNotEmpty()) {
             FlowRow(
@@ -543,16 +547,23 @@ private fun TokensItem(item: Node, renderer: Renderer, modifier: Modifier) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 props.tokens.forEachIndexed { index, token ->
+                    val take = {
+                        val tokens = item.props.tokens.filterIndexed { at, _ -> at != index }
+                        item.props = item.props.copy(tokens = tokens)
+                        renderer.send(Event.TokensEdited(item.id, tokens))
+                    }
                     InputChip(
                         selected = false,
-                        onClick = {
-                            val tokens = item.props.tokens.filterIndexed { at, _ -> at != index }
-                            item.props = item.props.copy(tokens = tokens)
-                            renderer.send(Event.TokensEdited(item.id, tokens))
+                        onClick = take,
+                        modifier = Modifier.semantics {
+                            onClick(label = remove) {
+                                take()
+                                true
+                            }
                         },
                         label = { Text(token) },
                         trailingIcon = {
-                            SymbolIcon(Symbol.Delete, Modifier.size(InputChipDefaults.IconSize))
+                            Icon(painterResource(R.drawable.ferrux_close), null, Modifier.size(InputChipDefaults.IconSize))
                         },
                     )
                 }

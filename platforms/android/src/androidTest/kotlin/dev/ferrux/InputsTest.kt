@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -173,7 +174,10 @@ class InputsTest {
             add(Op.Create(5, Kind.Field, Props(title = "Other")))
             add(Op.Place(3, 5, 4))
         }
-        rule.onNode(hasText("draft") and hasClickAction()).performClick()
+        val chip = rule.onNode(hasText("draft") and hasClickAction())
+        val remove = rule.activity.getString(R.string.ferrux_remove)
+        assertEquals(remove, chip.fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+        chip.performClick()
         await(Event.TokensEdited(4, emptyList()))
         rule.onNode(hasText("draft")).assertDoesNotExist()
 
