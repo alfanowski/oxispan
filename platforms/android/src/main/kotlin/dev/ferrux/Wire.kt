@@ -375,7 +375,7 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
     class Reported(id: NodeId, private val event: Int, private val values: List<WireValue>) : Event(60, id) {
         override fun Writer.content() {
             byte(event)
-            values(values)
+            this.values(values)
         }
     }
 }
@@ -410,9 +410,9 @@ internal class Writer : ByteArrayOutputStream() {
         byte(value.dayOfMonth)
     }
 
-    fun values(values: List<WireValue>) {
-        varint(values.size.toLong())
-        for (value in values) {
+    fun values(list: List<WireValue>) {
+        varint(list.size.toLong())
+        for (value in list) {
             when (value) {
                 is WireValue.Flag -> {
                     byte(0)
