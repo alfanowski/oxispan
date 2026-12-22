@@ -70,10 +70,38 @@ enum Source: Equatable {
 }
 
 /// A day of the Gregorian calendar, as the protocol speaks of it.
-struct Day: Hashable, Sendable {
-    var year: Int
-    var month: Int
-    var day: Int
+public struct Day: Hashable, Sendable {
+    public var year: Int
+    public var month: Int
+    public var day: Int
+
+    public init(year: Int, month: Int, day: Int) {
+        (self.year, self.month, self.day) = (year, month, day)
+    }
+}
+
+/// A time of day, to the minute.
+public struct Time: Equatable, Sendable {
+    public var hour: Int
+    public var minute: Int
+
+    public init(hour: Int, minute: Int) {
+        (self.hour, self.minute) = (hour, minute)
+    }
+}
+
+/// A point on the Earth, in degrees.
+public struct Coordinate: Equatable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+
+    public init?(latitude: Double, longitude: Double) {
+        guard latitude.isFinite, longitude.isFinite,
+              (-90.0...90.0).contains(latitude),
+              (-180.0...180.0).contains(longitude)
+        else { return nil }
+        (self.latitude, self.longitude) = (latitude, longitude)
+    }
 }
 
 struct Span: Equatable, Sendable {

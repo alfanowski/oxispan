@@ -8,18 +8,8 @@ import os
 /// answer cannot be delivered, and the directory starts empty on every launch.
 public enum AskFiles {
     private static let logger = Logger(subsystem: "dev.ferrux", category: "ask")
-    private nonisolated(unsafe) static var cleared = false
 
-    public static var directory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("ferrux", isDirectory: true)
-    }
-
-    /// Empties the directory once at launch, removing undelivered files and
-    /// crash leftovers from the run before.
-    @MainActor
-    public static func reset() {
-        guard !cleared else { return }
-        cleared = true
+    @MainActor private static let ready: Void = {
         let manager = FileManager.default
         do {
             if manager.fileExists(atPath: directory.path) {
@@ -29,7 +19,16 @@ public enum AskFiles {
         } catch {
             logger.error("Ferrux: could not clear \(directory.path, privacy: .public): \(error, privacy: .public)")
         }
+    }()
+
+    public static var directory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("ferrux", isDirectory: true)
     }
+
+    /// Empties the directory once at launch, removing undelivered files and
+    /// crash leftovers from the run before.
+    @MainActor
+    public static func reset() { _ = ready }
 
     /// Copies `source` into the directory, with its original name kept aside.
     public static func copy(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
@@ -42,37 +41,46 @@ public enum AskFiles {
     }
 
     private static func adopt(_ source: URL, contentType: String, name: String?, moving: Bool) throws -> AskFile {
-        let manager = FileManager.default
-        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let trimmed = (name ?? source.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
-        let original = trimmed.isEmpty ? "file" : trimmed
-        let ext = source.pathExtension
-        let stored = UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
-        let destination = directory.appendingPathComponent(stored)
-        do {
+        try place(
+            contentType: contentType,
+            name: name ?? source.lastPathComponent,
+            withExtension: source.pathExtension
+        ) { destination in
             if moving {
-                try manager.moveItem(at: source, to: destination)
+                try FileManager.default.moveItem(at: source, to: destination)
             } else {
-                try manager.copyItem(at: source, to: destination)
+                try FileManager.default.copyItem(at: source, to: destination)
             }
-        } catch {
-            try? manager.removeItem(at: destination)
-            throw error
         }
-        return AskFile(path: destination.path, contentType: contentType, name: original)
     }
 
     /// Writes `data` as a new copy in the directory.
     public static func write(_ data: Data, contentType: String, name: String) throws -> AskFile {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return try place(
+            contentType: contentType,
+            name: name,
+            withExtension: (trimmed as NSString).pathExtension
+        ) { destination in
+            try data.write(to: destination, options: .atomic)
+        }
+    }
+
+    /// Stores one copy under a unique name, keeping `name` as its original name.
+    private static func place(
+        contentType: String,
+        name: String,
+        withExtension pathExtension: String,
+        by put: (URL) throws -> Void
+    ) throws -> AskFile {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let original = trimmed.isEmpty ? "file" : trimmed
-        let ext = (original as NSString).pathExtension
-        let stored = UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
+        let stored = UUID().uuidString + (pathExtension.isEmpty ? "" : "." + pathExtension)
         let destination = directory.appendingPathComponent(stored)
         do {
-            try data.write(to: destination, options: .atomic)
+            try put(destination)
         } catch {
             try? manager.removeItem(at: destination)
             throw error

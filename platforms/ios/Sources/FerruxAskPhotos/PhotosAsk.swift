@@ -7,55 +7,43 @@ import UniformTypeIdentifiers
 @MainActor
 public enum AskPhotos: Module {
     public static func register(in registry: Registry) {
-        registry.register(PhotosPresenter())
-    }
-}
-
-@MainActor
-private final class PhotosPresenter: AskPresenting {
-    func screen(for request: AskRequest) -> AskScreen? {
-        guard case let .pickMedia(limit) = request else { return nil }
-        return { session, controller in
-            var configuration = PHPickerConfiguration()
-            configuration.filter = .any(of: [.images, .videos])
-            configuration.selectionLimit = Int(limit)
-            let picker = PHPickerViewController(configuration: configuration)
-            let coordinator = PhotosCoordinator(session: session)
-            picker.delegate = coordinator
-            session.hold(coordinator)
-            session.present(picker, from: controller)
+        registry.register { request in
+            guard case let .pickMedia(limit) = request else { return nil }
+            return { session, controller in
+                var configuration = PHPickerConfiguration()
+                configuration.filter = .any(of: [.images, .videos])
+                configuration.selectionLimit = Int(limit)
+                let picker = PHPickerViewController(configuration: configuration)
+                let coordinator = PhotosCoordinator(session: session)
+                picker.delegate = coordinator
+                session.present(picker, from: controller)
+            }
         }
     }
 }
 
 @MainActor
-private final class PhotosCoordinator: NSObject, PHPickerViewControllerDelegate {
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-    }
-
+private final class PhotosCoordinator: AskCoordinator, PHPickerViewControllerDelegate {
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-        picker.dismiss(animated: true)
         guard !results.isEmpty else {
-            session.send(.cancelled)
+            finish(picker, .cancelled)
             return
         }
-        let session = session
-        Task { @MainActor in
-            var files: [AskFile] = []
-            for result in results {
-                let provider = result.itemProvider
-                let type = provider.registeredTypeIdentifiers.first ?? UTType.data.identifier
-                guard let file = await Self.load(provider, type: type) else {
-                    AskFiles.discard(.files(files))
-                    session.send(.refused(.failed))
-                    return
+        picker.dismiss(animated: true) {
+            Task { @MainActor in
+                var files: [AskFile] = []
+                for result in results {
+                    let provider = result.itemProvider
+                    let type = provider.registeredTypeIdentifiers.first ?? UTType.data.identifier
+                    guard let file = await Self.load(provider, type: type) else {
+                        AskFiles.discard(.files(files))
+                        self.finish(picker, .refused(.failed))
+                        return
+                    }
+                    files.append(file)
                 }
-                files.append(file)
+                self.finish(picker, .files(files))
             }
-            session.send(.files(files))
         }
     }
 

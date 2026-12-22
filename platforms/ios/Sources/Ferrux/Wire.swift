@@ -159,8 +159,8 @@ private struct Reader {
               (0...23).contains(time.hour), (0...59).contains(time.minute)
         else { throw .invalidValue }
         return AskDateTime(
-            year: date.year, month: date.month, day: date.day,
-            hour: time.hour, minute: time.minute
+            day: Day(year: date.year, month: date.month, day: date.day),
+            time: Time(hour: time.hour, minute: time.minute)
         )
     }
 
@@ -273,15 +273,12 @@ private struct Reader {
     }
 
     private mutating func askPlace() throws(WireError) -> AskPlace {
-        let place = AskPlace(
-            name: try text(),
-            latitude: try number(),
-            longitude: try number()
-        )
-        guard (-90.0...90.0).contains(place.latitude),
-              (-180.0...180.0).contains(place.longitude)
+        let name = try text()
+        let latitude = try number()
+        let longitude = try number()
+        guard let coordinate = Coordinate(latitude: latitude, longitude: longitude)
         else { throw .invalidValue }
-        return place
+        return AskPlace(name: name, coordinate: coordinate)
     }
 
     private mutating func askRequest() throws(WireError) -> AskRequest {
@@ -314,18 +311,18 @@ private struct Reader {
             let start = try askDateTime()
             let end = try askDateTime()
             let notes = try optionalText()
-            guard (start.year, start.month, start.day, start.hour, start.minute)
-                < (end.year, end.month, end.day, end.hour, end.minute)
+            guard (start.day.year, start.day.month, start.day.day, start.time.hour, start.time.minute)
+                < (end.day.year, end.day.month, end.day.day, end.time.hour, end.time.minute)
             else { throw .invalidValue }
             return .addEvent(title: title, start: start, end: end, notes: notes)
         case 11: return .preview(files: try askFiles())
         case 12: return .signIn(nonce: try text())
-        case 14: return .addPass(try askFile())
-        case 15: return .define(term: try text())
-        case 16: return .currentLocation
-        case 17: return .editVideo(try askFile())
-        case 18: return .showPlace(try askPlace())
-        case 19: return .lookAround(try askPlace())
+        case 13: return .addPass(try askFile())
+        case 14: return .define(term: try text())
+        case 15: return .currentLocation
+        case 16: return .editVideo(try askFile())
+        case 17: return .showPlace(try askPlace())
+        case 18: return .lookAround(try askPlace())
         default: throw .unknown("request", tag)
         }
     }
@@ -498,8 +495,8 @@ private struct Writer {
         case .place(let place):
             bytes.append(3)
             text(place.name)
-            number(place.latitude)
-            number(place.longitude)
+            number(place.coordinate.latitude)
+            number(place.coordinate.longitude)
         case .credential(let credential):
             bytes.append(4)
             text(credential.identifier)

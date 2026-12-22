@@ -6,103 +6,57 @@ import UIKit
 @MainActor
 public enum AskLocation: Module {
     public static func register(in registry: Registry) {
-        registry.register(LocationPresenter())
-    }
-}
-
-@MainActor
-private final class LocationPresenter: AskPresenting {
-    func screen(for request: AskRequest) -> AskScreen? {
-        guard case .currentLocation = request else { return nil }
-        return { session, _ in
-            guard AskUsage.allowed("NSLocationWhenInUseUsageDescription", for: request) else {
-                session.send(.refused(.unavailable))
-                return
-            }
-            Task { @MainActor in
-                let enabled = await Task.detached { CLLocationManager.locationServicesEnabled() }.value
-                guard !session.isFinished else { return }
-                guard enabled else {
+        registry.register { request in
+            guard case .currentLocation = request else { return nil }
+            return { session, _ in
+                guard AskUsage.allowed("NSLocationWhenInUseUsageDescription", for: request) else {
                     session.send(.refused(.unavailable))
                     return
                 }
-                let manager = CLLocationManager()
-                let coordinator = LocationCoordinator(session: session, manager: manager)
-                manager.delegate = coordinator
-                session.hold(coordinator)
-                coordinator.start()
+                _ = LocationCoordinator(session: session)
             }
         }
     }
 }
 
 @MainActor
-private final class LocationCoordinator: NSObject, @MainActor CLLocationManagerDelegate {
-    private let session: AskSession
-    private let manager: CLLocationManager
-    private var started = false
-    private var asked = false
-    private var finished = false
+private final class LocationCoordinator: AskCoordinator, @MainActor CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
 
-    init(session: AskSession, manager: CLLocationManager) {
-        self.session = session
-        self.manager = manager
-    }
-
-    func start() {
-        started = true
-        switch manager.authorizationStatus {
-        case .denied, .restricted:
-            finish(.refused(.denied))
-        case .notDetermined:
-            manager.requestWhenInUseAuthorization()
-        default:
-            request()
-        }
-    }
-
-    private func request() {
-        guard !asked, !finished else { return }
-        asked = true
-        manager.requestLocation()
+    override init(session: AskSession) {
+        super.init(session: session)
+        manager.delegate = self
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard started, !finished else { return }
         switch manager.authorizationStatus {
+        case .notDetermined:
+            manager.requestWhenInUseAuthorization()
         case .authorizedAlways, .authorizedWhenInUse:
-            request()
-        case .denied, .restricted:
-            finish(.refused(.denied))
+            manager.requestLocation()
         default:
-            break
+            session.send(.refused(.denied))
         }
     }
 
     func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let location = locations.last else {
-            finish(.refused(.failed))
+        guard let location = locations.last,
+              let coordinate = Coordinate(
+                  latitude: location.coordinate.latitude,
+                  longitude: location.coordinate.longitude
+              )
+        else {
+            session.send(.refused(.failed))
             return
         }
-        finish(.place(AskPlace(
-            name: "",
-            latitude: location.coordinate.latitude,
-            longitude: location.coordinate.longitude
-        )))
+        session.send(.place(AskPlace(name: "", coordinate: coordinate)))
     }
 
     func locationManager(_: CLLocationManager, didFailWithError error: any Error) {
         if let error = error as? CLError, error.code == .denied {
-            finish(.refused(.denied))
+            session.send(.refused(.denied))
         } else {
-            finish(.refused(.failed))
+            session.send(.refused(.failed))
         }
-    }
-
-    private func finish(_ answer: AskAnswer) {
-        guard !finished else { return }
-        finished = true
-        manager.stopUpdatingLocation()
-        session.send(answer)
     }
 }

@@ -6,22 +6,19 @@ import UIKit
 @MainActor
 public enum AskPreview: Module {
     public static func register(in registry: Registry) {
-        registry.register(PreviewPresenter())
-    }
-}
-
-@MainActor
-private final class PreviewPresenter: AskPresenting {
-    func screen(for request: AskRequest) -> AskScreen? {
-        guard case let .preview(files) = request else { return nil }
-        return { session, controller in
-            guard !files.isEmpty else {
-                session.send(.refused(.failed))
-                return
+        registry.register { request in
+            guard case let .preview(files) = request else { return nil }
+            return { session, controller in
+                guard !files.isEmpty else {
+                    session.send(.refused(.failed))
+                    return
+                }
+                let preview = QLPreviewController()
+                let coordinator = PreviewCoordinator(files: files, session: session)
+                preview.dataSource = coordinator
+                preview.delegate = coordinator
+                session.present(preview, from: controller)
             }
-            let preview = PreviewController(files: files, session: session)
-            session.hold(preview)
-            session.present(preview, from: controller)
         }
     }
 }
@@ -36,19 +33,13 @@ private final class PreviewItem: NSObject, QLPreviewItem {
 }
 
 @MainActor
-private final class PreviewController: QLPreviewController, QLPreviewControllerDataSource, @MainActor QLPreviewControllerDelegate {
+private final class PreviewCoordinator: AskCoordinator, @MainActor QLPreviewControllerDataSource, @MainActor QLPreviewControllerDelegate {
     private let files: [AskFile]
-    private let session: AskSession
 
     init(files: [AskFile], session: AskSession) {
-        (self.files, self.session) = (files, session)
-        super.init(nibName: nil, bundle: nil)
-        dataSource = self
-        delegate = self
+        self.files = files
+        super.init(session: session)
     }
-
-    @available(*, unavailable)
-    required init?(coder _: NSCoder) { fatalError() }
 
     func numberOfPreviewItems(in _: QLPreviewController) -> Int {
         files.count
@@ -58,7 +49,7 @@ private final class PreviewController: QLPreviewController, QLPreviewControllerD
         PreviewItem(files[index])
     }
 
-    func previewControllerDidDismiss(_: QLPreviewController) {
-        session.send(.nothing)
+    func previewControllerDidDismiss(_ controller: QLPreviewController) {
+        finish(controller, .nothing)
     }
 }

@@ -121,8 +121,12 @@ final class Renderer: Owner {
         let id = ask.id
         guard asks[id] == nil else { return }
         let session = AskSession(request, source: source) { [weak self] answer in
-            self?.asks[id] = nil
-            self?.send(.answered(id, answer))
+            guard let self else {
+                AskFiles.discard(answer)
+                return
+            }
+            asks[id] = nil
+            send(.answered(id, answer))
         }
         asks[id] = session
         guard let screen = registry.screen(for: request) else {
@@ -132,7 +136,7 @@ final class Renderer: Owner {
         screen(session, controller)
     }
 
-    /// The system control for an asking action, when its presenter requires
+    /// The system control for an asking action, when its handler requires
     /// one of its own, such as the Apple sign-in button.
     func askControl(for action: Node, run: @escaping @MainActor () -> Void) -> UIControl? {
         guard let ask = action.child(.ask), let request = ask.props.request else { return nil }

@@ -6,40 +6,28 @@ import UIKit
 @MainActor
 public enum AskSafari: Module {
     public static func register(in registry: Registry) {
-        registry.register(SafariPresenter())
-    }
-}
-
-@MainActor
-private final class SafariPresenter: AskPresenting {
-    func screen(for request: AskRequest) -> AskScreen? {
-        guard case let .browse(address) = request else { return nil }
-        return { session, controller in
-            guard let url = URL(string: address),
-                  let scheme = url.scheme?.lowercased(),
-                  scheme == "http" || scheme == "https"
-            else {
-                session.send(.refused(.failed))
-                return
+        registry.register { request in
+            guard case let .browse(address) = request else { return nil }
+            return { session, controller in
+                guard let url = URL(string: address),
+                      let scheme = url.scheme?.lowercased(),
+                      scheme == "http" || scheme == "https"
+                else {
+                    session.send(.refused(.failed))
+                    return
+                }
+                let browser = SFSafariViewController(url: url)
+                let coordinator = SafariCoordinator(session: session)
+                browser.delegate = coordinator
+                session.present(browser, from: controller)
             }
-            let browser = SFSafariViewController(url: url)
-            let coordinator = SafariCoordinator(session: session)
-            browser.delegate = coordinator
-            session.hold(coordinator)
-            session.present(browser, from: controller)
         }
     }
 }
 
 @MainActor
-private final class SafariCoordinator: NSObject, @MainActor SFSafariViewControllerDelegate {
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-    }
-
-    func safariViewControllerDidFinish(_: SFSafariViewController) {
-        session.send(.nothing)
+private final class SafariCoordinator: AskCoordinator, @MainActor SFSafariViewControllerDelegate {
+    func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        finish(controller, .nothing)
     }
 }

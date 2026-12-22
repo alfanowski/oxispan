@@ -37,25 +37,20 @@ public struct AskContact: Equatable, Sendable {
 /// A place on the earth.
 public struct AskPlace: Equatable, Sendable {
     public let name: String
-    public let latitude: Double
-    public let longitude: Double
+    public let coordinate: Coordinate
 
-    public init(name: String, latitude: Double, longitude: Double) {
-        (self.name, self.latitude, self.longitude) = (name, latitude, longitude)
+    public init(name: String, coordinate: Coordinate) {
+        (self.name, self.coordinate) = (name, coordinate)
     }
 }
 
 /// A day and a time of day, with no time zone.
 public struct AskDateTime: Equatable, Sendable {
-    public let year: Int
-    public let month: Int
-    public let day: Int
-    public let hour: Int
-    public let minute: Int
+    public let day: Day
+    public let time: Time
 
-    public init(year: Int, month: Int, day: Int, hour: Int, minute: Int) {
-        (self.year, self.month, self.day) = (year, month, day)
-        (self.hour, self.minute) = (hour, minute)
+    public init(day: Day, time: Time) {
+        (self.day, self.time) = (day, time)
     }
 }
 
@@ -100,30 +95,16 @@ public enum AskRequest: Equatable, Sendable {
 public enum AskAnswer: Equatable, Sendable {
     case nothing
     case files([AskFile])
-    case file(AskFile)
     case contact(AskContact)
     case place(AskPlace)
     case credential(AskCredential)
     case cancelled
     case refused(Refusal)
+    case file(AskFile)
 }
 
 /// What a module does to present one of its system screens.
 public typealias AskScreen = @MainActor (AskSession, UIViewController) -> Void
-
-/// A family of system screens, registered into the renderer's registry.
-@MainActor
-public protocol AskPresenting: AnyObject {
-    /// The screen this module shows for `request`, or `nil` when it has none.
-    func screen(for request: AskRequest) -> AskScreen?
-
-    /// An alternative control for the action, when the system requires one.
-    func control(for request: AskRequest, run: @escaping @MainActor () -> Void) -> UIControl?
-}
-
-public extension AskPresenting {
-    func control(for _: AskRequest, run _: @escaping @MainActor () -> Void) -> UIControl? { nil }
-}
 
 /// One open system screen, owned by the renderer from the tap to the answer.
 @MainActor
@@ -159,14 +140,43 @@ public final class AskSession: NSObject, @MainActor UIAdaptivePresentationContro
     }
 
     public func send(_ answer: AskAnswer) {
-        guard let finish else { return }
+        guard let finish else {
+            AskFiles.discard(answer)
+            return
+        }
         self.finish = nil
         finish(answer)
         held.removeAll()
     }
 
+    /// Dismisses `controller` and then answers, so the next request can present.
+    public func finish(_ controller: UIViewController, _ answer: AskAnswer) {
+        guard controller.presentingViewController != nil else {
+            send(answer)
+            return
+        }
+        controller.dismiss(animated: true) { [self] in send(answer) }
+    }
+
     public func presentationControllerDidDismiss(_: UIPresentationController) {
         send(.cancelled)
+    }
+}
+
+/// The base of a screen's coordinator: the session holds it until it answers.
+@MainActor
+open class AskCoordinator: NSObject {
+    public let session: AskSession
+
+    public init(session: AskSession) {
+        self.session = session
+        super.init()
+        session.hold(self)
+    }
+
+    /// Dismisses `controller` and then answers.
+    public func finish(_ controller: UIViewController, _ answer: AskAnswer) {
+        session.finish(controller, answer)
     }
 }
 

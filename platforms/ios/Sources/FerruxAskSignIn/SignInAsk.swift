@@ -6,44 +6,88 @@ import UIKit
 @MainActor
 public enum AskSignIn: Module {
     public static func register(in registry: Registry) {
-        registry.register(SignInPresenter())
-    }
-}
-
-@MainActor
-private final class SignInPresenter: AskPresenting {
-    func screen(for request: AskRequest) -> AskScreen? {
-        guard case let .signIn(nonce) = request else { return nil }
-        return { session, controller in
-            let apple = ASAuthorizationAppleIDProvider().createRequest()
-            apple.requestedScopes = [.fullName, .email]
-            apple.nonce = nonce
-            let coordinator = SignInCoordinator(session: session, window: controller.view.window)
-            let authorization = ASAuthorizationController(authorizationRequests: [apple])
-            authorization.delegate = coordinator
-            authorization.presentationContextProvider = coordinator
-            session.hold(coordinator)
-            authorization.performRequests()
+        registry.register { request in
+            guard case let .signIn(nonce) = request else { return nil }
+            return { session, controller in
+                let apple = ASAuthorizationAppleIDProvider().createRequest()
+                apple.requestedScopes = [.fullName, .email]
+                apple.nonce = nonce
+                let coordinator = SignInCoordinator(session: session, window: controller.view.window)
+                let authorization = ASAuthorizationController(authorizationRequests: [apple])
+                authorization.delegate = coordinator
+                authorization.presentationContextProvider = coordinator
+                authorization.performRequests()
+            }
         }
-    }
-
-    /// The system requires its own button for Sign in with Apple.
-    func control(for request: AskRequest, run: @escaping @MainActor () -> Void) -> UIControl? {
-        guard case .signIn = request else { return nil }
-        let button = ASAuthorizationAppleIDButton(type: .signIn, style: .black)
-        button.addAction(UIAction { _ in run() }, for: .touchUpInside)
-        return button
+        registry.register(control: { request, run in
+            guard case .signIn = request else { return nil }
+            return AppleSignInControl(run: run)
+        })
     }
 }
 
 @MainActor
-private final class SignInCoordinator: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private let session: AskSession
+private final class AppleSignInControl: UIControl {
+    private let run: @MainActor () -> Void
+    private var button: ASAuthorizationAppleIDButton?
+    private var dark = false
+
+    init(run: @escaping @MainActor () -> Void) {
+        self.run = run
+        super.init(frame: .zero)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.rebuild()
+        }
+        rebuild()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        rebuild()
+    }
+
+    private func rebuild() {
+        let dark = traitCollection.userInterfaceStyle == .dark
+        guard button == nil || dark != self.dark else { return }
+        self.dark = dark
+        button?.removeFromSuperview()
+        let button = ASAuthorizationAppleIDButton(type: .signIn, style: dark ? .white : .black)
+        button.isAccessibilityElement = false
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.addAction(UIAction { [weak self] _ in self?.run() }, for: .touchUpInside)
+        addSubview(button)
+        NSLayoutConstraint.activate([
+            button.leadingAnchor.constraint(equalTo: leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: trailingAnchor),
+            button.topAnchor.constraint(equalTo: topAnchor),
+            button.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        self.button = button
+        invalidateIntrinsicContentSize()
+    }
+
+    override var intrinsicContentSize: CGSize {
+        button?.intrinsicContentSize ?? .zero
+    }
+
+    override func accessibilityActivate() -> Bool {
+        run()
+        return true
+    }
+}
+
+@MainActor
+private final class SignInCoordinator: AskCoordinator, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private weak var window: UIWindow?
 
     init(session: AskSession, window: UIWindow?) {
-        self.session = session
         self.window = window
+        super.init(session: session)
     }
 
     func presentationAnchor(for _: ASAuthorizationController) -> ASPresentationAnchor {

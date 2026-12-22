@@ -24,7 +24,7 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `Renderer` | Gives each screen its controller, and does what an action asks |
 | `TabsController`, `StackController`, `PageController` | One controller for each kind of screen |
 | `Cells` | One cell for each kind of item |
-| `Ask`, `AskFiles`, `Registry` | The ask shape, its files, and the one registration modules use |
+| `Ask`, `AskFiles`, `Registry` | The ask shape, its coordinator base, its files, and the one registration modules use |
 | `AskUIKit` | The system screens that need only UIKit, in the core target |
 | `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
 
@@ -75,8 +75,8 @@ Contacts, EventKit and the rest:
 | `FerruxAskMap` | `show_place`, `look_around` | MapKit |
 | `FerruxAskPreview` | `preview` | QuickLook |
 
-Each module conforms to `Module` and registers into the renderer's own `Registry`. An app names
-the modules it links on `FerruxApp`; there is no global state:
+Each module conforms to `Module` and registers its request handler into the renderer's own
+`Registry`. An app names the modules it links on `FerruxApp`; there is no global state:
 
 ```swift
 import Ferrux
@@ -90,10 +90,11 @@ import FerruxAskPhotos
 The renderer asks each module in turn whether it has a screen for a request; a module answers
 `nil` when it does not. A request whose family is not linked answers `Refused(Unavailable)`
 without presenting anything. Before presenting a screen that needs a usage description, the
-presenter checks `Info.plist`; when the key is missing or empty it logs the precise key and
+handler checks `Info.plist`; when the key is missing or empty it logs the precise key and
 request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
 
-Run `tools/typecheck-ios` to type-check the core target and every optional target.
+Run `tools/typecheck-ios` to type-check the core target, `FerruxChart` with its C header, and
+every optional target.
 
 ## Custom components
 

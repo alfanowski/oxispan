@@ -7,77 +7,64 @@ import UIKit
 @MainActor
 public enum AskContacts: Module {
     public static func register(in registry: Registry) {
-        registry.register(ContactsPresenter())
-    }
-}
-
-@MainActor
-private final class ContactsPresenter: AskPresenting {
-    func screen(for request: AskRequest) -> AskScreen? {
-        switch request {
-        case .pickContact:
-            return { session, controller in
-                let picker = CNContactPickerViewController()
-                let coordinator = PickerCoordinator(session: session)
-                picker.delegate = coordinator
-                session.hold(coordinator)
-                session.present(picker, from: controller)
-            }
-        case let .showContact(contact):
-            return { session, controller in
-                guard AskUsage.allowed("NSContactsUsageDescription", for: request) else {
-                    session.send(.refused(.unavailable))
-                    return
+        registry.register { request in
+            switch request {
+            case .pickContact:
+                return { session, controller in
+                    let picker = CNContactPickerViewController()
+                    let coordinator = PickerCoordinator(session: session)
+                    picker.delegate = coordinator
+                    session.present(picker, from: controller)
                 }
-                Task { @MainActor in
-                    let store = CNContactStore()
-                    let granted: Bool
-                    switch CNContactStore.authorizationStatus(for: .contacts) {
-                    case .authorized, .limited:
-                        granted = true
-                    case .notDetermined:
-                        granted = (try? await store.requestAccess(for: .contacts)) ?? false
-                    default:
-                        granted = false
-                    }
-                    guard !session.isFinished else { return }
-                    guard granted else {
-                        session.send(.refused(.denied))
+            case let .showContact(contact):
+                return { session, controller in
+                    guard AskUsage.allowed("NSContactsUsageDescription", for: request) else {
+                        session.send(.refused(.unavailable))
                         return
                     }
-                    let card: CNContact
-                    do {
-                        card = try store.unifiedContact(
-                            withIdentifier: contact.identifier,
-                            keysToFetch: [CNContactViewController.descriptorForRequiredKeys()]
-                        )
-                    } catch {
-                        session.send(.refused(.failed))
-                        return
+                    Task { @MainActor in
+                        let store = CNContactStore()
+                        let granted: Bool
+                        switch CNContactStore.authorizationStatus(for: .contacts) {
+                        case .authorized, .limited:
+                            granted = true
+                        case .notDetermined:
+                            granted = (try? await store.requestAccess(for: .contacts)) ?? false
+                        default:
+                            granted = false
+                        }
+                        guard !session.isFinished else { return }
+                        guard granted else {
+                            session.send(.refused(.denied))
+                            return
+                        }
+                        let card: CNContact
+                        do {
+                            card = try store.unifiedContact(
+                                withIdentifier: contact.identifier,
+                                keysToFetch: [CNContactViewController.descriptorForRequiredKeys()]
+                            )
+                        } catch {
+                            session.send(.refused(.failed))
+                            return
+                        }
+                        let view = CNContactViewController(for: card)
+                        let coordinator = CardCoordinator(session: session)
+                        view.delegate = coordinator
+                        let nav = UINavigationController(rootViewController: view)
+                        session.present(nav, from: controller)
                     }
-                    let view = CNContactViewController(for: card)
-                    let coordinator = CardCoordinator(session: session)
-                    view.delegate = coordinator
-                    let nav = UINavigationController(rootViewController: view)
-                    session.hold(coordinator)
-                    session.present(nav, from: controller)
                 }
+            default:
+                return nil
             }
-        default:
-            return nil
         }
     }
 }
 
 @MainActor
-private final class PickerCoordinator: NSObject, @MainActor CNContactPickerDelegate {
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-    }
-
-    func contactPicker(_: CNContactPickerViewController, didSelect contact: CNContact) {
+private final class PickerCoordinator: AskCoordinator, @MainActor CNContactPickerDelegate {
+    func contactPicker(_ controller: CNContactPickerViewController, didSelect contact: CNContact) {
         let formatted = CNContactFormatter.string(from: contact, style: .fullName)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let name = formatted?.isEmpty == false ? formatted! : contact.identifier
@@ -87,7 +74,7 @@ private final class PickerCoordinator: NSObject, @MainActor CNContactPickerDeleg
         let addresses = contact.postalAddresses
             .map { CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress) }
             .filter { !$0.isEmpty }
-        session.send(.contact(AskContact(
+        finish(controller, .contact(AskContact(
             identifier: contact.identifier,
             name: name,
             phoneNumbers: phoneNumbers,
@@ -95,21 +82,14 @@ private final class PickerCoordinator: NSObject, @MainActor CNContactPickerDeleg
         )))
     }
 
-    func contactPickerDidCancel(_: CNContactPickerViewController) {
-        session.send(.cancelled)
+    func contactPickerDidCancel(_ controller: CNContactPickerViewController) {
+        finish(controller, .cancelled)
     }
 }
 
 @MainActor
-private final class CardCoordinator: NSObject, @MainActor CNContactViewControllerDelegate {
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-    }
-
+private final class CardCoordinator: AskCoordinator, @MainActor CNContactViewControllerDelegate {
     func contactViewController(_ controller: CNContactViewController, didCompleteWith _: CNContact?) {
-        let session = session
-        controller.dismiss(animated: true) { session.send(.nothing) }
+        finish(controller, .nothing)
     }
 }
