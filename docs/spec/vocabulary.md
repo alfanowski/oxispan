@@ -3,8 +3,9 @@
 A component is here because at least one system **already has its own**. If a renderer had to
 be told how to draw it, it is not part of the vocabulary.
 
-This page describes the 21 that the core implements. The [catalogue](../catalog/README.md)
-holds the 73 that make the goal, and where each native component goes.
+This page describes the 21 components the core implements, and the words for asking the system.
+The [catalogue](../catalog/README.md) holds the 73 that make the goal, and where each native
+component goes.
 
 ## Components
 
@@ -53,6 +54,51 @@ confirmed or corrected when its component is built.
 | `Action` | Something the user can do | `UIBarButtonItem`, `UIButton` | `Button`, `FloatingActionButton` | |
 | `Menu` | Actions behind one control | `UIMenu` | `DropdownMenu` | |
 | `Confirm` | A question before something is done | `UIAlertController` | `AlertDialog` | |
+
+### Asking the system
+
+Twenty words are one shape: `ask(title, request, then)` returns an ordinary `Action` whose child
+node asks the system for something; the system shows its own screen and one `Outcome` comes
+back. The answer's type follows from the request, and the action keeps `symbol`, `role`,
+`enabled` and `confirm`. The confirmation is asked before the request. No state of the open
+screen lives in the app.
+
+| Word | Means | Answer | iOS |
+| --- | --- | --- | --- |
+| `share` | Hand text, an address or files to another app | nothing | `UIActivityViewController` |
+| `browse` | Open an address in the system browser | nothing | `SFSafariViewController` |
+| `pick_media` | Pick photos or videos, up to a limit | files | `PHPickerViewController` |
+| `take_photo` | Take one picture with the camera | files | `UIImagePickerController` |
+| `pick_file` | Pick one or more files | files | `UIDocumentPickerViewController` |
+| `scan` | Scan pages with the camera | files | `VNDocumentCameraViewController` |
+| `compose_mail` | Write an email | nothing | `MFMailComposeViewController` |
+| `compose_message` | Write a message | nothing | `MFMessageComposeViewController` |
+| `pick_contact` | Pick one person from contacts | contact | `CNContactPickerViewController` |
+| `show_contact` | Show one person's contact card | nothing | `CNContactViewController` |
+| `add_event` | Add an event in the system editor | nothing | `EKEventEditViewController` |
+| `preview` | Preview files | nothing | `QLPreviewController` |
+| `sign_in` | Sign in with the system identity provider | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` |
+| `pay` | Ask for payment through the system wallet | nothing | `PKPaymentAuthorizationViewController` |
+| `add_pass` | Add a pass to the system wallet | nothing | `PKAddPassesViewController` |
+| `define` | Look a word up in the system dictionary | nothing | `UIReferenceLibraryViewController` |
+| `current_location` | Ask where the user is now | place | `CLLocationManager` |
+| `edit_video` | Edit a video | files | `UIVideoEditorController` |
+| `show_place` | Show a place in the system map | nothing | `MKMapItemDetailViewController` |
+| `look_around` | Look around a place | nothing | `MKLookAroundViewController` |
+
+An answer is one of `Done(answer)`, `Cancelled` or `Refused(Denied | Unavailable | Failed)`.
+Its payloads are a closed set: nothing, files, contact, place and credential. A success payload
+whose shape does not match the request is refused as `Failed`, never guessed.
+
+`define`, `current_location`, `edit_video`, `show_place` and `look_around` are only on iOS, so
+their constructors return `OnlyOn<Action>`; the page must say with `elsewhere` or `nowhere_else`
+what the other system shows. Collaboration, shared albums, games, identity and music
+subscription are left out: they need objects of the app's own.
+
+Files are copies in a directory of Ferrux's own inside the temporary directory, carried as
+paths with content type and original name, never as bytes in an event. [The system
+specification](system.md) says who owns and deletes them, and which usage descriptions must be
+in `Info.plist`.
 
 ### States
 

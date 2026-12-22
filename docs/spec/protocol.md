@@ -46,15 +46,66 @@ longest run of rows already in order stays, the others move.
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go |
 | `Left id` | The user left a page or a sheet |
+| `Answered id answer` | A system screen opened by an `Ask` node finished |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
-completes; one that is abandoned sends nothing.
+completes; one that was abandoned sends nothing.
 
-An event can cross a removal on the way. The core drops events for nodes that are gone,
-and asks again whether an action is enabled before running it.
+An event can cross a removal on the way. The core drops events for nodes that are gone, and asks
+again whether an action is enabled before running it. An `Answered` event for a node that is gone
+is dropped with its files deleted (see [System](system.md#files)).
 
 A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
 only after a yes.
+
+## Asking the system
+
+An `Ask` (`Kind` tag 60) is a child of the `Action` it belongs to. It carries a `Request`
+(`PropKey` tag 50), a tagged request with its data. The renderer presents the system's own
+screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
+
+| Request tag | Request | Data |
+| --- | --- | --- |
+| 0 | `Share` | optional text, optional address, files |
+| 1 | `Browse` | address |
+| 2 | `PickMedia` | limit, 1 to 32 |
+| 3 | `TakePhoto` | — |
+| 4 | `PickFile` | multiple flag |
+| 5 | `Scan` | — |
+| 6 | `ComposeMail` | recipients, optional subject, optional body |
+| 7 | `ComposeMessage` | recipients, optional body |
+| 8 | `PickContact` | — |
+| 9 | `ShowContact` | contact |
+| 10 | `AddEvent` | — |
+| 11 | `Preview` | files |
+| 12 | `SignIn` | — |
+| 13 | `Pay` | merchant, label, amount, currency |
+| 14 | `AddPass` | file |
+| 15 | `Define` | term |
+| 16 | `CurrentLocation` | — |
+| 17 | `EditVideo` | file |
+| 18 | `ShowPlace` | place |
+| 19 | `LookAround` | place |
+
+| Answer tag | Answer | Data |
+| --- | --- | --- |
+| 0 | `Nothing` | — |
+| 1 | `Files` | files |
+| 2 | `Contact` | identifier, name |
+| 3 | `Place` | name, latitude, longitude |
+| 4 | `Credential` | identifier, optional name, optional email, optional token |
+| 5 | `Cancelled` | — |
+| 6 | `Refused` | refusal tag: 0 `Denied`, 1 `Unavailable`, 2 `Failed` |
+
+A file is three texts: path, content type, original name. A file answer is a list of files up to
+32, and names its copies in Ferrux's temporary directory; its bytes never cross this wire.
+Requests and answers are decoded whole and bounded: at most 32 files or recipients, 64 KiB of
+text, 4 KiB for a path, 1 KiB for a short name, 255 bytes for a content type, 8 KiB for a token.
+An unknown tag, a list over its bound, an out-of-range coordinate or a negative amount is a
+decode error, never guessed. `Event::decode` and `Batch::decode` are total over arbitrary bytes.
+
+The full request and answer model is in
+[`crates/protocol/src/ask.rs`](../../crates/protocol/src/ask.rs).
 
 ## Text
 
