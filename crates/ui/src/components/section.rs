@@ -3,9 +3,10 @@ use std::rc::Rc;
 use ferrux_protocol::{Kind, Prop};
 
 use super::{
-    Action, Calendar, Choice, ColorPicker, DatePicker, DateRange, Editor, Field, Filters,
+    Action, Calendar, Choice, ColorPicker, Custom, DatePicker, DateRange, Editor, Field, Filters,
     FontPicker, Image, Menu, Paste, RangeSlider, Row, Slider, Stepper, Text, Toggle, Tokens,
 };
+use crate::custom::Component;
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -16,6 +17,7 @@ impl SectionContent for Action {}
 impl SectionContent for Calendar {}
 impl<T: Clone + PartialEq + 'static> SectionContent for Choice<T> {}
 impl SectionContent for ColorPicker {}
+impl<C: Component> SectionContent for Custom<C> {}
 impl SectionContent for DatePicker {}
 impl SectionContent for DateRange {}
 impl SectionContent for Editor {}

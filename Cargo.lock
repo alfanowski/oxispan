@@ -18,6 +18,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "ferrux-bindings"
+version = "0.0.0"
+dependencies = [
+ "ferrux-chart",
+ "ferrux-ui",
+]
+
+[[package]]
+name = "ferrux-chart"
+version = "0.0.0"
+dependencies = [
+ "ferrux-ffi",
+ "ferrux-ui",
+]
+
+[[package]]
 name = "ferrux-core"
 version = "0.0.0"
 
@@ -25,6 +41,7 @@ version = "0.0.0"
 name = "ferrux-ffi"
 version = "0.0.0"
 dependencies = [
+ "ferrux-headless",
  "ferrux-protocol",
  "ferrux-ui",
  "jni",
@@ -196,6 +213,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "theatre"
+version = "0.0.0"
+dependencies = [
+ "ferrux-bindings",
+ "ferrux-chart",
+ "ferrux-ffi",
+ "ferrux-headless",
+ "ferrux-protocol",
+ "ferrux-ui",
 ]
 
 [[package]]

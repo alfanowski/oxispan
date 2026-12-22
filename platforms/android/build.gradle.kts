@@ -28,8 +28,9 @@ kotlin {
 dependencies {
     // An app extends an activity of ours, so it sees the one we extend.
     api(libs.activity.compose)
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.material3)
+    // An app's own drawings are Compose, with the versions that this library was built with.
+    api(platform(libs.compose.bom))
+    api(libs.compose.material3)
     implementation(libs.compose.navigation.suite)
     implementation(libs.navigation3)
     implementation(libs.coil.compose)

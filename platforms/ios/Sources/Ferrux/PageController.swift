@@ -223,7 +223,7 @@ final class PageController: UICollectionViewController, Owner {
         let image = cells(ImageCell.self), menu = cells(MenuCell.self), editor = cells(EditorCell.self)
         let stepper = cells(StepperCell.self), calendar = cells(CalendarCell.self), color = cells(ColorCell.self)
         let fontPicker = cells(FontPickerCell.self), filters = cells(FiltersCell.self), tokens = cells(TokensCell.self)
-        let toggleAction = cells(ToggleActionCell.self), paste = cells(PasteCell.self)
+        let toggleAction = cells(ToggleActionCell.self), paste = cells(PasteCell.self), custom = cells(CustomCell.self)
         let standIn = UICollectionView.CellRegistration<UICollectionViewListCell, Node> { [weak self] cell, _, node in
             cell.contentConfiguration = self?.standIn(node)
         }
@@ -250,6 +250,7 @@ final class PageController: UICollectionViewController, Owner {
             case .tokens: cell(tokens)
             case .action where node.props.on != nil: cell(toggleAction)
             case .paste: cell(paste)
+            case .custom: cell(custom)
             case .loading, .empty, .failed: cell(standIn)
             default: cell(plain)
             }

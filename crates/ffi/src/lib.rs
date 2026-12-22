@@ -1,6 +1,8 @@
-//! The boundary between an app and its renderer, in three C functions.
+//! The boundary between an app and its renderer: three C functions, and one
+//! more for each piece of geometry of a custom component.
 //!
-//! An app calls [`export!`] once. The functions it exports are declared for
+//! An app calls [`export!`] once, and [`component!`] for each component of its
+//! own. The functions of the first are declared for
 //! C and Swift in `platforms/ios/Sources/CFerrux/ferrux.h`. On Android they are
 //! JNI methods as well, declared in `platforms/android/src/main/kotlin/dev/ferrux/Core.kt`.
 
@@ -10,8 +12,16 @@ pub mod android;
 #[doc(hidden)]
 pub use jni;
 
+mod component;
+#[doc(hidden)]
+pub mod geometry;
+
 use std::ffi::c_void;
 
+#[doc(hidden)]
+pub use component::contains;
+#[doc(hidden)]
+pub use ferrux;
 use ferrux::{App, Batch, Runtime};
 use ferrux_protocol::Event;
 

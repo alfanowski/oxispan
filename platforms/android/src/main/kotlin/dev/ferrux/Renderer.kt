@@ -4,21 +4,33 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import dev.ferrux.custom.Drawing
 
 /** The running app and what it shows. It outlives the activity when the device turns, and stops with the last one. */
-internal class Renderer private constructor(internal val tree: Tree) : ViewModel() {
+internal class Renderer private constructor(
+    drawings: List<Drawing<*, *>>,
+    internal val tree: Tree,
+) : ViewModel() {
+    /** What the app draws by itself, by the name of the component. */
+    private val drawings = drawings.associateBy { it.component.name }
+
     private var core: Core? = null
 
     init {
+        check(this.drawings.size == drawings.size) { "two drawings are of the same component" }
+        Native.load()
+        // Before the core starts, so that nothing is said through bindings that are out of date.
+        for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
         tree.onEvent = { event -> core?.send(event) }
     }
 
-    constructor() : this(Tree()) {
+    constructor(drawings: List<Drawing<*, *>> = emptyList()) : this(drawings, Tree()) {
         core = Core(tree::apply)
     }
 
     /** For tests: a tree built from ops, with every event handed to [onEvent]. */
-    constructor(tree: Tree, onEvent: (Event) -> Unit) : this(tree) {
+    constructor(tree: Tree, onEvent: (Event) -> Unit, drawings: List<Drawing<*, *>> = emptyList()) :
+        this(drawings, tree) {
         tree.onEvent = onEvent
     }
 
@@ -30,6 +42,10 @@ internal class Renderer private constructor(internal val tree: Tree) : ViewModel
         private set
 
     fun send(event: Event) = tree.onEvent(event)
+
+    /** The drawing that the app registered for [component]. */
+    fun drawing(component: String): Drawing<*, *> =
+        checkNotNull(drawings[component]) { "nothing draws $component: `drawings` of the activity has to be `Drawings.all`" }
 
     /** Does [action], after its question if it has one. */
     fun perform(action: Node) {

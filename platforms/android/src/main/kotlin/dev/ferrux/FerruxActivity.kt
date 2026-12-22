@@ -14,6 +14,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.ferrux.custom.Drawing
 
 /**
  * An app written in Rust with Ferrux. This is all the Kotlin it needs:
@@ -22,10 +25,15 @@ import androidx.compose.ui.platform.LocalContext
  * class MainActivity : FerruxActivity()
  * ```
  *
+ * With custom components it takes one line more, [drawings].
+ *
  * The Rust side has to be in the package as `libferrux.so`.
  */
 open class FerruxActivity : ComponentActivity() {
-    private val renderer: Renderer by viewModels()
+    /** What draws the custom components: `Drawings.all`, from the app's bindings. */
+    protected open val drawings: List<Drawing<*, *>> get() = emptyList()
+
+    private val renderer: Renderer by viewModels { viewModelFactory { initializer { Renderer(drawings) } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

@@ -103,6 +103,7 @@ internal fun Item(node: Node, renderer: Renderer, modifier: Modifier) {
         Kind.Tokens -> TokensItem(item, renderer, modifier)
         Kind.Action -> ActionButton(item, renderer, modifier.inset())
         Kind.Menu -> MenuItem(item, renderer, modifier)
+        Kind.Custom -> CustomItem(item, renderer, modifier)
         Kind.Loading -> Box(modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { LoadingIndicator() }
         Kind.Empty, Kind.Failed -> StandIn(item, renderer, modifier)
         else -> error("a ${item.kind} is not an item")
@@ -110,7 +111,7 @@ internal fun Item(node: Node, renderer: Renderer, modifier: Modifier) {
 }
 
 /** The room Material gives the text of a list item, for what is not one. */
-private fun Modifier.inset(): Modifier = padding(horizontal = 16.dp, vertical = 8.dp)
+internal fun Modifier.inset(): Modifier = padding(horizontal = 16.dp, vertical = 8.dp)
 
 /** The page or the sheet behind an item shows through it. */
 @Composable

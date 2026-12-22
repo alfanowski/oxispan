@@ -7,4 +7,8 @@ Kotlin, and the only `unsafe` code in the workspace. An app exports itself with 
 ferrux_ffi::export!(launch);
 ```
 
-The JNI side, with the `jni` crate under it, is built for Android only. The reasoning is in [decision 6](../../docs/decisions/0006-byte-boundary.md).
+`component!` declares a [custom component](../../docs/spec/custom-components.md), and exports each
+of its geometry functions as a C function of its own, with the fingerprint of the whole contract.
+
+The JNI side, with the `jni` crate under it, is built for Android only. The reasoning is in
+[decision 6](../../docs/decisions/0006-byte-boundary.md).

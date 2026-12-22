@@ -16,6 +16,9 @@ ferrux-ui.workspace = true
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.5"
 
+[dev-dependencies]
+ferrux-headless.workspace = true
+
 # As in the workspace, except that a C boundary cannot forbid `unsafe`.
 [lints.rust]
 missing_docs = "warn"

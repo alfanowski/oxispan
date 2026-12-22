@@ -53,6 +53,7 @@ longest run of rows already in order stays, the others move.
 | `ColorPicked id color` | A colour was picked |
 | `FontPicked id family` | A typeface was picked |
 | `Pasted id text` | The user handed over copied text |
+| `Reported id event values` | A [custom component](custom-components.md) has something to say |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
@@ -65,6 +66,25 @@ A question asked by `Confirm` stays on the renderer's side. The action's `Activa
 
 A toggle action is an `Action` with `On`; it reports `Toggled`, not `Activated`. A calendar
 reports `Picked` with a date only, and its marked days are sorted and without repeats.
+
+## Custom components
+
+A `Custom` node says two things more than the others: `Component`, the name in its contract, and
+`Data`, one value that crosses whole when any part of it changes. Its events come back as
+`Reported`, numbered from 0 in the order of the contract.
+
+A value says what it is, so a renderer can read it without knowing the contract:
+
+| Value | Tag | Holds |
+| --- | --- | --- |
+| Flag | 0 | A boolean |
+| Number | 1 | An amount |
+| Text | 2 | A text |
+| Numbers | 3 | Length, then amounts, packed |
+| List | 4 | Length, then values, each with its tag |
+
+A record is a list of its fields, in order. An optional value is a list of none or one. Lists go
+at most 16 deep: beyond that, the message is refused.
 
 ## Text
 
@@ -97,7 +117,7 @@ without a second transition.
 | Time | `1`, hour, minute |
 | Colour | Red, green, blue bytes, in sRGB |
 | Text, index or day list | Count, then each item |
-| Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
+| Kind, property key, symbol, role, purpose, op, event, value | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
 

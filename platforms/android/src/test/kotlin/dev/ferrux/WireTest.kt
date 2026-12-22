@@ -1,5 +1,7 @@
 package dev.ferrux
 
+import dev.ferrux.custom.Numbers
+import dev.ferrux.custom.WireValue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.LocalDate
@@ -53,6 +55,39 @@ class WireTest {
     fun aKindFromTheFutureIsForeign() {
         val node = Batch.read(bytes(1, 1, 1, 0, 1, 200)).ops.single() as Op.Create
         assertEquals(Kind.Foreign, node.kind)
+    }
+
+    /** A flag, a text, packed numbers and a list, as crates/protocol writes them. */
+    private val one = intArrayOf(0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
+    private val packed = intArrayOf(4, 4, 0, 1, 2, 1, 0x61, 3, 1) + one + intArrayOf(4, 1, 1) + one
+    private val value = WireValue.Many(
+        listOf(
+            WireValue.Flag(true),
+            WireValue.Text("a"),
+            WireValue.Packed(Numbers(1).also { it[0] = 1.0 }),
+            WireValue.Many(listOf(WireValue.Number(1.0))),
+        ),
+    )
+
+    @Test
+    fun aCustomComponentComesWithItsData() {
+        val create = intArrayOf(1, 1, 3, 0, 1, 100, 1, 1, 90, 1, 0x41, 1, 1, 91) + packed
+        val node = Batch.read(bytes(*create)).ops.single() as Op.Create
+        assertEquals(Kind.Custom, node.kind)
+        assertEquals("A", node.props.component)
+        assertEquals(value, node.props.data)
+        for (length in create.indices) refuses(bytes(*create).copyOf(length))
+    }
+
+    @Test
+    fun refusesDataThatIsNone() {
+        val data = intArrayOf(1, 1, 1, 1, 1, 91)
+        val deepest = IntArray(32) { if (it % 2 == 0) 4 else 1 }
+        assertEquals(1, Batch.read(bytes(*data, *deepest, 0, 1)).ops.size)
+        refuses(bytes(*data, *deepest, 4, 1, 0, 1)) // One list too many.
+        refuses(bytes(*data, 5)) // A value.
+        refuses(bytes(*data, 3, 0xff, 0xff, 0xff, 0xff, 7)) // More numbers than there are bytes.
+        refuses(bytes(*data, 3, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x7f)) // An infinite number.
     }
 
     @Test
@@ -162,6 +197,7 @@ class WireTest {
         writes(Event.ColorPicked(7, Rgb(0, 128, 255)), 1, 12, 7, 0, 128, 255)
         writes(Event.FontPicked(7, "Georgia"), 1, 13, 7, 7, 71, 101, 111, 114, 103, 105, 97)
         writes(Event.Pasted(7, "copied"), 1, 14, 7, 6, 99, 111, 112, 105, 101, 100)
+        writes(Event.Reported(1, 2, listOf(value)), 1, 60, 1, 2, 1, *packed)
     }
 
     private fun writes(event: Event, vararg expected: Int) = assertArrayEquals(bytes(*expected), event.bytes())

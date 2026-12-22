@@ -1,5 +1,7 @@
 package dev.ferrux
 
+import dev.ferrux.custom.Numbers
+import dev.ferrux.custom.WireValue
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -10,6 +12,9 @@ import java.time.LocalTime
 
 private const val WIRE_VERSION = 1
 private const val TEXT = 7
+
+/** How many lists can be inside one another, as in crates/protocol/src/value.rs. */
+private const val DEEPEST = 16
 
 /** A number of 32 bits without a sign, kept in an [Int] because Compose can save that as a key. */
 internal typealias NodeId = Int
@@ -97,6 +102,8 @@ private class Reader(private val bytes: ByteArray) {
         22 -> saying(text()) { copy(font = it) }
         23 -> saying(indexes()) { copy(chosen = it) }
         40 -> saying(texts()) { copy(tokens = it) }
+        90 -> saying(text()) { copy(component = it) }
+        91 -> saying(value()) { copy(data = it) }
         else -> refuse("unknown property $key")
     }
 
@@ -241,6 +248,31 @@ private class Reader(private val bytes: ByteArray) {
 
     private fun source(): Source = if (flag()) Source.Url(text()) else Source.Asset(text())
 
+    /** The bytes choose how deep this goes, so it has an end of its own. */
+    private fun value(depth: Int = 0): WireValue {
+        if (depth > DEEPEST) refuse("a value is too deep")
+        return when (val tag = byte()) {
+            0 -> WireValue.Flag(flag())
+            1 -> WireValue.Number(number())
+            2 -> WireValue.Text(text())
+            3 -> WireValue.Packed(numbers())
+            4 -> WireValue.Many(buildList { repeat(length()) { add(value(depth + 1)) } })
+            else -> refuse("unknown value $tag")
+        }
+    }
+
+    /** Many numbers at once: a line can have more of them than the screen has pixels. */
+    private fun numbers(): Numbers {
+        val count = length()
+        if (count > (bytes.size - position) / Double.SIZE_BYTES) refuse("the batch is cut short")
+        val length = count * Double.SIZE_BYTES
+        val packed = ByteBuffer.wrap(bytes, take(length), length).order(ByteOrder.LITTLE_ENDIAN).asDoubleBuffer()
+        val numbers = Numbers(count)
+        numbers.buffer.duplicate().put(packed)
+        for (index in 0 until count) if (!numbers[index].isFinite()) refuse("a number is not finite")
+        return numbers
+    }
+
     private fun refuse(why: String): Nothing = throw WireError("$why, at byte $position")
 }
 
@@ -338,6 +370,14 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
     class Pasted(id: NodeId, private val text: String) : Event(14, id) {
         override fun Writer.content() = this.text(text)
     }
+
+    /** What a custom component has to tell. */
+    class Reported(id: NodeId, private val event: Int, private val values: List<WireValue>) : Event(60, id) {
+        override fun Writer.content() {
+            byte(event)
+            values(values)
+        }
+    }
 }
 
 internal class Writer : ByteArrayOutputStream() {
@@ -368,5 +408,34 @@ internal class Writer : ByteArrayOutputStream() {
         varint(value.year.toLong())
         byte(value.monthValue)
         byte(value.dayOfMonth)
+    }
+
+    fun values(values: List<WireValue>) {
+        varint(values.size.toLong())
+        for (value in values) {
+            when (value) {
+                is WireValue.Flag -> {
+                    byte(0)
+                    byte(if (value.flag) 1 else 0)
+                }
+                is WireValue.Number -> {
+                    byte(1)
+                    number(value.number)
+                }
+                is WireValue.Text -> {
+                    byte(2)
+                    text(value.text)
+                }
+                is WireValue.Packed -> {
+                    byte(3)
+                    varint(value.numbers.size.toLong())
+                    for (index in 0 until value.numbers.size) number(value.numbers[index])
+                }
+                is WireValue.Many -> {
+                    byte(4)
+                    values(value.values)
+                }
+            }
+        }
     }
 }

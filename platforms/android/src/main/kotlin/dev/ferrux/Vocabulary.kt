@@ -1,6 +1,7 @@
 package dev.ferrux
 
 import androidx.annotation.DrawableRes
+import dev.ferrux.custom.WireValue
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -12,6 +13,7 @@ internal enum class Kind(private val tag: Int) {
     Loading(18), Empty(19), Failed(20), Elsewhere(21), Grid(22), Carousel(23), Pages(24), Split(25),
     Editor(26), Search(27), Stepper(28), RangeSlider(29), DateRange(30), Calendar(31),
     ColorPicker(32), FontPicker(33), Filters(34), Tokens(35), Progress(36), Notice(37), Paste(38),
+    Custom(100),
 
     /** A component this renderer does not have: what is under its [Elsewhere] is shown instead. */
     Foreign(-1);
@@ -118,4 +120,6 @@ internal data class Props(
     val font: String = "",
     val chosen: List<Int> = emptyList(),
     val tokens: List<String> = emptyList(),
+    val component: String = "",
+    val data: WireValue = WireValue.Many(emptyList()),
 )

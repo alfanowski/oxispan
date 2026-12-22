@@ -1,6 +1,7 @@
 # The newest stable versions that build against SDK 37.0. Compose 1.13 and Coil 3.7 ask for 37.1.
 [versions]
 agp = "9.5.3"
+ndk = "28.2.13676358"
 kotlin = "2.4.21"
 compose-bom = "2026.09.00"
 material3 = "1.5.0"
@@ -16,6 +17,7 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 
 [libraries]
+android-gradle-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 compose-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite", version.ref = "material3" }
