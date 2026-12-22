@@ -46,7 +46,7 @@ The native columns name the component each renderer uses.
 | `DatePicker` | A date or a time | `UIDatePicker` | `DatePicker`, `TimePicker` | |
 | `Slider` | A value within a range | `UISlider` | `Slider` | |
 | `Editor` | Editable text of any length | `UITextView` | `OutlinedTextField` | |
-| `Search` | A page's search query | `UISearchController` | `SearchTopAppBar` | |
+| `Search` | A page's search query | `UISearchController` | `TopAppBar`, `BasicTextField` | |
 | `Stepper` | An integer changed one step at a time | `UIStepper` | — | |
 | `RangeSlider` | A span within a range | — | `RangeSlider` | |
 | `DateRange` | A first and a last day | — | `DateRangePicker` | |
@@ -62,7 +62,7 @@ The native columns name the component each renderer uses.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Action` | Something the user can do | `UIBarButtonItem`, `UIButton` | `Button`, `FloatingActionButton` | |
-| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton`, `ToggleFloatingActionButton`, `CheckableDropdownMenuItem` | |
+| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton`, `CheckableDropdownMenuItem` | |
 | `Menu` | Actions behind one control | `UIMenu` | `DropdownMenu` | |
 | `Confirm` | A question before something is done | `UIAlertController` | `AlertDialog` | |
 
