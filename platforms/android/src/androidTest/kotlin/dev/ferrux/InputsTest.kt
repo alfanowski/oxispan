@@ -34,8 +34,19 @@ class InputsTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val events = mutableListOf<Event>()
-    private val tree = Tree { events += it }
-    private val renderer = Renderer(tree) { events += it }
+    private lateinit var show: (Batch) -> Unit
+    private val renderer = Renderer(
+        open = { applied ->
+            show = applied
+            object : Link {
+                override fun send(event: Event) {
+                    events += event
+                }
+
+                override fun stop() = Unit
+            }
+        },
+    )
     private var sequence = 0L
 
     private fun launch(extra: MutableList<Op>.() -> Unit) {
@@ -47,11 +58,11 @@ class InputsTest {
             Op.Place(1, 2, null),
             Op.Place(2, 3, null),
         ).apply(extra)
-        tree.apply(Batch(++sequence, ops))
+        show(Batch(++sequence, ops))
         rule.setContent { MaterialExpressiveTheme { Screen(renderer) } }
     }
 
-    private fun apply(vararg ops: Op) = tree.apply(Batch(++sequence, ops.toList()))
+    private fun apply(vararg ops: Op) = show(Batch(++sequence, ops.toList()))
 
     private fun sent(expected: Event) = events.any { it.bytes().contentEquals(expected.bytes()) }
 

@@ -7,31 +7,21 @@ import androidx.lifecycle.ViewModel
 import dev.ferrux.custom.Drawing
 
 /** The running app and what it shows. It outlives the activity when the device turns, and stops with the last one. */
-internal class Renderer private constructor(
-    drawings: List<Drawing<*, *>>,
-    internal val tree: Tree,
+internal class Renderer(
+    drawings: List<Drawing<*, *>> = emptyList(),
+    open: ((Batch) -> Unit) -> Link = ::Core,
 ) : ViewModel() {
     /** What the app draws by itself, by the name of the component. */
     private val drawings = drawings.associateBy { it.component.name }
-
-    private var core: Core? = null
+    private val tree = Tree(::send)
+    private val link: Link
 
     init {
         check(this.drawings.size == drawings.size) { "two drawings are of the same component" }
         Native.load()
         // Before the core starts, so that nothing is said through bindings that are out of date.
         for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
-        tree.onEvent = { event -> core?.send(event) }
-    }
-
-    constructor(drawings: List<Drawing<*, *>> = emptyList()) : this(drawings, Tree()) {
-        core = Core(tree::apply)
-    }
-
-    /** For tests: a tree built from ops, with every event handed to [onEvent]. */
-    constructor(tree: Tree, onEvent: (Event) -> Unit, drawings: List<Drawing<*, *>> = emptyList()) :
-        this(drawings, tree) {
-        tree.onEvent = onEvent
+        link = open(tree::apply)
     }
 
     /** What the app started on, once the first batch is here. */
@@ -41,7 +31,7 @@ internal class Renderer private constructor(
     var asking by mutableStateOf<Node?>(null)
         private set
 
-    fun send(event: Event) = tree.onEvent(event)
+    fun send(event: Event) = link.send(event)
 
     /** The drawing that the app registered for [component]. */
     fun drawing(component: String): Drawing<*, *> =
@@ -69,5 +59,5 @@ internal class Renderer private constructor(
         send(Event.Toggled(action.id, on))
     }
 
-    override fun onCleared() = core?.stop()
+    override fun onCleared() = link.stop()
 }
