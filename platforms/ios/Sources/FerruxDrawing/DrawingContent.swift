@@ -20,7 +20,6 @@ private final class DrawingContent: NSObject, ViewContent, PKCanvasViewDelegate 
     private var shownData: Data?
     private var usingTool = false
     private var applying = false
-    private var paused = true
 
     init(node: Node) {
         self.node = node
@@ -51,12 +50,7 @@ private final class DrawingContent: NSObject, ViewContent, PKCanvasViewDelegate 
     }
 
     func pause() {
-        paused = true
         usingTool = false
-    }
-
-    func resume() {
-        paused = false
     }
 
     func canvasViewDidBeginUsingTool(_: PKCanvasView) {
@@ -74,7 +68,7 @@ private final class DrawingContent: NSObject, ViewContent, PKCanvasViewDelegate 
     }
 
     private func sendIfChanged() {
-        guard !paused, let node else { return }
+        guard let node else { return }
         let data = canvas.drawing.dataRepresentation()
         guard data != shownData else { return }
         guard data.count <= maxDrawingBytes else {

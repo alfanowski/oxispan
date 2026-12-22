@@ -60,8 +60,6 @@ private final class MapContent: MKMapView, ViewContent, MKMapViewDelegate {
         fitIfNeeded()
     }
 
-    func pause() {}
-
     func resume() {
         fitIfNeeded()
     }

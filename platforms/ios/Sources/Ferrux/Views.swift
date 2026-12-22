@@ -15,6 +15,12 @@ package protocol ViewContent: AnyObject {
     func resume()
 }
 
+@MainActor
+extension ViewContent {
+    package func pause() {}
+    package func resume() {}
+}
+
 /// The cells of the optional frameworks. Each module registers its own.
 @MainActor
 package enum Views {
