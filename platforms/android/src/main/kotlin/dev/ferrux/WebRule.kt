@@ -53,7 +53,7 @@ internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
         val lowerScheme = scheme?.lowercase(Locale.ROOT)
         if (lowerScheme != "http" && lowerScheme != "https") return WebDecision.Cancel
         val lowerHost = normalize(host) ?: return WebDecision.Cancel
-        if (isLoadingAddress && frame == WebFrame.Main && !isLink) {
+        if (isLoadingAddress && !isLink) {
             joined += lowerHost
             return WebDecision.Allow
         }

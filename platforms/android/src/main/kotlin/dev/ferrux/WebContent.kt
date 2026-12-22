@@ -42,6 +42,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import java.util.UUID
 
 private const val PROFILE_PREFIX = "ferrux-web-"
 
@@ -65,6 +66,8 @@ private val supportsProfiles: Boolean by lazy {
     }
     supported
 }
+
+private fun newProfile() = "$PROFILE_PREFIX${UUID.randomUUID()}"
 
 /** What the page is doing. Every change goes through [WebContent.move]. */
 private sealed interface PageState {
@@ -97,7 +100,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private var state by mutableStateOf<PageState>(PageState.Nothing)
     private var canGoBack by mutableStateOf(false)
 
-    private val profileName: String get() = "$PROFILE_PREFIX${node.id}"
+    /** Never used twice, in this process or the next: node ids start again, and data must not come back with them. */
+    private var profile = newProfile()
 
     @Composable
     override fun Content(modifier: Modifier, padding: PaddingValues) {
@@ -138,7 +142,9 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         asked = next
         if (previous.hosts != next.hosts) rule.setHosts(next.hosts)
         if (previous.persistent != next.persistent) {
-            saved = null; reported = null; mainLink = false
+            saved = null
+            reported = null
+            mainLink = false
             destroyWebView(deleteProfile = !previous.persistent)
             generation++
             rule.settle()
@@ -147,7 +153,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             return
         }
         if (previous.address != next.address) {
-            reported = null; mainLink = false
+            reported = null
+            mainLink = false
             rule.settle()
             rule.setAddress(hostOf(next.address))
         }
@@ -201,7 +208,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
     private fun createWebView(context: Context): WebView {
         val created = WebView(context)
-        if (!asked.persistent && supportsProfiles) WebViewCompat.setProfile(created, profileName)
+        if (!asked.persistent && supportsProfiles) WebViewCompat.setProfile(created, profile)
         created.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -214,19 +221,13 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         // Before any other CookieManager call: they have no effect afterwards.
         CookieManager.getInstance().setAcceptThirdPartyCookies(created, false)
         created.webViewClient = Client()
-        view = created; canGoBack = false
-        val restore = saved; saved = null
-        val restored = restore?.let(created::restoreState)
-        canGoBack = created.canGoBack()
-        if (restored == null && !paused) {
-            when (val current = state) {
-                is PageState.Loading -> created.loadUrl(current.url)
-                is PageState.Shown -> created.loadUrl(current.url)
-                else -> {}
-            }
-        }
-        if (paused) created.onPause()
-        created.visibility = if (state is PageState.Failed) View.INVISIBLE else View.VISIBLE
+        view = created
+        val restored = saved?.let(created::restoreState)
+        saved = null
+        // What could not be restored is loaded again, now or when it is resumed.
+        val shown = (state as? PageState.Shown)?.takeIf { restored == null }
+        move(if (shown == null) state else PageState.Loading(shown.url, own = false))
+        if (paused) created.onPause() else (state as? PageState.Loading)?.let { created.loadUrl(it.url) }
         return created
     }
 
@@ -254,17 +255,22 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         val current = view ?: return
         saved = if (state is PageState.Shown) Bundle().also { current.saveState(it) } else null
         destroyWebView(deleteProfile = false)
-        paused = true; mainLink = false
+        paused = true
+        mainLink = false
     }
 
     override fun release() {
         if (released) return
-        released = true; paused = true; saved = null
+        released = true
+        paused = true
+        saved = null
         destroyWebView(deleteProfile = !asked.persistent)
     }
 
     private fun destroyWebView(deleteProfile: Boolean) {
-        val current = view; view = null; canGoBack = false
+        val current = view
+        view = null
+        canGoBack = false
         if (current != null) {
             current.stopLoading()
             (current.parent as? ViewGroup)?.removeView(current)
@@ -275,8 +281,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
     private fun deleteProfile() {
         if (!supportsProfiles) return
+        val name = profile
+        profile = newProfile()
         try {
-            ProfileStore.getInstance().deleteProfile(profileName)
+            ProfileStore.getInstance().deleteProfile(name)
         } catch (_: IllegalStateException) {
             Log.w("Ferrux", "a web profile was still in memory and could not be deleted")
         } catch (_: UnsupportedOperationException) {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -109,7 +110,7 @@ private class MapContent(private val map: MapProps) : ViewContent {
             unavailable = mapUnavailable(context)
         }
         if (unavailable) {
-            Unavailable(stringResource(R.string.ferrux_map_unavailable), modifier = modifier.fillMaxSize())
+            Unavailable(stringResource(R.string.ferrux_map_unavailable), modifier = modifier.fillMaxSize().padding(padding))
             return
         }
         val title = map.description

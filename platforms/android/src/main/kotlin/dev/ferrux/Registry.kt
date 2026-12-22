@@ -17,7 +17,6 @@ interface Module {
 /** What the renderer can show: the core's screens, then each module's. */
 class Registry internal constructor(modules: List<Module>) {
     private val asks = mutableListOf<AskHandler>()
-    private val web: (Node, Renderer) -> ViewContent = ::WebContent
     private var video: ((VideoProps) -> ViewContent)? = null
     private var map: ((MapProps) -> ViewContent)? = null
 
@@ -47,7 +46,7 @@ class Registry internal constructor(modules: List<Module>) {
         asks.firstNotNullOfOrNull { it(request) }
 
     internal fun content(node: Node, renderer: Renderer): ViewContent = when (node.kind) {
-        Kind.Web -> web(node, renderer)
+        Kind.Web -> WebContent(node, renderer)
         Kind.Video -> video?.invoke(VideoProps(node) { renderer.send(Event.Played(node.id, it)) })
             ?: error("Ferrux: Video has no view; link the `video` module and write `override val modules get() = listOf(VideoViews)` in FerruxActivity")
         Kind.Map -> map?.invoke(MapProps(node) { renderer.send(Event.Activated(it)) })

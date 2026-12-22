@@ -52,10 +52,8 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     private var appliedSource: Source? = null
     private var applied = false
     private var paused = true
-    private var stopped = false
     private var suppress = false
     private var released = false
-    private var savedPosition = 0L
 
     private val listener = object : Media3Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -92,12 +90,9 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
         val p = ensurePlayer(context)
         if (!applied || appliedSource != source) {
             setSource(context, p, source)
-        } else if (stopped) {
-            stopped = false
-            suppressed {
-                p.seekTo(savedPosition)
-                p.prepare()
-            }
+        } else if (hasMedia && p.playbackState == Media3Player.STATE_IDLE) {
+            // Stopped by `pause`, or by an error that may have passed: it is where it was.
+            p.prepare()
         }
         applyPlayback(p, playing)
     }
@@ -120,8 +115,6 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     private fun setSource(context: Context, player: ExoPlayer, source: Source?) {
         appliedSource = source
         applied = true
-        savedPosition = 0L
-        stopped = false
         val uri = when (source) {
             null -> null
             is Source.Url -> Uri.parse(source.address)
@@ -176,14 +169,13 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     override fun pause() {
         if (paused) return
         paused = true
-        val p = player ?: return
-        if (stopped || p.playbackState == Media3Player.STATE_IDLE) return
-        savedPosition = if (p.playbackState == Media3Player.STATE_ENDED) 0L else p.currentPosition
-        suppressed {
-            if (p.playWhenReady) p.pause()
-            p.stop()
+        // Stopping frees the decoder and keeps the media and the position.
+        player?.let {
+            suppressed {
+                it.pause()
+                it.stop()
+            }
         }
-        stopped = true
     }
 
     override fun resume() {
@@ -196,18 +188,8 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     override fun release() {
         if (released) return
         released = true
-        paused = false
-        player?.let { p ->
-            suppressed {
-                p.removeListener(listener)
-                p.release()
-            }
-        }
+        player?.removeListener(listener)
+        player?.release()
         player = null
-        appliedSource = null
-        applied = false
-        hasMedia = false
-        missing = false
-        stopped = false
     }
 }

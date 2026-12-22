@@ -81,53 +81,38 @@ class PinProps internal constructor(
     fun chosen() = select()
 }
 
-/** Keeps one view content through its compositions and lets its owner release it once. */
+/** One view content and who is showing it. It runs while anyone is, and is released once. */
 internal class ViewSlot(val content: ViewContent, private val onRelease: () -> Unit = {}) {
     private var holders = 0
-    private var running = false
     private var forgotten = false
-    private var released = false
 
     /** Whether the slot has let its content go; it never draws again. */
-    val isReleased: Boolean get() = released
+    var isReleased: Boolean = false
+        private set
 
     fun show() {
-        if (released) return
-        if (holders++ == 0 && !running) {
-            running = true
-            content.resume()
-        }
+        if (!isReleased && holders++ == 0) content.resume()
     }
 
     fun hide() {
-        if (released || holders == 0) return
-        if (--holders == 0) {
-            if (forgotten) {
-                running = false
-                release()
-            } else if (running) {
-                running = false
-                content.pause()
-            }
-        }
+        if (isReleased || --holders > 0) return
+        content.pause()
+        if (forgotten) release()
     }
 
-    /** The node is gone; release once the last holder stops showing it, or now when none does. */
+    /** The node is gone. What still shows it, a page on its way out, has it until the end. */
     fun forget() {
-        if (released) return
         forgotten = true
         if (holders == 0) release()
     }
 
     fun detach() {
-        if (!released) content.detach()
+        if (!isReleased) content.detach()
     }
 
     fun release() {
-        if (released) return
-        released = true
-        holders = 0
-        running = false
+        if (isReleased) return
+        isReleased = true
         content.release()
         onRelease()
     }

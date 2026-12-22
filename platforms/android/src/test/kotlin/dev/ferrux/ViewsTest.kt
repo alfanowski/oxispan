@@ -87,7 +87,7 @@ class ViewsTest {
         slot.forget()
         assertEquals(listOf("resume"), probe.calls)
         slot.hide()
-        assertEquals(listOf("resume", "release"), probe.calls)
+        assertEquals(listOf("resume", "pause", "release"), probe.calls)
     }
 
     @Test
