@@ -82,8 +82,14 @@ impl Runtime {
 
     /// Hands over something the user did, and returns at once.
     pub fn dispatch(&self, event: Event) {
-        // Fails only if the core thread panicked: there is nobody to tell.
-        let _ = self.0.0.send(Message::Event(event));
+        // Fails only if the core thread is gone: the answer's files, if any,
+        // have nobody to reach and are deleted here.
+        if let Err(error) = self.0.0.send(Message::Event(event)) {
+            match error.0 {
+                Message::Event(event) => crate::ask::discard_event(&event),
+                Message::Done(..) | Message::Stop => {}
+            }
+        }
     }
 }
 

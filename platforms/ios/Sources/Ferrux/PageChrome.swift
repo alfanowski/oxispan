@@ -1,6 +1,7 @@
 import UIKit
 
-/// What the two page controllers share: title, bar actions, search and sheet.
+/// What every page has around its content: title, bar actions, search, sheet
+/// and notices. A page filled by one view has it too.
 @MainActor
 final class PageChrome: NSObject {
     let node: Node
@@ -10,6 +11,7 @@ final class PageChrome: NSObject {
     private var isChangingSheet = false
     /// The sheet the user has dismissed, until the core removes it.
     private var left: NodeId?
+    private var noticeController: NoticeController?
     private var searchController: UISearchController?
 
     init(_ node: Node, renderer: Renderer) {
@@ -61,9 +63,18 @@ final class PageChrome: NSObject {
     private func barItem(_ node: Node, in host: UIViewController) -> UIBarButtonItem {
         let (props, item) = (node.props, UIBarButtonItem())
         let source = { [weak item] in item }
+        if let control = renderer.askControl(for: node, run: { [weak self, weak item] in
+            guard let self, let item else { return }
+            renderer.perform(node, from: host, source: item)
+        }) {
+            item.customView = control
+            item.accessibilityLabel = props.title
+            return item
+        }
         item.title = props.title
         item.image = props.symbol?.image
         item.isEnabled = props.enabled
+        item.accessibilityHint = props.tip
         if node.kind == .menu {
             item.menu = UIMenu(children: renderer.elements(of: node, in: host, source: source))
         } else if let on = props.on {
@@ -74,7 +85,7 @@ final class PageChrome: NSObject {
                 attributes: props.enabled ? [] : [.disabled]
             ) { [weak self, weak host, weak node, weak item] _ in
                 guard let self, let host, let node else { return }
-                self.renderer.perform(node, from: host, source: item) { [weak item, weak node] in
+                self.renderer.perform(node, from: host, source: item) { [weak item, weak node] _ in
                     guard let item, let node else { return }
                     item.isSelected = node.props.on ?? false
                 }
@@ -87,6 +98,46 @@ final class PageChrome: NSObject {
             if props.role == .primary { item.style = .done }
         }
         return item
+    }
+
+    // MARK: Notice
+
+    /// The notice on this page, if its subject has a value.
+    func reconcileNotice() {
+        guard let host, host.isViewLoaded else { return }
+        let wanted = Array(node.children).last { $0.kind == .notice }
+        guard wanted?.id != noticeController?.node.id else { return }
+        if let noticeController {
+            self.noticeController = nil
+            noticeController.stop()
+            let remove = {
+                noticeController.willMove(toParent: nil)
+                noticeController.view.removeFromSuperview()
+                noticeController.removeFromParent()
+            }
+            if noticeController.view.alpha == 0 {
+                remove()
+            } else {
+                UIView.animate(withDuration: 0.25, animations: { noticeController.view.alpha = 0 }) { _ in remove() }
+            }
+        }
+        guard let wanted else { return }
+        let controller = NoticeController(wanted, renderer: renderer) { [weak self] id in
+            self?.renderer.send(.left(id))
+        }
+        host.addChild(controller)
+        controller.view.translatesAutoresizingMaskIntoConstraints = false
+        host.view.addSubview(controller.view)
+        NSLayoutConstraint.activate([
+            controller.view.leadingAnchor.constraint(equalTo: host.view.layoutMarginsGuide.leadingAnchor),
+            controller.view.trailingAnchor.constraint(equalTo: host.view.layoutMarginsGuide.trailingAnchor),
+            controller.view.bottomAnchor.constraint(
+                equalTo: host.view.keyboardLayoutGuide.topAnchor,
+                constant: -12
+            ),
+        ])
+        controller.didMove(toParent: host)
+        noticeController = controller
     }
 
     // MARK: Sheet

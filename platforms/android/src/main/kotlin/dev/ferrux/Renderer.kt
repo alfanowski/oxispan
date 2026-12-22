@@ -7,19 +7,24 @@ import androidx.lifecycle.ViewModel
 import dev.ferrux.custom.Drawing
 
 /** The running app and what it shows. It outlives the activity when the device turns, and stops with the last one. */
-internal class Renderer(drawings: List<Drawing<*, *>>) : ViewModel() {
+internal class Renderer(
+    drawings: List<Drawing<*, *>> = emptyList(),
+    open: ((Batch) -> Unit) -> Link = ::Core,
+) : ViewModel() {
     /** What the app draws by itself, by the name of the component. */
     private val drawings = drawings.associateBy { it.component.name }
+    private val tree = Tree(::send)
+    private val link: Link
 
     init {
         check(this.drawings.size == drawings.size) { "two drawings are of the same component" }
-        Native.load()
-        // Before the core starts, so that nothing is said through bindings that are out of date.
-        for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
+        if (this.drawings.isNotEmpty()) {
+            Native.load()
+            // Before the core starts, so that nothing is said through bindings that are out of date.
+            for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
+        }
+        link = open(tree::apply)
     }
-
-    private val tree = Tree(::send)
-    private val core = Core(tree::apply)
 
     /** What the app started on, once the first batch is here. */
     val start: Node? get() = tree.root.children.firstOrNull()
@@ -28,23 +33,38 @@ internal class Renderer(drawings: List<Drawing<*, *>>) : ViewModel() {
     var asking by mutableStateOf<Node?>(null)
         private set
 
+    fun send(event: Event) = link.send(event)
+
     /** The drawing that the app registered for [component]. */
     fun drawing(component: String): Drawing<*, *> =
         checkNotNull(drawings[component]) { "nothing draws $component: `drawings` of the activity has to be `Drawings.all`" }
 
-    // The type is written because `core` needs `tree`, which needs this.
-    fun send(event: Event): Unit = core.send(event)
-
     /** Does [action], after its question if it has one. */
     fun perform(action: Node) {
-        if (action.child(Kind.Confirm) == null) send(Event.Activated(action.id)) else asking = action
+        if (action.child(Kind.Confirm) == null) act(action) else asking = action
     }
 
     fun answer(yes: Boolean) {
         val action = asking ?: return
         asking = null
-        if (yes) send(Event.Activated(action.id))
+        if (yes) act(action)
     }
 
-    override fun onCleared() = core.stop()
+    private fun act(action: Node) {
+        if (action.kind == Kind.Action && action.props.on != null) toggle(action) else send(Event.Activated(action.id))
+    }
+
+    /** The user changed [node]: show it now, and tell the core. */
+    fun change(node: Node, event: Event, change: (Props) -> Props) {
+        node.props = change(node.props)
+        send(event)
+    }
+
+    /** Flips a toggle action and tells the core. One place, wherever the action is. */
+    fun toggle(action: Node) {
+        val on = action.props.on != true
+        change(action, Event.Toggled(action.id, on)) { it.copy(on = on) }
+    }
+
+    override fun onCleared() = link.stop()
 }

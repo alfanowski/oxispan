@@ -69,6 +69,7 @@ impl Headless {
                     write!(f, " @{},{}", coordinate.latitude(), coordinate.longitude())?;
                 }
                 Prop::Drawing { value, .. } => write!(f, " ({} bytes)", value.len())?,
+                Prop::Request(request) => write!(f, " ask#{}", request.tag())?,
                 Prop::Opens(false)
                 | Prop::Enabled(true)
                 | Prop::Badge(0)

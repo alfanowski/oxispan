@@ -50,21 +50,21 @@ What Android keeps outside those libraries. This part is written by hand and is 
 
 | Ferrux | | Native |
 | --- | --- | --- |
-| Browser | To write | `CustomTabsIntent` |
-| Camera | To write | `ActivityResultContracts.TakePicture` |
-| Compose mail | To write | `Intent.ACTION_SENDTO (mailto)` |
-| Compose message | To write | `Intent.ACTION_SENDTO (smsto)` |
-| Contact | To write | `Intent.ACTION_VIEW (contact)` |
-| Contact picker | To write | `ActivityResultContracts.PickContact` |
-| Event | To write | `Intent.ACTION_INSERT (calendar)` |
-| File picker | To write | `ActivityResultContracts.OpenDocument` |
+| Browser | Core | `CustomTabsIntent` |
+| Camera | Core | `ActivityResultContracts.TakePicture` |
+| Compose mail | Core | `Intent.ACTION_SENDTO (mailto)` |
+| Compose message | Core | `Intent.ACTION_SENDTO (smsto)` |
+| Contact | Core | `Intent.ACTION_VIEW (contact)` |
+| Contact picker | Core | `ActivityResultContracts.PickContact` |
+| Event | Core | `Intent.ACTION_INSERT (calendar)` |
+| File picker | Core | `ActivityResultContracts.OpenDocument` |
 | Map | To write | `com.google.maps.android.compose.GoogleMap` |
-| Media picker | To write | `ActivityResultContracts.PickVisualMedia` |
+| Media picker | Core | `ActivityResultContracts.PickVisualMedia` |
 | Pay | To write | `com.google.pay.button.PayButton` |
-| Scanner | To write | `com.google.mlkit.vision.documentscanner.GmsDocumentScanner` |
-| Share | To write | `Intent.ACTION_SEND` |
-| Sign in | To write | `androidx.credentials.CredentialManager` |
+| Scanner | Core | `com.google.mlkit.vision.documentscanner.GmsDocumentScanner` |
+| Share | Core | `Intent.ACTION_SEND` |
+| Sign in | Core | `androidx.credentials.CredentialManager` |
 | Split | To write | `androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold` |
 | Video | To write | `androidx.media3.ui.PlayerView` |
-| Wallet | To write | `com.google.android.gms.pay.PayClient` |
+| Wallet | Core | `com.google.android.gms.pay.PayClient` |
 | Web | To write | `android.webkit.WebView` |

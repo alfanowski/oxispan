@@ -93,7 +93,7 @@ internal class Typing(private val onEdit: (text: String, revision: Long) -> Unit
 }
 
 /** The app as it is now. It belongs to the main thread. */
-internal class Tree(private val send: (Event) -> Unit) {
+internal class Tree(val send: (Event) -> Unit) {
     val root = Node(0, Kind.App)
     private val nodes = hashMapOf(root.id to root)
     private var sequence = 0L
@@ -128,7 +128,7 @@ internal class Tree(private val send: (Event) -> Unit) {
     }
 
     private fun create(op: Op.Create) {
-        val typing = if (op.kind == Kind.Field) {
+        val typing = if (op.kind.carriesText) {
             Typing { text, revision -> send(Event.TextEdited(op.id, text, revision)) }
         } else {
             null

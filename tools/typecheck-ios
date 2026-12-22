@@ -21,7 +21,10 @@ module() {
 }
 
 module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
-for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing; do
+for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
+    FerruxAskSafari FerruxAskPhotos FerruxAskVision FerruxAskMessages FerruxAskSignIn \
+    FerruxAskPasses FerruxAskLocation FerruxAskContacts FerruxAskEvents FerruxAskMap \
+    FerruxAskPreview; do
     module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
         platforms/ios/Sources/"$target"/*.swift
 done

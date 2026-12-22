@@ -8,6 +8,7 @@ What Ferrux is, precise enough to write a renderer from.
 | [Catalogue](../catalog/README.md) | Which native components are covered, and which are left? |
 | [Protocol](protocol.md) | What crosses between the core and a renderer, and in what order? |
 | [State and threads](state-and-threads.md) | Who runs where, and who owns what? |
+| [System](system.md) | How does an app ask the system, and who owns the files it answers with? |
 | [Custom components](custom-components.md) | What if the system has no such component? |
 
 Each document says what is **implemented** and what is only **designed**. Where the

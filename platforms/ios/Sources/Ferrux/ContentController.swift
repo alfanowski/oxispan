@@ -37,13 +37,16 @@ final class ContentController: UIViewController, Owner, PageScreen {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.keyboardLayoutGuide.followsUndockedKeyboard = true
         view.pin(host)
         show()
+        chrome.reconcileNotice()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         chrome.reconcileSheet()
+        chrome.reconcileNotice()
     }
 
     func update(_ changes: Changes) {
@@ -53,6 +56,7 @@ final class ContentController: UIViewController, Owner, PageScreen {
             show()
         }
         chrome.reconcileSheet()
+        chrome.reconcileNotice()
     }
 
     private func show() {

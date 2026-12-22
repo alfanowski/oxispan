@@ -14,9 +14,9 @@ and the place.
 
 | | Words | |
 | --- | --- | --- |
-| In the core | 21 | Implemented and tested in Rust. See the [vocabulary](../spec/vocabulary.md) |
-| To write, on both systems | 27 | Badge, browser, camera, compose mail, compose message, contact, contact picker, editor, event, file picker, grid, map, media picker, pages, pay, progress, refresh, scanner, search, share, sign in, split, swipe actions, tip, video, wallet, web |
-| To write, mostly iOS | 18 | Calendar, collaboration, color picker, dictionary, drawing, font picker, games, identity, link preview, location button, music subscription, paste, place, preview, shared album, stepper, street view, video editor |
+| In the core | 39 | Implemented and tested in Rust. See the [vocabulary](../spec/vocabulary.md) |
+| To write, on both systems | 14 | Badge, editor, grid, map, pages, pay, progress, refresh, search, split, swipe actions, tip, video, web |
+| To write, mostly iOS | 13 | Calendar, collaboration, color picker, drawing, font picker, games, identity, link preview, location button, music subscription, paste, shared album, stepper |
 | To write, mostly Android | 7 | Carousel, date range, filters, notice, range slider, toggle action, tokens |
 
 "In the core" does not mean on a phone: no renderer exists yet. A word that only one system has

@@ -5,14 +5,19 @@ import UIKit
 final class Renderer: Owner {
     private let window: UIWindow
     private let tree = Tree()
+    private let registry: Registry
     private let drawings: [String: any Drawing.Type]
+    /// The ask screens open now, by the node that asked for them.
+    private var asks: [NodeId: AskSession] = [:]
     private var core: Core?
 
-    init(window: UIWindow, drawings: [any Drawing.Type]) {
+    init(window: UIWindow, modules: [any Module.Type], drawings: [any Drawing.Type]) {
         for drawing in drawings { drawing.checkOrigin() }
         self.window = window
-        tree.renderer = self
+        registry = Registry(modules: modules)
         self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
+        tree.renderer = self
+        AskFiles.reset()
         tree.root.owner = self
         core = Core { [weak self] batch in self?.tree.apply(batch) }
     }
@@ -48,6 +53,8 @@ final class Renderer: Owner {
         case .tabs: TabsController(node, renderer: self)
         case .stack: StackController(node, renderer: self)
         case .page: pageController(node, renderer: self)
+        case .pages: PagesController(node, renderer: self)
+        case .split: SplitController(node, renderer: self)
         default: fatalError("Ferrux: a \(node.kind) is not a screen")
         }
     }
@@ -57,28 +64,62 @@ final class Renderer: Owner {
         _ action: Node,
         from controller: UIViewController,
         source: (any UIPopoverPresentationControllerSourceItem)?,
-        after: (() -> Void)? = nil
+        completion: ((Bool) -> Void)? = nil
     ) {
-        let done = { [weak self, weak action] in
+        let ask = action.child(.ask)
+        // Its screen is open already.
+        if let ask, asks[ask.id] != nil { return completion?(false) ?? () }
+        let run = { [weak self, weak controller, weak action] in
             guard let self, let action else { return }
-            if action.kind == .action, action.props.on != nil {
+            if let ask {
+                open(ask, from: controller, source: source)
+            } else if action.kind == .action, action.props.on != nil {
                 toggle(action)
             } else {
                 send(.activated(action.id))
             }
-            after?()
+            completion?(true)
         }
-        guard let question = action.child(.confirm) else { return done() }
+        guard let question = action.child(.confirm) else { return run() }
         let alert = UIAlertController(
             title: question.props.title,
             message: question.props.detail,
             preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in done() })
-        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in run() })
+        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { _ in completion?(false) })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
+    }
+
+    /// Shows the system screen that `ask` wants, and answers on its node.
+    private func open(
+        _ ask: Node,
+        from controller: UIViewController?,
+        source: (any UIPopoverPresentationControllerSourceItem)?
+    ) {
+        let id = ask.id
+        guard let request = ask.props.request, let controller, let screen = registry.screen(for: request) else {
+            return send(.answered(id, .refused(.unavailable)))
+        }
+        let session = AskSession(request, source: source) { [weak self] answer in
+            guard let self else {
+                AskFiles.discard(answer)
+                return
+            }
+            asks[id] = nil
+            send(.answered(id, answer))
+        }
+        asks[id] = session
+        screen(session, controller)
+    }
+
+    /// The system control for an asking action, when its handler requires
+    /// one of its own, such as the Apple sign-in button.
+    func askControl(for action: Node, run: @escaping @MainActor () -> Void) -> UIControl? {
+        guard let ask = action.child(.ask), let request = ask.props.request else { return nil }
+        return registry.control(for: request, run: run)
     }
 
     /// Flips a toggle action and tells the core.
@@ -102,13 +143,13 @@ final class Renderer: Owner {
                 state: props.on == true ? .on : .off
             ) { [weak self, weak controller, weak node] action in
                 guard let self, let controller, let node else { return }
-                self.perform(node, from: controller, source: source()) { [weak action, weak node] in
+                self.perform(node, from: controller, source: source()) { [weak action, weak node] _ in
                     guard let action, let node else { return }
                     action.state = node.props.on == true ? .on : .off
                 }
             }
         }
-        return UIAction(
+        let element = UIAction(
             title: props.title,
             image: image,
             attributes: [props.enabled ? [] : .disabled, props.role == .destructive ? .destructive : []]
@@ -116,10 +157,30 @@ final class Renderer: Owner {
             guard let self, let controller, let node else { return }
             perform(node, from: controller, source: source())
         }
+        element.accessibilityHint = props.tip
+        return element
     }
 
     func elements(of menu: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> [UIMenuElement] {
         menu.children.map { element(for: $0, in: controller, source: source) }
+    }
+
+    /// What a page shows when it has no content: a stand-in, perhaps with an action.
+    func standInConfiguration(_ node: Node, controller: UIViewController) -> UIContentUnavailableConfiguration {
+        guard node.kind != .loading else { return .loading() }
+        var content = UIContentUnavailableConfiguration.empty()
+        content.text = node.props.title
+        content.secondaryText = node.props.detail
+        if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
+        if let action = node.child(.action) {
+            content.button = .borderless()
+            content.button.title = action.props.title
+            content.button.image = action.props.symbol?.image
+            content.button.imagePadding = 6
+            content.buttonProperties.isEnabled = action.props.enabled
+            content.buttonProperties.primaryAction = element(for: action, in: controller) { nil } as? UIAction
+        }
+        return content
     }
 }
 
@@ -127,6 +188,7 @@ final class Renderer: Owner {
 package enum Words {
     package static let cancel = localized("Cancel")
     package static let ok = localized("OK")
+    package static let dismiss = localized("Dismiss")
     package static let tryAgain = localized("Try Again")
     package static let pageUnavailable = localized("Couldn't Load Page")
     package static let drawingTooLarge = localized("Drawing Too Large")
@@ -144,5 +206,4 @@ extension Node {
         guard !kind.hasIOSComponent else { return self }
         return child(.elsewhere)?.firstChild?.presented
     }
-
 }

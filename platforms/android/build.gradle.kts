@@ -7,7 +7,10 @@ android {
     namespace = "dev.ferrux"
     compileSdk { version = release(37) }
     resourcePrefix = "ferrux_"
-    defaultConfig { minSdk = 26 }
+    defaultConfig {
+        minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
     buildFeatures { compose = true }
     // The tree holds snapshot state, which is Parcelable even off a device.
     testOptions { unitTests.isReturnDefaultValues = true }
@@ -33,4 +36,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.test)
+    androidTestImplementation(libs.compose.test.manifest)
+    androidTestImplementation(libs.test.runner)
 }

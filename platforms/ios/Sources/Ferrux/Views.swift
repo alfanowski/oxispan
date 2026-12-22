@@ -123,15 +123,3 @@ extension Node {
         return content
     }
 }
-
-extension Node {
-    /// The controller that shows this node or what holds it.
-    package var controller: UIViewController? {
-        var node: Node? = self
-        while let current = node {
-            if let owner = current.owner as? UIViewController { return owner }
-            node = current.parent
-        }
-        return nil
-    }
-}

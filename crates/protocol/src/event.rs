@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Color, Date, DecodeError, Drawing, Moment, NodeId, Value};
+use crate::{Answer, Color, Date, DecodeError, Drawing, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -136,6 +136,13 @@ pub enum Event {
         /// The canvas's edit count, from 1 and growing.
         revision: u64,
     },
+    /// A system screen that an [`Ask`](crate::Kind::Ask) opened has finished.
+    Answered {
+        /// The ask node.
+        id: NodeId,
+        /// What came back.
+        answer: Answer,
+    },
     /// A custom component has something to say.
     Reported {
         /// The component.
@@ -162,6 +169,7 @@ const TOKENS_EDITED: u8 = 11;
 const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
+const ANSWERED: u8 = 30;
 const NAVIGATED: u8 = 45;
 const PLAYED: u8 = 46;
 const DRAWN: u8 = 47;
@@ -186,6 +194,7 @@ impl Event {
             | Self::ColorPicked { id, .. }
             | Self::FontPicked { id, .. }
             | Self::Pasted { id, .. }
+            | Self::Answered { id, .. }
             | Self::Navigated { id, .. }
             | Self::Played { id, .. }
             | Self::Drawn { id, .. }
@@ -274,6 +283,10 @@ impl Event {
                 out.drawing(drawing);
                 out.varint(*revision);
             }
+            Self::Answered { id, answer } => {
+                out.event(ANSWERED, *id);
+                answer.write(&mut out);
+            }
             Self::Reported { id, event, values } => {
                 out.event(REPORTED, *id);
                 out.byte(*event);
@@ -357,6 +370,10 @@ impl Event {
                 id: input.id()?,
                 drawing: input.drawing()?,
                 revision: input.varint()?,
+            },
+            ANSWERED => Self::Answered {
+                id: input.id()?,
+                answer: Answer::read(&mut input)?,
             },
             REPORTED => Self::Reported {
                 id: input.id()?,

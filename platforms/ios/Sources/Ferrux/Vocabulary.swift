@@ -2,11 +2,13 @@ import UIKit
 
 // The numbers are those of crates/protocol/src/vocabulary.rs and prop.rs.
 
-package enum Kind: UInt8 {
+package enum Kind: UInt8, Sendable {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
+    case grid = 22, carousel = 23, pages = 24, split = 25
     case editor = 26, search = 27, stepper = 28, rangeSlider = 29, dateRange = 30, calendar = 31
-    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35, paste = 38
+    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35
+    case progress = 36, notice = 37, paste = 38, ask = 60
     case web = 70, video = 71, map = 72, linkPreview = 73, drawing = 74, pin = 75
     case custom = 100
 
@@ -70,25 +72,39 @@ package enum Source: Equatable {
     case url(String)
 }
 
-/// A point on the Earth, in degrees. A latitude of 91 cannot be built.
+/// A day of the Gregorian calendar, as the protocol speaks of it.
+package struct Day: Hashable, Sendable {
+    package var year: Int
+    package var month: Int
+    package var day: Int
+
+    package init(year: Int, month: Int, day: Int) {
+        (self.year, self.month, self.day) = (year, month, day)
+    }
+}
+
+/// A time of day, to the minute.
+package struct Time: Equatable, Sendable {
+    package var hour: Int
+    package var minute: Int
+
+    package init(hour: Int, minute: Int) {
+        (self.hour, self.minute) = (hour, minute)
+    }
+}
+
+/// A point on the Earth, in degrees.
 package struct Coordinate: Equatable, Sendable {
     package let latitude: Double
     package let longitude: Double
 
     package init?(latitude: Double, longitude: Double) {
         guard latitude.isFinite, longitude.isFinite,
-              (-90.0...90.0).contains(latitude), (-180.0...180.0).contains(longitude)
+              (-90.0...90.0).contains(latitude),
+              (-180.0...180.0).contains(longitude)
         else { return nil }
-        self.latitude = latitude
-        self.longitude = longitude
+        (self.latitude, self.longitude) = (latitude, longitude)
     }
-}
-
-/// A day of the Gregorian calendar, as the protocol speaks of it.
-package struct Day: Hashable, Sendable {
-    package var year: Int
-    package var month: Int
-    package var day: Int
 }
 
 package struct Span: Equatable, Sendable {
@@ -126,6 +142,9 @@ package struct Props {
     package var step: Double?
     package var amount = 0.0
     package var source: Source?
+    package var badge: Int?
+    package var refreshing: Bool?
+    package var tip: String?
     package var span: Span?
     package var period: Period?
     package var marked: [Day] = []
@@ -139,6 +158,10 @@ package struct Props {
     package var playing = false
     package var coordinate: Coordinate?
     package var drawing: Data?
+    package var request: AskRequest?
     package var component = ""
     package var data = WireValue.list([])
+
+    /// The badge as it is written, or nothing for zero.
+    package var badgeText: String? { badge.flatMap { $0 > 0 ? "\($0)" : nil } }
 }

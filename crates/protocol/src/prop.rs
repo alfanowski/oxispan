@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Coordinate, Date, Drawing, Moment, Purpose, Role, Symbol, Value};
+use crate::{Color, Coordinate, Date, Drawing, Moment, Purpose, Request, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -105,6 +105,8 @@ pub enum Prop {
         /// received; `0` before any.
         revision: u64,
     },
+    /// What an [`Ask`](crate::Kind::Ask) asks the system to show.
+    Request(Request),
     /// Which custom component this is: the name in its contract.
     Component(String),
     /// What a custom component shows, in the shape its contract gives.
@@ -186,6 +188,8 @@ pub enum PropKey {
     Coordinate = 74,
     /// [`Prop::Drawing`].
     Drawing = 75,
+    /// [`Prop::Request`].
+    Request = 50,
     /// [`Prop::Component`].
     Component = 90,
     /// [`Prop::Data`].
@@ -232,6 +236,7 @@ impl PropKey {
             73 => Self::Playing,
             74 => Self::Coordinate,
             75 => Self::Drawing,
+            50 => Self::Request,
             90 => Self::Component,
             91 => Self::Data,
             _ => return None,
@@ -274,6 +279,7 @@ impl Prop {
             Self::Playing(_) => PropKey::Playing,
             Self::Coordinate(_) => PropKey::Coordinate,
             Self::Drawing { .. } => PropKey::Drawing,
+            Self::Request(_) => PropKey::Request,
             Self::Component(_) => PropKey::Component,
             Self::Data(_) => PropKey::Data,
         }

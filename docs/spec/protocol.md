@@ -42,10 +42,11 @@ longest run of rows already in order stays, the others move.
 | `Activated id` | A row or an action was activated |
 | `TextEdited id text revision` | A field's text changed under the user's hands |
 | `Toggled id on` | A toggle was switched |
-| `Selected id index` | An option was chosen, or a tab opened |
+| `Selected id index` | An option was chosen, a tab opened, or a page swipe settled |
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go, or a stepper changed |
-| `Left id` | The user left a page or a sheet |
+| `Left id` | The user left a page, a sheet, a collapsed split's detail, or a notice went away |
+| `Refreshed id` | The user pulled a collection to ask for it again |
 | `Spanned id from to` | A range slider was let go |
 | `PeriodPicked id from to` | A first and a last day were picked |
 | `Chosen id indexes` | The chosen filters changed |
@@ -53,16 +54,18 @@ longest run of rows already in order stays, the others move.
 | `ColorPicked id color` | A colour was picked |
 | `FontPicked id family` | A typeface was picked |
 | `Pasted id text` | The user handed over copied text |
+| `Answered id answer` | A system screen opened by an `Ask` node finished |
 | `Navigated id address` | A web view went to another address inside its hosts |
 | `Played id playing` | A video started or stopped playing |
 | `Drawn id drawing revision` | A stroke ended and the canvas changed |
 | `Reported id event values` | A [custom component](custom-components.md) has something to say |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
-completes; one that is abandoned sends nothing.
+completes; one that was abandoned sends nothing.
 
-An event can cross a removal on the way. The core drops events for nodes that are gone,
-and asks again whether an action is enabled before running it.
+An event can cross a removal on the way. The core drops events for nodes that are gone, and asks
+again whether an action is enabled before running it. An `Answered` event for a node that is gone
+is dropped with its files deleted (see [System](system.md#files)).
 
 A question asked by `Confirm` stays on the renderer's side. The action's `Activated`, or
 `Toggled` for a toggle action, is sent only after a yes.
@@ -88,6 +91,125 @@ A value says what it is, so a renderer can read it without knowing the contract:
 
 A record is a list of its fields, in order. An optional value is a list of none or one. Lists go
 at most 16 deep: beyond that, the message is refused.
+
+## Collections
+
+`List`, `Grid` and `Carousel` share one keyed reconciliation. Their children are `Row`
+nodes, matched by key; only rows whose item changed are described again, and the fewest
+`Place` operations keep the order. A `Grid` shows its cells side by side, with a column
+count the renderer takes from the width and the text size; a `Carousel` shows the same
+cells along one line and scrolls across it. A `Row` may say `Source`: its picture is shown
+as the picture of a grid or carousel cell and at the start of a list row. When empty,
+failed or loading, the collection holds the stand-in instead of its rows, and `Grid` and
+`Carousel` keep its cells inside a grid or a line.
+
+`Pages` holds one `Page` child per page. Each page carries its own title and actions, and
+`Selected` is the page on the screen. A swipe reports `Selected` only once it has settled;
+a cancelled swipe reports nothing.
+
+`Split` starts on its first `Page` child, then holds either the page for the open value or
+an `Empty` stand-in when nothing is open. Collapsed, it behaves like `Stack`: the first
+page is the root and an open page is pushed over it. It sends `Left` for the open page when
+the user goes back by hand, only after the transition completes, and the core answers by
+removing it and placing the stand-in; a back gesture abandoned half way reports nothing.
+
+`Progress` says its `Title` and its `Amount`, a fraction from 0 to 1 that the core keeps
+within that range. A renderer shows it as a bar; the system's own progress bar reports its
+percentage to assistive technology.
+
+## Refresh
+
+`Prop::Refreshing` is present on a collection only when it can be refreshed; its
+`bool` says whether a refresh is under way. The renderer begins or ends its pull control
+whenever the core sends that value, even if the pull itself was never reported. A pull
+reports `Refreshed` for the collection. The core runs the ask and always answers with
+`Refreshing` carrying the signal's current value, even when it did not change; a later
+change sends another `Set`. A page with several refreshable collections asks all of them
+on one pull and is refreshing while any of them is.
+
+## Row actions
+
+A row's own actions are its `Action` children, in order. When the row changes, an action
+whose title, tip, enabled state and question are all fixed is written in place by
+difference; a different closure only replaces the listener. An action with a live value, or one
+that asks the system, is mounted again, as are actions added or removed. Swiping a row shows its actions and
+VoiceOver exposes them as custom actions. An action's `Activated` is sent after its
+`Confirm` is answered yes; a no leaves the row untouched. A destructive swipe action
+keeps the destructive role and tint, but never asks UIKit to remove the row by itself:
+the core removes it, so an action that does not remove its row leaves the row on screen.
+
+## Badges
+
+`Badge` carries the count waiting inside a row or a tab. A renderer shows a count of one
+or more and shows nothing for zero; clearing the property removes it. A changed count is
+a single `Set`; a tab's badge may follow a signal and change while the app runs.
+
+## Tips
+
+`Tip` is what is worth knowing about an action, for whoever has not used it. It travels
+as text and a renderer offers it as help: on iOS a tooltip interaction and an accessibility
+hint, without taking ownership of the app's data store.
+
+## Notices
+
+A `Page` holds a `Notice` child while its `Option` signal has a value. The notice says its
+event as `Title` and has at most one `Action` child, such as Undo. A renderer shows it in
+passing, keeps it above the keyboard and announces it to VoiceOver; when its text changes
+it announces the new text and restarts its time. Its time runs only while it is on screen,
+the app is active and no assistive technology is reading it, since those need longer; any
+interruption starts the whole time again. It can be dismissed by hand, by its action, or by the escape
+gesture; its action dismisses it after reporting `Activated`. When a notice goes away, by
+itself or by hand, it reports `Left`, and the core clears the signal.
+
+## Asking the system
+
+An `Ask` (`Kind` tag 60) is a child of the `Action` it belongs to. It carries a `Request`
+(`PropKey` tag 50), a tagged request with its data. The renderer presents the system's own
+screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
+
+| Request tag | Request | Data |
+| --- | --- | --- |
+| 0 | `Share` | optional text, optional address, files |
+| 1 | `Browse` | address |
+| 2 | `PickMedia` | limit, from 1 |
+| 3 | `TakePhoto` | — |
+| 4 | `PickFile` | multiple flag |
+| 5 | `Scan` | — |
+| 6 | `ComposeMail` | recipients, optional subject, optional body |
+| 7 | `ComposeMessage` | recipients, optional body |
+| 8 | `PickContact` | — |
+| 9 | `ShowContact` | contact |
+| 10 | `AddEvent` | title, start, end, optional notes |
+| 11 | `Preview` | files |
+| 12 | `SignIn` | nonce |
+| 13 | `AddPass` | file |
+| 14 | `Define` | term |
+| 15 | `CurrentLocation` | — |
+| 16 | `EditVideo` | file |
+| 17 | `ShowPlace` | place |
+| 18 | `LookAround` | place |
+
+| Answer tag | Answer | Data |
+| --- | --- | --- |
+| 0 | `Nothing` | — |
+| 1 | `Files` | files |
+| 2 | `Contact` | identifier, name, phone numbers, addresses |
+| 3 | `Place` | name, latitude, longitude |
+| 4 | `Credential` | identifier, optional name, optional email, optional token, optional code |
+| 5 | `Cancelled` | — |
+| 6 | `Refused` | refusal tag: 0 `Denied`, 1 `Unavailable`, 2 `Failed` |
+| 7 | `File` | one file |
+
+A file is three texts: path, content type, original name. A file answer is either one file or a
+list of files, and names its copies in Ferrux's temporary directory; its bytes never cross this
+wire. Messages carry no artificial length or count limits: the reader checks every length
+against the bytes that are left, so a message is bounded by its own size. An unknown tag, a
+place off the earth, a media limit of zero, an event whose end is not after its start, or a
+number that is not finite is a decode error, never guessed. `Event::decode` and `Batch::decode`
+are total over arbitrary bytes.
+
+The full request and answer model is in
+[`crates/protocol/src/ask.rs`](../../crates/protocol/src/ask.rs).
 
 ## Text
 
@@ -164,6 +286,8 @@ them its whole room without a collection view.
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
 | Date | `0`, year, month, day; always Gregorian |
 | Time | `1`, hour, minute |
+| Moment | `0`, date; or `1`, time |
+| DateTime | Date, then time |
 | Drawing | Length in bytes, then the bytes |
 | Colour | Red, green, blue bytes, in sRGB |
 | Text, index or day list | Count, then each item |

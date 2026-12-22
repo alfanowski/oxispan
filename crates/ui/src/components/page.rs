@@ -5,8 +5,9 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
 use super::search::{Search, search};
-use super::{Action, Canvas, List, Map, Menu, Section, Video, Web};
+use super::{Action, Canvas, Collection, Map, Menu, Notice, Section, Video, Web};
 use crate::dynamic::Dynamic;
+use crate::elsewhere::Native;
 use crate::host::{Describe, Host, Mounted};
 
 /// A page that has no content yet.
@@ -38,7 +39,7 @@ pub struct Filled;
 /// ```
 pub trait PageContent: Describe {}
 
-impl PageContent for List {}
+impl PageContent for Collection {}
 impl PageContent for Section {}
 
 /// A word that fills its page alone, without a collection view.
@@ -59,6 +60,7 @@ pub trait PageAction: Describe {}
 
 impl PageAction for Action {}
 impl PageAction for Menu {}
+impl<T: PageAction> PageAction for Native<T> {}
 
 /// Adds a sheet to a page being mounted.
 type Present = dyn Fn(&mut Mounted);
@@ -79,6 +81,7 @@ pub struct Page<S = Sections> {
     search: Option<Search>,
     sheets: Vec<Rc<Present>>,
     state: PhantomData<S>,
+    notices: Vec<Rc<Present>>,
 }
 
 /// A page called `title`.
@@ -90,6 +93,7 @@ pub fn page(title: impl Into<Dynamic<String>>) -> Page<Blank> {
         search: None,
         sheets: Vec::new(),
         state: PhantomData,
+        notices: Vec::new(),
     }
 }
 
@@ -128,6 +132,7 @@ impl<S> Page<S> {
             search: self.search,
             sheets: self.sheets,
             state: PhantomData,
+            notices: self.notices,
         }
     }
 
@@ -175,6 +180,34 @@ impl<S> Page<S> {
         }));
         self
     }
+
+    /// Shows a notice while `subject` has a value, described from it. When
+    /// the notice goes away, the value goes.
+    #[must_use]
+    pub fn notice<T>(
+        mut self,
+        subject: &Signal<Option<T>>,
+        notice: impl Fn(&T) -> Notice + 'static,
+    ) -> Self
+    where
+        T: Clone + PartialEq + 'static,
+    {
+        let (subject, notice) = (subject.clone(), Rc::new(notice));
+        self.notices.push(Rc::new(move |node| {
+            let (dismissed, notice) = (subject.clone(), Rc::clone(&notice));
+            node.append_optional(&subject, move |host, value| {
+                let notice = notice(value).mount(host);
+                let dismissed = dismissed.clone();
+                notice.listen(move |event| {
+                    if matches!(event, Event::Left { .. }) {
+                        dismissed.set(None);
+                    }
+                });
+                notice
+            });
+        }));
+        self
+    }
 }
 
 impl<S> Describe for Page<S> {
@@ -198,6 +231,9 @@ impl<S> Describe for Page<S> {
         }
         for present in &self.sheets {
             present(&mut node);
+        }
+        for notice in &self.notices {
+            notice(&mut node);
         }
         node
     }

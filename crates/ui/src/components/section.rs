@@ -5,8 +5,8 @@ use ferrux_protocol::{Kind, Prop};
 
 use super::{
     Action, Calendar, Canvas, Choice, ColorPicker, Custom, DatePicker, DateRange, Editor, Field,
-    Filters, FontPicker, Image, LinkPreview, Map, Menu, Paste, RangeSlider, Row, Slider, Stepper,
-    Text, Toggle, Tokens, Video, Web,
+    Filters, FontPicker, Image, LinkPreview, Map, Menu, Paste, Progress, RangeSlider, Row, Slider,
+    Stepper, Text, Toggle, Tokens, Video, Web,
 };
 use crate::custom::Component;
 use crate::dynamic::Dynamic;
@@ -29,6 +29,7 @@ impl SectionContent for FontPicker {}
 impl SectionContent for Image {}
 impl SectionContent for Menu {}
 impl SectionContent for Paste {}
+impl SectionContent for Progress {}
 impl SectionContent for RangeSlider {}
 impl SectionContent for Row {}
 impl SectionContent for Slider {}
