@@ -10,66 +10,46 @@ public enum LinkPreviewViews {
     }
 }
 
-/// The metadata already fetched, bounded by NSCache, with one fetch at a time
-/// for each address.
+/// The metadata already fetched, bounded by NSCache, with one task for each
+/// address. A task fills the cache even when the view that asked is gone.
 @MainActor
 private final class LinkMetadataCache {
     static let shared = LinkMetadataCache()
-    private struct Fetch {
-        let provider: LPMetadataProvider
-        var waiters: [UUID: @MainActor (LPLinkMetadata?) -> Void]
-    }
 
     private let cache: NSCache<NSString, LPLinkMetadata> = {
         let cache = NSCache<NSString, LPLinkMetadata>()
         cache.countLimit = 64
         return cache
     }()
-    private var fetching: [String: Fetch] = [:]
+    private var tasks: [String: Task<MetadataBox, Never>] = [:]
 
     func metadata(for url: URL) -> LPLinkMetadata? {
         cache.object(forKey: url.absoluteString as NSString)
     }
 
-    /// Calls `then` with the metadata, joining a fetch already under way for
-    /// the same address. Returns the token to cancel this waiter.
-    func load(_ url: URL, then: @escaping @MainActor (LPLinkMetadata?) -> Void) -> UUID? {
-        if let metadata = metadata(for: url) {
-            then(metadata)
-            return nil
-        }
+    func task(for url: URL) -> Task<MetadataBox, Never> {
         let key = url.absoluteString
-        let id = UUID()
-        if var fetch = fetching[key] {
-            fetch.waiters[id] = then
-            fetching[key] = fetch
-            return id
-        }
-        let provider = LPMetadataProvider()
-        fetching[key] = Fetch(provider: provider, waiters: [id: then])
-        provider.startFetchingMetadata(for: url) { [weak self] metadata, _ in
-            let box = MetadataBox(metadata: metadata)
-            Task { @MainActor [weak self] in
-                guard let self, let fetch = self.fetching.removeValue(forKey: key) else { return }
-                if let metadata = box.metadata {
-                    self.cache.setObject(metadata, forKey: key as NSString)
-                }
-                for waiter in fetch.waiters.values { waiter(box.metadata) }
+        if let task = tasks[key] { return task }
+        let task = Task { [weak self] in
+            let box = await Self.fetch(url)
+            if let metadata = box.metadata {
+                self?.cache.setObject(metadata, forKey: key as NSString)
             }
+            self?.tasks[key] = nil
+            return box
         }
-        return id
+        tasks[key] = task
+        return task
     }
 
-    /// Stops waiting for one preview; cancels the fetch when nobody else waits.
-    func cancel(_ id: UUID, for url: URL) {
-        let key = url.absoluteString
-        guard var fetch = fetching[key] else { return }
-        fetch.waiters[id] = nil
-        if fetch.waiters.isEmpty {
-            fetching[key] = nil
-            fetch.provider.cancel()
-        } else {
-            fetching[key] = fetch
+    private static func fetch(_ url: URL) async -> MetadataBox {
+        await withCheckedContinuation { continuation in
+            let provider = Provider()
+            let resume = Resume(continuation)
+            provider.provider.startFetchingMetadata(for: url) { metadata, _ in
+                _ = provider
+                resume.resume(MetadataBox(metadata: metadata))
+            }
         }
     }
 }
@@ -77,6 +57,25 @@ private final class LinkMetadataCache {
 /// Carries fetched metadata from the provider's queue to the main one.
 private struct MetadataBox: @unchecked Sendable {
     let metadata: LPLinkMetadata?
+}
+
+/// Keeps the provider alive until its completion runs.
+private final class Provider: @unchecked Sendable {
+    let provider = LPMetadataProvider()
+}
+
+/// Resumes a checked continuation from the provider's queue, once.
+private final class Resume: @unchecked Sendable {
+    private var continuation: CheckedContinuation<MetadataBox, Never>?
+
+    init(_ continuation: CheckedContinuation<MetadataBox, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(_ box: MetadataBox) {
+        continuation?.resume(returning: box)
+        continuation = nil
+    }
 }
 
 @MainActor
@@ -90,8 +89,6 @@ private final class LinkPreviewContent: ViewContent {
     private let plain = UIButton(configuration: .plain())
     private var address: String?
     private var url: URL?
-    private var request: (id: UUID, url: URL)?
-    private var active = false
 
     init(node: Node) {
         self.node = node
@@ -109,29 +106,10 @@ private final class LinkPreviewContent: ViewContent {
 
     func show() {
         guard let node, node.props.address != address else { return }
-        cancel()
         address = node.props.address
         url = address.flatMap(URL.init(string:))
         showPlain()
-        if active { update() }
-    }
-
-    func pause() {
-        active = false
-        cancel()
-    }
-
-    func resume() {
-        active = true
-        guard linkView.isHidden else { return }
-        update()
-    }
-
-    private func update() {
-        guard let url else {
-            showPlain()
-            return
-        }
+        guard let url else { return }
         if let metadata = LinkMetadataCache.shared.metadata(for: url) {
             show(metadata)
         } else {
@@ -140,23 +118,16 @@ private final class LinkPreviewContent: ViewContent {
     }
 
     private func load(_ url: URL) {
-        cancel()
-        let id = LinkMetadataCache.shared.load(url) { [weak self] metadata in
-            guard let self, self.url == url, self.active else { return }
-            self.request = nil
-            if let metadata {
+        let task = LinkMetadataCache.shared.task(for: url)
+        Task { [weak self] in
+            let box = await task.value
+            guard let self, self.url == url else { return }
+            if let metadata = box.metadata {
                 self.show(metadata)
             } else {
                 self.showPlain()
             }
         }
-        if let id { request = (id, url) }
-    }
-
-    private func cancel() {
-        guard let request else { return }
-        LinkMetadataCache.shared.cancel(request.id, for: request.url)
-        self.request = nil
     }
 
     private func showPlain() {
@@ -164,17 +135,12 @@ private final class LinkPreviewContent: ViewContent {
         plain.isHidden = false
         plain.configuration?.title = address
         plain.accessibilityLabel = address
-        view.invalidateIntrinsicContentSize()
     }
 
     private func show(_ metadata: LPLinkMetadata) {
         linkView.metadata = metadata
         linkView.isHidden = false
         plain.isHidden = true
-        linkView.invalidateIntrinsicContentSize()
-        view.invalidateIntrinsicContentSize()
-        view.setNeedsLayout()
-        view.superview?.setNeedsLayout()
     }
 
     private func open() {
