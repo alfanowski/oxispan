@@ -20,6 +20,12 @@ Kotlin, and held together by shared test vectors.
 `unsafe` code is forbidden in the whole workspace. The crate that implements this boundary
 will be the only exception, and will do nothing else.
 
+Kotlin reaches the same functions through JNI. There the boundary stands on the
+[`jni`](https://docs.rs/jni) crate, and not on JNI by hand: attaching the core thread, freeing
+local references, looking for a pending exception after each call and keeping a panic from
+crossing into Java are rules that nothing checks in raw JNI, and that the crate turns into
+types. Only Android builds depend on it.
+
 ## Costs
 
 - Three implementations of one format. It is small, but it can still diverge.

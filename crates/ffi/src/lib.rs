@@ -1,7 +1,14 @@
 //! The boundary between an app and its renderer, in three C functions.
 //!
 //! An app calls [`export!`] once. The functions it exports are declared for
-//! C and Swift in `platforms/ios/Sources/CFerrux/ferrux.h`.
+//! C and Swift in `platforms/ios/Sources/CFerrux/ferrux.h`. On Android they are
+//! JNI methods as well, declared in `platforms/android/src/main/kotlin/dev/ferrux/Core.kt`.
+
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+pub use jni;
 
 use std::ffi::c_void;
 
@@ -84,6 +91,9 @@ pub unsafe fn stop(runtime: *mut Runtime) {
 #[macro_export]
 macro_rules! export {
     ($launch:path) => {
+        #[cfg(target_os = "android")]
+        $crate::export_android!($launch);
+
         #[doc(hidden)]
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn ferrux_start(
