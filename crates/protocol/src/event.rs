@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Color, Date, DecodeError, Moment, NodeId};
+use crate::{Color, Date, DecodeError, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -113,6 +113,15 @@ pub enum Event {
         /// The text.
         text: String,
     },
+    /// A custom component has something to say.
+    Reported {
+        /// The component.
+        id: NodeId,
+        /// Which event of its contract, counting from 0.
+        event: u8,
+        /// What the event carries, in the order of the contract.
+        values: Vec<Value>,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -130,6 +139,7 @@ const TOKENS_EDITED: u8 = 11;
 const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
+const REPORTED: u8 = 60;
 
 impl Event {
     /// The node it happened to.
@@ -149,7 +159,8 @@ impl Event {
             | Self::TokensEdited { id, .. }
             | Self::ColorPicked { id, .. }
             | Self::FontPicked { id, .. }
-            | Self::Pasted { id, .. } => *id,
+            | Self::Pasted { id, .. }
+            | Self::Reported { id, .. } => *id,
         }
     }
 
@@ -232,6 +243,12 @@ impl Event {
                 out.id(*id);
                 out.text(text);
             }
+            Self::Reported { id, event, values } => {
+                out.byte(REPORTED);
+                out.id(*id);
+                out.byte(*event);
+                out.values(values);
+            }
         }
         out.finish()
     }
@@ -297,6 +314,11 @@ impl Event {
             PASTED => Self::Pasted {
                 id: input.id()?,
                 text: input.text()?,
+            },
+            REPORTED => Self::Reported {
+                id: input.id()?,
+                event: input.byte()?,
+                values: input.values()?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };

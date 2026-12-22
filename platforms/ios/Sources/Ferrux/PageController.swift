@@ -14,6 +14,8 @@ final class PageController: UICollectionViewController, Owner {
     private var left: NodeId?
     private var refreshControl: UIRefreshControl?
     private var noticeController: NoticeController?
+    private var searchController: UISearchController?
+    private weak var fontPickerNode: Node?
 
     init(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
@@ -21,6 +23,7 @@ final class PageController: UICollectionViewController, Owner {
         node.owner = self
         navigationItem.title = node.props.title
         arrangeActions()
+        reconcileSearch()
     }
 
     @available(*, unavailable)
@@ -52,6 +55,9 @@ final class PageController: UICollectionViewController, Owner {
         // bar: the content is read when it is first shown.
         let touched = changes.said.union(changes.arranged)
         if touched.contains(where: isInBar) { arrangeActions() }
+        if changes.arranged.contains(node.id) || node.child(.search).map({ changes.said.contains($0.id) }) == true {
+            reconcileSearch()
+        }
         guard isViewLoaded else { return }
         if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
             arrangeContent(animated: view.window != nil, changed: changes.said)
@@ -161,6 +167,21 @@ final class PageController: UICollectionViewController, Owner {
         item.accessibilityHint = props.tip
         if node.kind == .menu {
             item.menu = UIMenu(children: renderer.elements(of: node, in: self, source: source))
+        } else if let on = props.on {
+            item.isSelected = on
+            item.primaryAction = UIAction(
+                title: props.title,
+                image: props.symbol?.image,
+                attributes: props.enabled ? [] : [.disabled]
+            ) { [weak self, weak node, weak item] _ in
+                guard let self, let node else { return }
+                self.renderer.perform(node, from: self, source: item) { [weak item, weak node] _ in
+                    guard let item, let node else { return }
+                    item.isSelected = node.props.on ?? false
+                }
+            }
+            if props.role == .destructive { item.tintColor = .systemRed }
+            if props.role == .primary { item.style = .done }
         } else {
             item.primaryAction = renderer.element(for: node, in: self, source: source) as? UIAction
         }
@@ -205,7 +226,9 @@ final class PageController: UICollectionViewController, Owner {
         let before = items.snapshot()
         var snapshot = NSDiffableDataSourceSnapshot<NodeId, NodeId>()
         snapshot.appendSections(sections.map(\.id))
-        for section in sections { snapshot.appendItems(section.children.map(\.id), toSection: section.id) }
+        for section in sections {
+            snapshot.appendItems(section.children.compactMap { $0.presented?.id }, toSection: section.id)
+        }
         snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { changed.contains($0) && before.indexOfItem($0) != nil })
         snapshot.reloadSections(sections.map(\.id).filter { before.indexOfSection($0) != nil && labelsBefore[$0] != labels[$0] })
         items.apply(snapshot, animatingDifferences: animated)
@@ -243,7 +266,7 @@ final class PageController: UICollectionViewController, Owner {
     private func itemHolding(_ id: NodeId) -> NodeId? {
         var current = renderer.node(id)
         while let candidate = current, let parent = candidate.parent {
-            if parent.parent === node { return candidate.id }
+            if sections.contains(where: { $0 === parent }) { return candidate.presented?.id }
             current = parent
         }
         return nil
@@ -352,6 +375,10 @@ final class PageController: UICollectionViewController, Owner {
         let date = cells(DateCell.self), slider = cells(SliderCell.self), field = cells(FieldCell.self)
         let image = cells(ImageCell.self), menu = cells(MenuCell.self), grid = cells(GridCell.self)
         let progressCell = cells(ProgressCell.self)
+        let editor = cells(EditorCell.self)
+        let stepper = cells(StepperCell.self), calendar = cells(CalendarCell.self), color = cells(ColorCell.self)
+        let fontPicker = cells(FontPickerCell.self), filters = cells(FiltersCell.self), tokens = cells(TokensCell.self)
+        let toggleAction = cells(ToggleActionCell.self), paste = cells(PasteCell.self), custom = cells(CustomCell.self)
         let standIn = UICollectionView.CellRegistration<UICollectionViewListCell, Node> { [weak self] cell, _, node in
             cell.contentConfiguration = self?.standIn(node)
         }
@@ -370,6 +397,16 @@ final class PageController: UICollectionViewController, Owner {
             case .field: cell(field)
             case .image: cell(image)
             case .menu: cell(menu)
+            case .editor: cell(editor)
+            case .stepper: cell(stepper)
+            case .calendar: cell(calendar)
+            case .colorPicker: cell(color)
+            case .fontPicker: cell(fontPicker)
+            case .filters: cell(filters)
+            case .tokens: cell(tokens)
+            case .action where node.props.on != nil: cell(toggleAction)
+            case .paste: cell(paste)
+            case .custom: cell(custom)
             case .loading, .empty, .failed: cell(standIn)
             case .row where node.parent?.kind == .grid || node.parent?.kind == .carousel:
                 cell(grid)
@@ -398,7 +435,12 @@ final class PageController: UICollectionViewController, Owner {
 
     override func collectionView(_: UICollectionView, shouldSelectItemAt path: IndexPath) -> Bool {
         guard let node = items.itemIdentifier(for: path).flatMap(renderer.node) else { return false }
-        return node.kind == .row ? node.props.opens : node.kind == .action && node.props.enabled
+        return switch node.kind {
+        case .row: node.props.opens
+        case .action: node.props.enabled && node.props.on == nil
+        case .fontPicker: true
+        default: false
+        }
     }
 
     override func collectionView(_ view: UICollectionView, shouldHighlightItemAt path: IndexPath) -> Bool {
@@ -407,6 +449,11 @@ final class PageController: UICollectionViewController, Owner {
 
     override func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
         guard let node = items.itemIdentifier(for: path).flatMap(renderer.node) else { return }
+        if node.kind == .fontPicker {
+            pickFont(node)
+            view.deselectItem(at: path, animated: true)
+            return
+        }
         renderer.perform(node, from: self, source: view.cellForItem(at: path))
         // A row stays selected while its page opens: UIKit clears it on the way back.
         if node.kind == .action { view.deselectItem(at: path, animated: true) }
@@ -441,6 +488,89 @@ final class PageController: UICollectionViewController, Owner {
     private func sheetLeft(_ id: NodeId) {
         (sheet, left) = (nil, id)
         renderer.send(.left(id))
+    }
+
+    // MARK: Search
+
+    private func reconcileSearch() {
+        guard let search = node.child(.search) else {
+            navigationItem.searchController = nil
+            searchController = nil
+            return
+        }
+        if searchController == nil {
+            let controller = UISearchController(searchResultsController: nil)
+            controller.searchBar.delegate = self
+            controller.delegate = self
+            controller.obscuresBackgroundDuringPresentation = false
+            navigationItem.searchController = controller
+            navigationItem.hidesSearchBarWhenScrolling = false
+            if #available(iOS 26.0, *) {
+                navigationItem.preferredSearchBarPlacement = .integrated
+            }
+            searchController = controller
+        }
+        guard let controller = searchController else { return }
+        let field = controller.searchBar.searchTextField
+        if field.markedTextRange == nil, controller.searchBar.text != search.props.text {
+            controller.searchBar.text = search.props.text
+        }
+    }
+
+    private func reportSearch(_ text: String) {
+        guard let search = node.child(.search), search.props.text != text else { return }
+        renderer.textEdited(search, text)
+    }
+
+    // MARK: Font picker
+
+    private func pickFont(_ node: Node) {
+        let configuration = UIFontPickerViewController.Configuration()
+        configuration.includeFaces = false
+        let picker = UIFontPickerViewController(configuration: configuration)
+        if !node.props.font.isEmpty {
+            picker.selectedFontDescriptor = UIFontDescriptor(fontAttributes: [.family: node.props.font])
+        }
+        picker.delegate = self
+        fontPickerNode = node
+        present(picker, animated: true)
+    }
+}
+
+extension PageController: UISearchBarDelegate, UISearchControllerDelegate {
+    func searchBar(_: UISearchBar, textDidChange searchText: String) {
+        reportSearch(searchText)
+    }
+
+    func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.text = ""
+        searchController?.isActive = false
+        reportSearch("")
+    }
+
+    func didDismissSearchController(_ controller: UISearchController) {
+        if controller.searchBar.text?.isEmpty != false { reportSearch("") }
+    }
+}
+
+extension PageController: UIFontPickerViewControllerDelegate {
+    func fontPickerViewControllerDidPickFont(_ viewController: UIFontPickerViewController) {
+        defer {
+            fontPickerNode = nil
+            viewController.dismiss(animated: true)
+        }
+        guard let node = fontPickerNode,
+              let family = viewController.selectedFontDescriptor?.fontAttributes[.family] as? String,
+              !family.isEmpty
+        else { return }
+        node.props.font = family
+        renderer.send(.fontPicked(node.id, family))
+        refresh([node.id])
+    }
+
+    func fontPickerViewControllerDidCancel(_ viewController: UIFontPickerViewController) {
+        fontPickerNode = nil
+        viewController.dismiss(animated: true)
     }
 }
 

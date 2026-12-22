@@ -34,11 +34,14 @@ impl<T: 'static> Dynamic<T> {
 }
 
 impl<T: Clone + 'static> Dynamic<T> {
-    /// The same value, with `map` applied to it.
-    pub fn map<U: 'static>(self, map: impl Fn(T) -> U + 'static) -> Dynamic<U> {
+    /// The value after `change`, computed again whenever this one changes.
+    pub(crate) fn map<U: Clone + 'static>(&self, change: impl Fn(T) -> U + 'static) -> Dynamic<U> {
         match self {
-            Self::Fixed(value) => Dynamic::Fixed(map(value)),
-            Self::Live(compute) => Dynamic::Live(Rc::new(move || map(compute()))),
+            Self::Fixed(value) => Dynamic::Fixed(change(value.clone())),
+            Self::Live(compute) => {
+                let compute = Rc::clone(compute);
+                Dynamic::Live(Rc::new(move || change(compute())))
+            }
         }
     }
 }
@@ -70,6 +73,18 @@ impl From<f64> for Dynamic<f64> {
 impl From<u32> for Dynamic<u32> {
     fn from(value: u32) -> Self {
         Self::Fixed(value)
+    }
+}
+
+impl<T> From<Vec<T>> for Dynamic<Vec<T>> {
+    fn from(value: Vec<T>) -> Self {
+        Self::Fixed(value)
+    }
+}
+
+impl<T, const N: usize> From<[T; N]> for Dynamic<Vec<T>> {
+    fn from(value: [T; N]) -> Self {
+        Self::Fixed(value.into())
     }
 }
 

@@ -1,11 +1,20 @@
 use std::rc::Rc;
 
-use ferrux_core::untracked;
-use ferrux_protocol::{Event, Kind, Prop, Role, Symbol};
+use ferrux_core::{Signal, untracked};
+use ferrux_protocol::{Event, Kind, Prop, PropKey, Role, Symbol};
 
 use super::Confirm;
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Field, Host, Mounted, update_props};
+
+/// What an action does when it is done.
+#[derive(Clone)]
+enum Behavior {
+    /// Runs once.
+    Run(Rc<dyn Fn()>),
+    /// Stays on or off.
+    Toggle(Signal<bool>),
+}
 
 /// Something the user can do.
 #[derive(Clone)]
@@ -16,25 +25,36 @@ pub struct Action {
     tip: Option<Dynamic<String>>,
     enabled: Dynamic<bool>,
     confirm: Option<Confirm>,
-    run: Rc<dyn Fn()>,
+    behavior: Behavior,
 }
 
 /// An action called `title` that does `run`.
 ///
 /// It is [`Role::Secondary`] until told otherwise.
 pub fn action(title: impl Into<Dynamic<String>>, run: impl Fn() + 'static) -> Action {
-    Action {
-        title: title.into(),
-        symbol: None,
-        role: Role::Secondary,
-        tip: None,
-        enabled: Dynamic::Fixed(true),
-        confirm: None,
-        run: Rc::new(run),
-    }
+    Action::new(title, Behavior::Run(Rc::new(run)))
+}
+
+/// An action called `title` that stays on or off, equal to `on`.
+///
+/// It is an [`Action`] in every place one is allowed, with a selected state.
+pub fn toggle_action(title: impl Into<Dynamic<String>>, on: &Signal<bool>) -> Action {
+    Action::new(title, Behavior::Toggle(on.clone()))
 }
 
 impl Action {
+    fn new(title: impl Into<Dynamic<String>>, behavior: Behavior) -> Self {
+        Self {
+            title: title.into(),
+            symbol: None,
+            role: Role::Secondary,
+            tip: None,
+            enabled: Dynamic::Fixed(true),
+            confirm: None,
+            behavior,
+        }
+    }
+
     /// The idea its icon stands for. The title stays: it is what a screen
     /// reader says.
     #[must_use]
@@ -127,15 +147,33 @@ impl Action {
         self.listen(node);
     }
 
-    fn listen(&self, node: &Mounted) {
-        let (enabled, run) = (self.enabled.clone(), Rc::clone(&self.run));
-        node.listen(move |event| {
-            // Asked again here: a tap can already be on its way when the
-            // action is disabled.
-            if matches!(event, Event::Activated { .. }) && untracked(|| enabled.get()) {
-                run();
+    fn listen(&self, node: &mut Mounted) {
+        match &self.behavior {
+            Behavior::Toggle(on) => {
+                let enabled = self.enabled.clone();
+                node.mirror(
+                    on,
+                    PropKey::On,
+                    |on| Some(Prop::On(*on)),
+                    move |event| match event {
+                        // Asked again here: a tap can already be on its way when
+                        // the action is disabled.
+                        Event::Toggled { on, .. } if untracked(|| enabled.get()) => Some(*on),
+                        _ => None,
+                    },
+                );
             }
-        });
+            Behavior::Run(run) => {
+                let (run, enabled) = (Rc::clone(run), self.enabled.clone());
+                node.listen(move |event| {
+                    // Asked again here: a tap can already be on its way when the
+                    // action is disabled.
+                    if matches!(event, Event::Activated { .. }) && untracked(|| enabled.get()) {
+                        run();
+                    }
+                });
+            }
+        }
     }
 }
 
@@ -148,7 +186,7 @@ impl Describe for Action {
         if let Some(confirm) = &self.confirm {
             node.append(confirm.mount(host));
         }
-        self.listen(&node);
+        self.listen(&mut node);
         node
     }
 }

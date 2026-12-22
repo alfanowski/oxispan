@@ -38,6 +38,15 @@ final class PictureLoader {
     }
 }
 
+/// A blank view that takes the spare width in a horizontal stack.
+@MainActor
+private func spacer() -> UIView {
+    let view = UIView()
+    view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return view
+}
+
 /// A node in a section or a list. By itself it shows a row, an action or a text.
 class ItemCell: UICollectionViewListCell {
     private(set) weak var node: Node?
@@ -129,7 +138,8 @@ final class ToggleCell: ItemCell {
     })
 
     override func configure(_ props: Props, _: Node) {
-        if control.isOn != props.on { control.setOn(props.on, animated: window != nil) }
+        let on = props.on ?? false
+        if control.isOn != on { control.setOn(on, animated: window != nil) }
         show(props.title, with: control)
     }
 }
@@ -292,10 +302,8 @@ final class FieldCell: FilledCell<UITextField>, UITextFieldDelegate {
     }
 
     private func edited() {
-        guard let node, let text = content.text else { return }
-        node.edits += 1
-        node.props.text = text
-        renderer?.send(.textEdited(node.id, text, revision: node.edits))
+        guard let node, let renderer, let text = content.text else { return }
+        renderer.textEdited(node, text)
     }
 
     func textFieldShouldReturn(_ field: UITextField) -> Bool {
@@ -464,5 +472,435 @@ final class ProgressCell: FilledCell<UIStackView> {
         label.text = props.title
         bar.accessibilityLabel = props.title
         if bar.progress != fraction { bar.setProgress(fraction, animated: window != nil) }
+    }
+}
+
+final class EditorView: UIView, UITextViewDelegate {
+    let textView = UITextView()
+    private let placeholder = UILabel()
+    var onEdit: ((String) -> Void)?
+    var onResize: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        textView.translatesAutoresizingMaskIntoConstraints = false
+        textView.isScrollEnabled = false
+        textView.backgroundColor = .clear
+        textView.font = .preferredFont(forTextStyle: .body)
+        textView.adjustsFontForContentSizeCategory = true
+        textView.textContainerInset = .zero
+        textView.textContainer.lineFragmentPadding = 0
+        textView.delegate = self
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
+        placeholder.font = textView.font
+        placeholder.adjustsFontForContentSizeCategory = true
+        placeholder.textColor = .placeholderText
+        placeholder.isAccessibilityElement = false
+        addSubview(textView)
+        addSubview(placeholder)
+        NSLayoutConstraint.activate([
+            textView.topAnchor.constraint(equalTo: topAnchor),
+            textView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            textView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            textView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            placeholder.topAnchor.constraint(equalTo: textView.topAnchor),
+            placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor),
+            placeholder.trailingAnchor.constraint(lessThanOrEqualTo: textView.trailingAnchor),
+            textView.heightAnchor.constraint(greaterThanOrEqualTo: placeholder.heightAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(_ props: Props) {
+        textView.accessibilityLabel = props.title
+        placeholder.text = props.title
+        placeholder.isHidden = !props.text.isEmpty
+        // Half-composed text belongs to the input method: hands off.
+        if textView.markedTextRange == nil, textView.text != props.text {
+            textView.text = props.text
+            textView.invalidateIntrinsicContentSize()
+            onResize?()
+        }
+    }
+
+    func textViewDidChange(_ textView: UITextView) {
+        placeholder.isHidden = !(textView.text ?? "").isEmpty
+        textView.invalidateIntrinsicContentSize()
+        onResize?()
+        onEdit?(textView.text ?? "")
+    }
+}
+
+final class EditorCell: FilledCell<EditorView> {
+    override func prepare() {
+        content.onResize = { [weak self] in self?.contentView.invalidateIntrinsicContentSize() }
+        content.onEdit = { [weak self] text in
+            guard let self, let node, let renderer else { return }
+            renderer.textEdited(node, text)
+        }
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        content.show(props)
+    }
+}
+
+final class StepperCell: FilledCell<UIStackView> {
+    private let label = UILabel()
+    private let value = UILabel()
+    private let stepper = UIStepper()
+
+    override func prepare() {
+        content.axis = .horizontal
+        content.alignment = .center
+        content.spacing = 8
+        label.font = .preferredFont(forTextStyle: .body)
+        label.adjustsFontForContentSizeCategory = true
+        label.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        value.font = .preferredFont(forTextStyle: .body)
+        value.adjustsFontForContentSizeCategory = true
+        value.textAlignment = .right
+        value.isAccessibilityElement = false
+        content.addArrangedSubview(label)
+        content.addArrangedSubview(spacer())
+        content.addArrangedSubview(value)
+        content.addArrangedSubview(stepper)
+        stepper.addAction(UIAction { [weak self] _ in self?.changed() }, for: .valueChanged)
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        label.text = props.title
+        stepper.accessibilityLabel = props.title
+        stepper.minimumValue = props.range.lowerBound
+        stepper.maximumValue = props.range.upperBound
+        stepper.stepValue = props.step ?? 1
+        if stepper.value != props.amount { stepper.value = props.amount }
+        showValue(props.amount)
+    }
+
+    private func showValue(_ amount: Double) {
+        let text = "\(Int(amount.rounded()))"
+        value.text = text
+        stepper.accessibilityValue = text
+    }
+
+    private func changed() {
+        guard let node, let renderer else { return }
+        let range = node.props.range
+        let step = node.props.step ?? 1
+        var amount = range.lowerBound + ((stepper.value - range.lowerBound) / step).rounded() * step
+        amount = min(max(amount, range.lowerBound), range.upperBound)
+        stepper.value = amount
+        node.props.amount = amount
+        showValue(amount)
+        renderer.send(.slid(node.id, amount))
+    }
+}
+
+final class CalendarCell: FilledCell<UICalendarView>, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
+    private var marked: Set<Day> = []
+    private var selection: UICalendarSelectionSingleDate!
+
+    override func prepare() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        content.calendar = calendar
+        content.wantsDateDecorations = true
+        content.delegate = self
+        selection = UICalendarSelectionSingleDate(delegate: self)
+        content.selectionBehavior = selection
+        let height = content.heightAnchor.constraint(greaterThanOrEqualTo: content.widthAnchor, multiplier: 0.8)
+        height.priority = .defaultHigh
+        height.isActive = true
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        let shown = Set(props.marked)
+        let changed = marked.symmetricDifference(shown)
+        marked = shown
+        if !changed.isEmpty {
+            content.reloadDecorations(forDateComponents: changed.map(\.components), animated: window != nil)
+        }
+        if case .date(let year, let month, let day) = props.moment {
+            let day = Day(year: year, month: month, day: day)
+            if selection.selectedDate.flatMap(Day.init) != day {
+                selection.setSelected(day.components, animated: window != nil)
+                content.setVisibleDateComponents(day.components, animated: false)
+            }
+        } else if selection.selectedDate != nil {
+            selection.setSelected(nil, animated: window != nil)
+        }
+    }
+
+    func calendarView(_: UICalendarView, decorationFor dateComponents: DateComponents) -> UICalendarView.Decoration? {
+        guard let day = Day(dateComponents), marked.contains(day) else { return nil }
+        return .default(color: nil, size: .small)
+    }
+
+    func dateSelection(_: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
+        guard let day = dateComponents.flatMap(Day.init), let node, let renderer else { return }
+        let moment = Moment.date(year: day.year, month: day.month, day: day.day)
+        node.props.moment = moment
+        renderer.send(.picked(node.id, moment))
+    }
+}
+
+final class ColorCell: ItemCell {
+    private lazy var well: UIColorWell = {
+        let well = UIColorWell()
+        well.supportsAlpha = false
+        well.addAction(UIAction { [weak self] _ in self?.picked() }, for: .valueChanged)
+        return well
+    }()
+
+    override func configure(_ props: Props, _: Node) {
+        well.selectedColor = props.color?.uiColor
+        well.sizeToFit()
+        show(props.title, with: well)
+    }
+
+    private func picked() {
+        guard let node, let renderer, let selected = well.selectedColor, let color = Color(selected) else { return }
+        node.props.color = color
+        renderer.send(.colorPicked(node.id, color))
+    }
+}
+
+final class FontPickerCell: ItemCell {
+    override func configure(_ props: Props, _: Node) {
+        var content = UIListContentConfiguration.valueCell()
+        content.text = props.title
+        content.secondaryText = props.font.isEmpty ? nil : props.font
+        contentConfiguration = content
+        accessories = [.disclosureIndicator()]
+    }
+}
+
+final class FiltersCell: ItemCell {
+    private let button = UIButton(configuration: .plain())
+
+    override func configure(_ props: Props, _ node: Node) {
+        button.configuration?.indicator = .popup
+        button.configuration?.contentInsets.trailing = 0
+        button.configuration?.title = summary(props)
+        button.showsMenuAsPrimaryAction = true
+        button.menu = makeMenu(props, node)
+        button.sizeToFit()
+        show(props.title, with: button)
+        button.accessibilityValue = summary(props)
+    }
+
+    private func makeMenu(_ props: Props, _ node: Node) -> UIMenu {
+        UIMenu(children: props.options.enumerated().map { index, name in
+            UIAction(
+                title: name,
+                attributes: .keepsMenuPresented,
+                state: props.chosen.contains(index) ? .on : .off
+            ) { [weak self] _ in
+                self?.toggle(index)
+            }
+        })
+    }
+
+    private func toggle(_ index: Int) {
+        guard let node, let renderer else { return }
+        var chosen = node.props.chosen
+        if let at = chosen.firstIndex(of: index) {
+            chosen.remove(at: at)
+        } else {
+            chosen.append(index)
+            chosen.sort()
+        }
+        node.props.chosen = chosen
+        let menu = makeMenu(node.props, node)
+        button.menu = menu
+        button.contextMenuInteraction?.updateVisibleMenu { _ in menu }
+        button.configuration?.title = summary(node.props)
+        button.accessibilityValue = summary(node.props)
+        button.sizeToFit()
+        renderer.send(.chosen(node.id, chosen))
+    }
+
+    private func summary(_ props: Props) -> String {
+        let names = props.chosen.compactMap { props.options.indices.contains($0) ? props.options[$0] : nil }
+        return names.isEmpty ? "–" : names.joined(separator: ", ")
+    }
+}
+
+final class TokensCell: FilledCell<UISearchTextField>, UITextFieldDelegate {
+    private var updating = false
+    private weak var shownNode: Node?
+
+    override func prepare() {
+        content.font = .preferredFont(forTextStyle: .body)
+        content.adjustsFontForContentSizeCategory = true
+        content.allowsDeletingTokens = true
+        content.allowsCopyingTokens = true
+        content.returnKeyType = .done
+        content.delegate = self
+        content.addAction(UIAction { [weak self] _ in self?.tokensChanged() }, for: .editingChanged)
+    }
+
+    override func configure(_ props: Props, _ node: Node) {
+        updating = true
+        defer { updating = false }
+        if shownNode !== node {
+            shownNode = node
+            content.text = ""
+        }
+        content.placeholder = props.title
+        content.accessibilityLabel = props.title
+        let shown = content.tokens.compactMap { $0.representedObject as? String }
+        if shown != props.tokens {
+            content.tokens = props.tokens.map { text in
+                let token = UISearchToken(icon: nil, text: text)
+                token.representedObject = text
+                return token
+            }
+        }
+    }
+
+    func textFieldShouldReturn(_: UITextField) -> Bool {
+        commitDraft()
+        return false
+    }
+
+    func textFieldDidEndEditing(_: UITextField) {
+        commitDraft()
+    }
+
+    private func commitDraft() {
+        let text = (content.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        updating = true
+        let token = UISearchToken(icon: nil, text: text)
+        token.representedObject = text
+        content.insertToken(token, at: content.tokens.count)
+        content.text = ""
+        updating = false
+        tokensChanged()
+    }
+
+    func textFieldDidChangeSelection(_: UITextField) {
+        tokensChanged()
+    }
+
+    private func tokensChanged() {
+        guard !updating, let node, let renderer else { return }
+        let tokens = content.tokens.compactMap { $0.representedObject as? String }
+        guard tokens != node.props.tokens else { return }
+        node.props.tokens = tokens
+        renderer.send(.tokensEdited(node.id, tokens))
+    }
+}
+
+final class ToggleActionCell: FilledCell<UIButton> {
+    override func prepare() {
+        content.contentHorizontalAlignment = .leading
+        content.addAction(UIAction { [weak self] _ in self?.toggled() }, for: .primaryActionTriggered)
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = props.title
+        configuration.image = props.symbol?.image
+        configuration.imagePadding = 6
+        configuration.imagePlacement = .leading
+        configuration.baseForegroundColor =
+            !props.enabled ? .tertiaryLabel : props.role == .destructive ? .systemRed : .tintColor
+        content.configuration = configuration
+        content.isEnabled = props.enabled
+        content.isSelected = props.on ?? false
+        content.accessibilityLabel = props.title
+    }
+
+    private func toggled() {
+        guard let node, let renderer, let controller = node.controller else { return }
+        renderer.perform(node, from: controller, source: self) { [weak self, weak node] _ in
+            guard let self, let node, self.node === node else { return }
+            show(node, renderer: renderer)
+        }
+    }
+}
+
+final class PasteTarget: UIResponder {
+    weak var node: Node?
+    weak var renderer: Renderer?
+
+    override init() {
+        super.init()
+        pasteConfiguration = UIPasteConfiguration(forAccepting: NSString.self)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func paste(itemProviders: [NSItemProvider]) {
+        guard let node, let renderer,
+              let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) })
+        else { return }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let text = object as? String else { return }
+            Task { @MainActor in renderer.send(.pasted(node.id, text)) }
+        }
+    }
+}
+
+final class PasteCell: FilledCell<UIStackView> {
+    private let control = UIPasteControl(configuration: {
+        let configuration = UIPasteControl.Configuration()
+        configuration.displayMode = .iconAndLabel
+        return configuration
+    }())
+    private let target = PasteTarget()
+
+    override func prepare() {
+        content.axis = .horizontal
+        content.alignment = .center
+        content.addArrangedSubview(control)
+        content.addArrangedSubview(spacer())
+        control.target = target
+    }
+
+    override func configure(_: Props, _ node: Node) {
+        target.node = node
+        target.renderer = renderer
+    }
+}
+
+extension Day {
+    init?(_ components: DateComponents) {
+        guard let year = components.year, let month = components.month, let day = components.day else { return nil }
+        self.init(year: year, month: month, day: day)
+    }
+
+    var components: DateComponents {
+        DateComponents(year: year, month: month, day: day)
+    }
+}
+
+extension Color {
+    /// Converts to sRGB, clamping wide-gamut components to what the wire holds.
+    init?(_ color: UIColor) {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let converted = color.cgColor.converted(to: space, intent: .relativeColorimetric, options: nil),
+              let components = converted.components,
+              components.count >= 3
+        else { return nil }
+        func byte(_ value: CGFloat) -> UInt8 {
+            UInt8((min(max(value, 0), 1) * 255).rounded())
+        }
+        self.init(red: byte(components[0]), green: byte(components[1]), blue: byte(components[2]))
+    }
+
+    var uiColor: UIColor {
+        UIColor(
+            red: CGFloat(red) / 255,
+            green: CGFloat(green) / 255,
+            blue: CGFloat(blue) / 255,
+            alpha: 1
+        )
     }
 }

@@ -44,9 +44,17 @@ longest run of rows already in order stays, the others move.
 | `Toggled id on` | A toggle was switched |
 | `Selected id index` | An option was chosen, a tab opened, or a page swipe settled |
 | `Picked id moment` | A date or a time was picked |
-| `Slid id amount` | A slider was let go |
+| `Slid id amount` | A slider was let go, or a stepper changed |
 | `Left id` | The user left a page, a sheet, a collapsed split's detail, or a notice went away |
 | `Refreshed id` | The user pulled a collection to ask for it again |
+| `Spanned id from to` | A range slider was let go |
+| `PeriodPicked id from to` | A first and a last day were picked |
+| `Chosen id indexes` | The chosen filters changed |
+| `TokensEdited id tokens` | A token was added or taken away |
+| `ColorPicked id color` | A colour was picked |
+| `FontPicked id family` | A typeface was picked |
+| `Pasted id text` | The user handed over copied text |
+| `Reported id event values` | A [custom component](custom-components.md) has something to say |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
@@ -54,8 +62,30 @@ completes; one that is abandoned sends nothing.
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 
-A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
-only after a yes.
+A question asked by `Confirm` stays on the renderer's side. The action's `Activated`, or
+`Toggled` for a toggle action, is sent only after a yes.
+
+A toggle action is an `Action` with `On`; it reports `Toggled`, not `Activated`. A calendar
+reports `Picked` with a date only, and its marked days are sorted and without repeats.
+
+## Custom components
+
+A `Custom` node says two things more than the others: `Component`, the name in its contract, and
+`Data`, one value that crosses whole when any part of it changes. Its events come back as
+`Reported`, numbered from 0 in the order of the contract.
+
+A value says what it is, so a renderer can read it without knowing the contract:
+
+| Value | Tag | Holds |
+| --- | --- | --- |
+| Flag | 0 | A boolean |
+| Number | 1 | An amount |
+| Text | 2 | A text |
+| Numbers | 3 | Length, then amounts, packed |
+| List | 4 | Length, then values, each with its tag |
+
+A record is a list of its fields, in order. An optional value is a list of none or one. Lists go
+at most 16 deep: beyond that, the message is refused.
 
 ## Collections
 
@@ -128,7 +158,8 @@ itself or by hand, it reports `Left`, and the core clears the signal.
 
 ## Text
 
-The renderer owns the text while it is being typed.
+The renderer owns the text while it is being typed. `Field`, `Editor` and `Search` all
+follow this rule; cancelling a search reports an empty text.
 
 1. Each field counts its own edits. `TextEdited` carries the count as `revision`.
 2. When the core writes to a field, it adds the last revision it had seen.
@@ -152,9 +183,11 @@ without a second transition.
 | Text | Length in bytes, then UTF-8 |
 | Boolean | One byte, `0` or `1` |
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
-| Date | `0`, year, month, day |
+| Date | `0`, year, month, day; always Gregorian |
 | Time | `1`, hour, minute |
-| Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
+| Colour | Red, green, blue bytes, in sRGB |
+| Text, index or day list | Count, then each item |
+| Kind, property key, symbol, role, purpose, op, event, value | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
 
@@ -169,12 +202,12 @@ mismatch is a build mistake and is refused.
 
 ## The boundary
 
-Designed, not implemented: today `Runtime` does the same for a caller in Rust. Three C functions are enough:
+Three functions are enough:
 
-| Function | Does |
-| --- | --- |
-| `launch` | Starts the core thread and registers the callback that receives batches |
-| `dispatch` | Hands over one event; returns at once |
-| `shutdown` | Stops the core thread |
+| Function | C | Kotlin | Does |
+| --- | --- | --- | --- |
+| start | `ferrux_start` | `Native.start` | Starts the core thread and registers the callback that receives batches |
+| dispatch | `ferrux_dispatch` | `Native.dispatch` | Hands over one event; returns at once |
+| stop | `ferrux_stop` | `Native.stop` | Stops the core thread, which then lets go of the callback |
 
 [Decision 6](../decisions/0006-byte-boundary.md) explains why this and not generated bindings.
