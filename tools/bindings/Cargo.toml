@@ -13,4 +13,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ferrux-chart.workspace = true
 ferrux-ui.workspace = true

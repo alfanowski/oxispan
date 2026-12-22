@@ -123,11 +123,11 @@ fn record(out: &mut String, record: &Record, conforms: &str) {
         out,
         "\n{doc}public struct {name}: {conforms} {{\n{declared}}}\n\n\
          extension {name} {{\n    \
-         public static func read(_ value: Value) -> Self? {{\n        \
+         public static func read(_ value: WireValue) -> Self? {{\n        \
          guard let fields = value.fields({count}){read}\n        \
          else {{ return nil }}\n        \
          return Self({})\n    }}\n\n    \
-         public var value: Value {{ .list([{}]) }}\n}}\n",
+         public var value: WireValue {{ .list([{}]) }}\n}}\n",
         handed.join(", "),
         written.join(", "),
         doc = slashes("", record.doc),
@@ -170,7 +170,7 @@ fn events(out: &mut String, component: &str, events: &[Record]) {
         out,
         "\n/// What a `{component}` reports.\n\
          public enum {component}Event: Report {{\n{cases}\n    \
-         public var report: (event: UInt8, values: [Value]) {{\n        \
+         public var report: (event: UInt8, values: [WireValue]) {{\n        \
          switch self {{\n{reports}        }}\n    }}\n}}\n"
     );
 }

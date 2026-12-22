@@ -101,7 +101,11 @@ private final class DrawingStage<D: Drawing>: UIView, Stage, @MainActor AXChart 
     override func accessibilityDecrement() { position = max(position - 1, 0) }
 
     var accessibilityChartDescriptor: AXChartDescriptor? {
-        get { drawing.audioGraph }
+        get {
+            let graph = drawing.audioGraph
+            graph?.title = accessibilityLabel
+            return graph
+        }
         set {}
     }
 

@@ -9,28 +9,30 @@ use crate::names::{camel, lines};
 use crate::{Bindings, NOTICE, Owner};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
-    let mut out = format!("{NOTICE}package dev.ferrux.custom\n");
+    let mut functions = bindings.contracts.iter().flat_map(|it| it.geometry);
+    let mut imports = Vec::new();
+    if functions.any(crosses_buffers) {
+        imports.push("import java.nio.DoubleBuffer\n".to_owned());
+    }
+    let mut drawings = String::new();
     if let Owner::App { libraries } = bindings.owner {
-        let own = bindings.contracts.iter();
-        let drawn = || {
-            libraries
-                .iter()
-                .map(|(_, contract)| contract)
-                .chain(own.clone())
-        };
-        let mut imports: Vec<String> = drawn().filter_map(import).collect();
-        imports.sort_unstable();
-        let drawings: String = drawn()
-            .map(|contract| format!("        {}View,\n", contract.data.name))
-            .collect();
-        let _ = write!(
-            out,
-            "\n{}\n/** Everything that draws a component of this app. */\n\
+        let of_libraries = libraries.iter().map(|(_, contract)| contract);
+        for contract in of_libraries.chain(bindings.contracts) {
+            imports.extend(import(contract));
+            let _ = writeln!(drawings, "        {}View,", contract.data.name);
+        }
+        drawings = format!(
+            "\n/** Everything that draws a component of this app. */\n\
              object Drawings {{\n    \
-             val all: List<Drawing<*, *>> = listOf(\n{drawings}    )\n}}\n",
-            imports.concat()
+             val all: List<Drawing<*, *>> = listOf(\n{drawings}    )\n}}\n"
         );
     }
+    imports.sort_unstable();
+    if !imports.is_empty() {
+        imports.insert(0, "\n".to_owned());
+    }
+    let imports = imports.concat();
+    let mut out = format!("{NOTICE}package dev.ferrux.custom\n{imports}{drawings}");
     for contract in bindings.contracts {
         component(&mut out, contract);
     }
@@ -38,6 +40,12 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
         record(&mut out, &found, &format!("Shape<{}>", found.name), "");
     }
     out
+}
+
+/// Whether a function takes a buffer, or needs one to give back a place.
+fn crosses_buffers(function: &Function) -> bool {
+    let buffer = |(_, passed): &(_, _)| matches!(passed, Passed::Input | Passed::Output);
+    function.takes.iter().any(buffer) || !matches!(function.gives, "f64" | "u32")
 }
 
 /// The import of a drawing, unless it is in the package of the bindings.
@@ -160,10 +168,10 @@ fn record(out: &mut String, record: &Record, companion: &str, more: &str) {
         out,
         "\n{}data class {name}(\n{declared}) {{\n    \
          companion object : {companion} {{\n{more}{}        \
-         override fun read(value: Value): {name} {{\n            \
+         override fun read(value: WireValue): {name} {{\n            \
          val fields = value.fields({count})\n            \
          return {name}(\n{read}            )\n        }}\n\n        \
-         override fun write(shown: {name}): Value = Value.Many(listOf(\n{written}        ))\n    }}\n}}\n",
+         override fun write(shown: {name}): WireValue = WireValue.Many(listOf(\n{written}        ))\n    }}\n}}\n",
         stars("", record.doc),
         if more.is_empty() { "" } else { "\n" },
         name = record.name,
@@ -192,7 +200,7 @@ fn events(out: &mut String, component: &str, events: &[Record]) {
             format!(
                 "{}    {declared} : {component}Event {{\n        \
                  override val event get() = {index}\n        \
-                 override val values get() = listOf<Value>({})\n    }}\n",
+                 override val values get() = listOf<WireValue>({})\n    }}\n",
                 stars("    ", event.doc),
                 values.join(", ")
             )
