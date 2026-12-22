@@ -92,12 +92,13 @@ Properties carry meaning too.
 | `on` | Whether a toggle or toggle action is on | A tint |
 | `range`, `step` | What a value goes between, and by how much | A size |
 | `amount`, `span`, `period` | Where a value, span or range is | A position |
-| `marked` | Days that have something in them | A dot |
+| `marked` | Days that have something in them, sorted and without repeats | A dot |
 | `color`, `font` | What a picker holds | A page style |
 | `chosen`, `tokens` | Which options, or which texts, the user chose | An appearance |
 
 A row marked `—` is a word only one system has: its page says with `Elsewhere` what the
-other shows. A toggle action is an `Action` with `on`; it is allowed wherever an action is.
+other shows. A toggle action is an `Action` with `on`; it is allowed wherever an action is,
+and its question, if it has one, is asked before it turns.
 
 A brand reaches the app through the renderer's configuration, once for the whole app:
 an accent colour, icons and little else. Never through a page.

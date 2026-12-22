@@ -60,11 +60,11 @@ completes; one that is abandoned sends nothing.
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 
-A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
-only after a yes.
+A question asked by `Confirm` stays on the renderer's side. The action's `Activated`, or
+`Toggled` for a toggle action, is sent only after a yes.
 
 A toggle action is an `Action` with `On`; it reports `Toggled`, not `Activated`. A calendar
-reports `Picked` with a date only.
+reports `Picked` with a date only, and its marked days are sorted and without repeats.
 
 ## Text
 
