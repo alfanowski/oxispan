@@ -42,7 +42,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import java.util.UUID
 
 private const val PROFILE_PREFIX = "ferrux-web-"
 
@@ -69,38 +68,28 @@ private val supportsProfiles: Boolean by lazy {
 
 /** What the page is doing. Every change goes through [WebContent.move]. */
 private sealed interface PageState {
-    /** Nothing asked yet. */
     data object Nothing : PageState
-
-    /** The main frame is loading [url]; [own] when it is the app's own address. */
     data class Loading(val url: String, val own: Boolean) : PageState
-
-    /** A page is shown at [url], the address the core last heard. */
     data class Shown(val url: String) : PageState
-
-    /** The main frame failed with [message]; [retry] is the target to ask for again. */
     data class Failed(val message: String, val retry: Loading?) : PageState
 }
 
+/** The props that decide what the WebView loads and which store it uses. */
+private data class Asked(val address: String?, val hosts: List<String>, val persistent: Boolean)
+
 /**
  * `Web`: a WebView with the spec's navigation rules, without a JavaScript interface, file or
- * content access, mixed content or third-party cookies. A non-persistent node gets a WebView
- * profile of its own where profiles exist and deletes it when the node goes; where they do not,
- * its data shares the app's default WebView store and is never cleared, so persistent pages keep
- * theirs.
+ * content access, mixed content or third-party cookies. A non-persistent node gets its own
+ * WebView profile where profiles exist and deletes it when the node goes; elsewhere its data
+ * shares the default store and is never cleared, so persistent pages keep theirs.
  */
 internal class WebContent(private val node: Node, private val renderer: Renderer) : ViewContent {
     private val rule = WebNavigationRule(null, emptyList())
     private var view: WebView? = null
-    private var host: Context? = null
     private var saved: Bundle? = null
-    private var profile: String? = null
-    private var persistent = node.props.persistent
-    private var address: String? = null
-    private var hosts: List<String> = emptyList()
+    private var asked = Asked(null, emptyList(), node.props.persistent)
     private var reported: String? = null
     private var mainLink = false
-    private var loadingStopped = false
     private var paused = true
     private var released = false
 
@@ -108,13 +97,15 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private var state by mutableStateOf<PageState>(PageState.Nothing)
     private var canGoBack by mutableStateOf(false)
 
+    private val profileName: String get() = "$PROFILE_PREFIX${node.id}"
+
     @Composable
     override fun Content(modifier: Modifier, padding: PaddingValues) {
         val context = LocalContext.current
         val props = node.props
         val version = generation
         LaunchedEffect(context, version, props.address, props.hosts, props.persistent) {
-            sync(context, props.address, props.hosts, props.persistent)
+            sync(context, Asked(props.address, props.hosts, props.persistent))
         }
         val failure = (state as? PageState.Failed)?.message
         BackHandler(enabled = canGoBack) { view?.goBack() }
@@ -137,63 +128,50 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     }
 
     /** Applies the node's props, without loading while paused; resume asks for the loading target again. */
-    private fun sync(context: Context, nextAddress: String?, nextHosts: List<String>, nextPersistent: Boolean) {
+    private fun sync(context: Context, next: Asked) {
         if (released) return
-        if (hosts != nextHosts) {
-            hosts = nextHosts
-            rule.setHosts(nextHosts)
+        val previous = asked
+        if (previous == next) {
+            if (state == PageState.Nothing) requestAddress(context)
+            return
         }
-        if (persistent != nextPersistent) {
-            persistent = nextPersistent
-            saved = null
-            reported = null
-            mainLink = false
-            loadingStopped = false
-            destroyWebView(deleteProfile = true)
+        asked = next
+        if (previous.hosts != next.hosts) rule.setHosts(next.hosts)
+        if (previous.persistent != next.persistent) {
+            saved = null; reported = null; mainLink = false
+            destroyWebView(deleteProfile = !previous.persistent)
             generation++
-            address = nextAddress
             rule.settle()
-            rule.setAddress(hostOf(nextAddress))
+            rule.setAddress(hostOf(next.address))
             requestAddress(context)
             return
         }
-        if (address != nextAddress) {
-            address = nextAddress
-            reported = null
-            mainLink = false
-            loadingStopped = false
+        if (previous.address != next.address) {
+            reported = null; mainLink = false
             rule.settle()
-            rule.setAddress(hostOf(nextAddress))
-            requestAddress(context)
-        } else if (state == PageState.Nothing) {
-            requestAddress(context)
+            rule.setAddress(hostOf(next.address))
         }
+        if (previous.address != next.address || state == PageState.Nothing) requestAddress(context)
     }
 
     private fun requestAddress(context: Context) {
-        val target = address
-        if (target == null) {
-            move(PageState.Failed(context.getString(R.string.ferrux_bad_address), null))
-        } else {
-            load(context, target, own = true)
-        }
+        val target = asked.address
+        if (target == null) move(PageState.Failed(context.getString(R.string.ferrux_bad_address), null))
+        else load(context, target, own = true)
     }
 
     private fun load(context: Context, url: String, own: Boolean) {
         val uri = Uri.parse(url)
         if (!WebNavigationRule.isWebAddress(uri.scheme, uri.host)) {
-            move(PageState.Failed(context.getString(R.string.ferrux_bad_address), PageState.Loading(url, own)))
-            return
+            return move(PageState.Failed(context.getString(R.string.ferrux_bad_address), PageState.Loading(url, own)))
         }
         mainLink = false
         move(PageState.Loading(url, own))
-        loadingStopped = paused
         if (!paused) view?.loadUrl(url)
     }
 
     private fun retry(context: Context) {
-        val failed = state as? PageState.Failed ?: return
-        val target = failed.retry
+        val target = (state as? PageState.Failed)?.retry
         if (target == null) requestAddress(context) else load(context, target.url, target.own)
     }
 
@@ -202,17 +180,15 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         when (next) {
             PageState.Nothing -> {}
             is PageState.Loading -> if (next.own) rule.loadAddress() else rule.settle()
-            is PageState.Shown -> rule.settle()
-            is PageState.Failed -> rule.settle()
+            is PageState.Shown, is PageState.Failed -> rule.settle()
         }
-        if (next is PageState.Shown || next is PageState.Failed) loadingStopped = false
         view?.visibility = if (next is PageState.Failed) View.INVISIBLE else View.VISIBLE
         canGoBack = view?.canGoBack() == true
     }
 
     private fun obtain(context: Context): WebView {
         val existing = view
-        if (existing != null && host === context) {
+        if (existing != null && existing.context === context) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             return existing
         }
@@ -225,10 +201,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
     private fun createWebView(context: Context): WebView {
         val created = WebView(context)
-        if (!persistent && supportsProfiles) {
-            val name = profile ?: "$PROFILE_PREFIX${UUID.randomUUID()}".also { profile = it }
-            WebViewCompat.setProfile(created, name)
-        }
+        if (!asked.persistent && supportsProfiles) WebViewCompat.setProfile(created, profileName)
         created.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -241,19 +214,13 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         // Before any other CookieManager call: they have no effect afterwards.
         CookieManager.getInstance().setAcceptThirdPartyCookies(created, false)
         created.webViewClient = Client()
-        view = created
-        host = context
-        canGoBack = false
-        val restore = saved
-        saved = null
+        view = created; canGoBack = false
+        val restore = saved; saved = null
         val restored = restore?.let(created::restoreState)
         canGoBack = created.canGoBack()
         if (restored == null && !paused) {
             when (val current = state) {
-                is PageState.Loading -> {
-                    loadingStopped = false
-                    created.loadUrl(current.url)
-                }
+                is PageState.Loading -> created.loadUrl(current.url)
                 is PageState.Shown -> created.loadUrl(current.url)
                 else -> {}
             }
@@ -270,12 +237,9 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     override fun pause() {
         if (paused) return
         paused = true
-        val current = view
-        current?.onPause()
-        if (state is PageState.Loading) {
-            loadingStopped = true
-            current?.stopLoading()
-        }
+        val current = view ?: return
+        current.onPause()
+        if (state is PageState.Loading) current.stopLoading()
     }
 
     override fun resume() {
@@ -283,8 +247,6 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         paused = false
         val current = view ?: return
         current.onResume()
-        if (!loadingStopped) return
-        loadingStopped = false
         (state as? PageState.Loading)?.let { load(current.context, it.url, it.own) }
     }
 
@@ -292,24 +254,17 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         val current = view ?: return
         saved = if (state is PageState.Shown) Bundle().also { current.saveState(it) } else null
         destroyWebView(deleteProfile = false)
-        loadingStopped = false
-        paused = false
-        mainLink = false
+        paused = true; mainLink = false
     }
 
     override fun release() {
         if (released) return
-        released = true
-        paused = false
-        saved = null
-        destroyWebView(deleteProfile = true)
+        released = true; paused = true; saved = null
+        destroyWebView(deleteProfile = !asked.persistent)
     }
 
     private fun destroyWebView(deleteProfile: Boolean) {
-        val current = view
-        view = null
-        host = null
-        canGoBack = false
+        val current = view; view = null; canGoBack = false
         if (current != null) {
             current.stopLoading()
             (current.parent as? ViewGroup)?.removeView(current)
@@ -319,11 +274,9 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     }
 
     private fun deleteProfile() {
-        val name = profile ?: return
-        profile = null
         if (!supportsProfiles) return
         try {
-            ProfileStore.getInstance().deleteProfile(name)
+            ProfileStore.getInstance().deleteProfile(profileName)
         } catch (_: IllegalStateException) {
             Log.w("Ferrux", "a web profile was still in memory and could not be deleted")
         } catch (_: UnsupportedOperationException) {
@@ -347,14 +300,11 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
     private fun hostOf(value: String?): String? = value?.let { Uri.parse(it).host }
 
-    private fun pathOf(uri: Uri): String = uri.path?.takeIf { it.isNotEmpty() } ?: "/"
-
     private fun samePage(first: String?, second: String?): Boolean {
-        if (first == null || second == null) return false
-        val a = Uri.parse(first)
-        val b = Uri.parse(second)
+        val a = first?.let(Uri::parse) ?: return false
+        val b = second?.let(Uri::parse) ?: return false
         return a.scheme == b.scheme && a.host == b.host && a.port == b.port &&
-            pathOf(a) == pathOf(b) && a.query == b.query
+            a.path.orEmpty().ifEmpty { "/" } == b.path.orEmpty().ifEmpty { "/" } && a.query == b.query
     }
 
     private fun refreshBack() {
@@ -384,21 +334,19 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
                 WebDecision.Allow -> false
                 WebDecision.Cancel -> true
                 WebDecision.OpenInBrowser -> {
-                    openBrowser(view?.context ?: host, uri)
+                    openBrowser(view?.context ?: this@WebContent.view?.context, uri)
                     true
                 }
             }
         }
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-            val target = view ?: return
-            if (target !== this@WebContent.view) return
+            val target = view?.takeIf { it === this@WebContent.view } ?: return
             val uri = url?.let(Uri::parse) ?: return
             // A form POST never reaches shouldOverrideUrlLoading: judge its main frame here too,
             // without a gesture, so only inside hosts and an address load may proceed.
             if (rule.decide(uri.scheme, uri.host, WebFrame.Main, isLink = false) != WebDecision.Allow) {
-                leave(target)
-                return
+                return leave(target)
             }
             val own = (state as? PageState.Loading)?.own == true
             move(PageState.Loading(uri.toString(), own))
@@ -410,35 +358,27 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            val target = view ?: return
-            if (target !== this@WebContent.view) return
+            val target = view?.takeIf { it === this@WebContent.view } ?: return
             refreshBack()
-            if (state is PageState.Failed || loadingStopped) return
+            if (state is PageState.Failed || paused) return
             mainLink = false
             val ended = target.url ?: url ?: return
-            if ((state as? PageState.Loading)?.own == true) {
-                reported = ended
-                move(PageState.Shown(ended))
-                return
-            }
-            if (ended != reported) {
-                reported = ended
+            if ((state as? PageState.Loading)?.own != true && ended != reported) {
                 renderer.send(Event.Navigated(node.id, ended))
             }
+            reported = ended
             move(PageState.Shown(ended))
         }
 
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
-            val target = view ?: return
-            if (target !== this@WebContent.view) return
-            if (request?.isForMainFrame != true || loadingStopped || paused) return
-            if (state is PageState.Failed) return
+            val target = view?.takeIf { it === this@WebContent.view } ?: return
+            if (request?.isForMainFrame != true || paused || state is PageState.Failed) return
             val uri = request.url
             if (uri != null && state !is PageState.Loading &&
                 rule.decide(uri.scheme, uri.host, WebFrame.Main, isLink = false) != WebDecision.Allow
             ) return
             val loading = state as? PageState.Loading
-            val failed = uri?.toString() ?: loading?.url ?: address
+            val failed = uri?.toString() ?: loading?.url ?: asked.address
             val message = error?.description?.toString()?.takeIf { it.isNotBlank() }
                 ?: target.context.getString(R.string.ferrux_page_failed)
             mainLink = false
@@ -446,38 +386,31 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         }
 
         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler, error: SslError?) {
-            if (view != null && view !== this@WebContent.view) {
-                handler.cancel()
-                return
-            }
-            val failedUrl = error?.url
+            handler.cancel()
+            if (view != null && view !== this@WebContent.view) return
             val main = when (val current = state) {
                 is PageState.Loading -> current.url
                 is PageState.Shown -> current.url
-                else -> view?.url
+                else -> return
             }
-            handler.cancel()
-            if (failedUrl == null || (!samePage(failedUrl, main) && !samePage(failedUrl, view?.url))) return
-            if (loadingStopped || paused) return
-            val loading = state as? PageState.Loading
+            val failedUrl = error?.url ?: return
+            if (paused || !samePage(failedUrl, main)) return
+            val own = (state as? PageState.Loading)?.own ?: false
             mainLink = false
-            val retry = PageState.Loading(failedUrl, loading?.own ?: false)
             val message = view?.context?.getString(R.string.ferrux_page_failed).orEmpty()
-            move(PageState.Failed(message, retry))
+            move(PageState.Failed(message, PageState.Loading(failedUrl, own)))
         }
 
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-            if (view != null && view === this@WebContent.view) {
+            view?.takeIf { it === this@WebContent.view }?.let { gone ->
                 val target = when (val current = state) {
                     is PageState.Shown -> PageState.Loading(current.url, own = false)
                     is PageState.Loading -> current
                     else -> null
                 }
-                val message = view.context.getString(R.string.ferrux_page_failed)
                 mainLink = false
-                loadingStopped = false
                 destroyWebView(deleteProfile = false)
-                move(PageState.Failed(message, target))
+                move(PageState.Failed(gone.context.getString(R.string.ferrux_page_failed), target))
                 generation++
             }
             return true
