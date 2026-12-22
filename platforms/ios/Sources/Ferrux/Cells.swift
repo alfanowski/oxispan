@@ -130,7 +130,7 @@ final class MenuCell: ItemCell {
 }
 
 /// Pins `view` inside the cell's margins.
-func embed(_ view: UIView, in contentView: UIView) {
+@MainActor func embed(_ view: UIView, in contentView: UIView) {
     view.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(view)
     let bottom = view.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
