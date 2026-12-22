@@ -51,9 +51,11 @@ impl Host {
     pub(crate) fn dispatch(&self, event: &Event) {
         // Cloned out, so that a listener is free to do anything.
         let listener = self.listeners.borrow().get(&event.id()).cloned();
-        // No listener: the node was removed while the event was on its way.
-        if let Some(listener) = listener {
-            listener(event);
+        match listener {
+            Some(listener) => listener(event),
+            // No listener: the node was removed while the event was on its way.
+            // Files it brought never reach the app, so they are deleted here.
+            None => crate::ask::discard_event(event),
         }
     }
 }

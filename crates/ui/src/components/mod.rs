@@ -18,6 +18,7 @@ mod tabs;
 mod text;
 mod toggle;
 
+pub use crate::ask::*;
 pub use action::{Action, action};
 pub use choice::{Choice, choice};
 pub use confirm::{Confirm, confirm};

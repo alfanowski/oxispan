@@ -5,6 +5,7 @@ use ferrux_protocol::{Event, Kind, Prop, Role, Symbol};
 
 use super::Confirm;
 use crate::dynamic::Dynamic;
+use crate::elsewhere::OnlyOn;
 use crate::host::{Describe, Host, Mounted};
 
 /// Something the user can do.
@@ -15,6 +16,7 @@ pub struct Action {
     role: Role,
     enabled: Dynamic<bool>,
     confirm: Option<Confirm>,
+    request: Option<Rc<dyn Describe>>,
     run: Rc<dyn Fn()>,
 }
 
@@ -28,6 +30,7 @@ pub fn action(title: impl Into<Dynamic<String>>, run: impl Fn() + 'static) -> Ac
         role: Role::Secondary,
         enabled: Dynamic::Fixed(true),
         confirm: None,
+        request: None,
         run: Rc::new(run),
     }
 }
@@ -61,6 +64,34 @@ impl Action {
         self.enabled = enabled.into();
         self
     }
+
+    /// Adds the child node that asks the system for something.
+    pub(crate) fn asking(mut self, request: impl Describe + 'static) -> Self {
+        self.request = Some(Rc::new(request));
+        self
+    }
+}
+
+impl OnlyOn<Action> {
+    /// The idea its icon stands for.
+    pub fn symbol(self, symbol: Symbol) -> Self {
+        self.map(|action| action.symbol(symbol))
+    }
+
+    /// How much it matters, and what it risks.
+    pub fn role(self, role: Role) -> Self {
+        self.map(|action| action.role(role))
+    }
+
+    /// The question to ask first.
+    pub fn confirm(self, confirm: Confirm) -> Self {
+        self.map(|action| action.confirm(confirm))
+    }
+
+    /// Whether it can be done now.
+    pub fn enabled(self, enabled: impl Into<Dynamic<bool>>) -> Self {
+        self.map(|action| action.enabled(enabled))
+    }
 }
 
 impl Describe for Action {
@@ -74,6 +105,9 @@ impl Describe for Action {
         node.bind(&self.enabled, Prop::Enabled);
         if let Some(confirm) = &self.confirm {
             node.append(confirm.mount(host));
+        }
+        if let Some(request) = &self.request {
+            node.append(request.mount(host));
         }
         let (enabled, run) = (self.enabled.clone(), Rc::clone(&self.run));
         node.listen(move |event| {
