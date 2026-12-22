@@ -37,7 +37,7 @@ struct Batch: Sendable {
 /// to recover from.
 enum WireError: Error {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow
-    case number, coordinate, tooLarge
+    case number, coordinate, tooLarge, depth
 }
 
 private struct Reader {
@@ -119,9 +119,49 @@ private struct Reader {
         return coordinate
     }
 
+    /// Many numbers at once: a line can have as many as the screen has pixels, and more.
+    private mutating func numbers() throws(WireError) -> [Double] {
+        let count = try integer()
+        guard count <= (bytes.count - position) / 8 else { throw .truncated }
+        let packed = UnsafeRawBufferPointer(try take(count * 8))
+        let numbers = (0..<count).map {
+            Double(bitPattern: UInt64(littleEndian: packed.loadUnaligned(fromByteOffset: $0 * 8, as: UInt64.self)))
+        }
+        guard numbers.allSatisfy(\.isFinite) else { throw .number }
+        return numbers
+    }
+
+    /// The bytes choose how deep this recursion goes, so it has an end of its own.
+    private mutating func value(depth: Int = 0) throws(WireError) -> WireValue {
+        guard depth <= WireValue.deepest else { throw .depth }
+        let tag = try byte()
+        switch tag {
+        case 0: return .flag(try flag())
+        case 1:
+            let number = try number()
+            guard number.isFinite else { throw .number }
+            return .number(number)
+        case 2: return .text(try text())
+        case 3: return .numbers(try numbers())
+        case 4:
+            var values: [WireValue] = []
+            for _ in 0..<(try integer()) { values.append(try value(depth: depth + 1)) }
+            return .list(values)
+        default: throw .unknown("value", tag)
+        }
+    }
+
     mutating func moment() throws(WireError) -> Moment {
         if try flag() { return .time(hour: Int(try byte()), minute: Int(try byte())) }
         return .date(year: try integer(), month: Int(try byte()), day: Int(try byte()))
+    }
+
+    mutating func day() throws(WireError) -> Day {
+        Day(year: try integer(), month: Int(try byte()), day: Int(try byte()))
+    }
+
+    mutating func color() throws(WireError) -> Color {
+        Color(red: try byte(), green: try byte(), blue: try byte())
     }
 
     mutating func op() throws(WireError) -> Op {
@@ -163,6 +203,30 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 18:
+            let (from, to) = (try number(), try number())
+            return .set(id) { $0.span = Span(from: from, to: to) }
+        case 19:
+            let (from, to) = (try day(), try day())
+            return .set(id) { $0.period = Period(from: from, to: to) }
+        case 20:
+            var marked: [Day] = []
+            for _ in 0..<(try integer()) { marked.append(try day()) }
+            return .set(id) { [marked] in $0.marked = marked }
+        case 21:
+            let color = try color()
+            return .set(id) { $0.color = color }
+        case 22:
+            let font = try text()
+            return .set(id) { $0.font = font }
+        case 23:
+            var chosen: [Int] = []
+            for _ in 0..<(try integer()) { chosen.append(try integer()) }
+            return .set(id) { [chosen] in $0.chosen = chosen }
+        case 40:
+            var tokens: [String] = []
+            for _ in 0..<(try integer()) { tokens.append(try text()) }
+            return .set(id) { [tokens] in $0.tokens = tokens }
         case 70: let address = try text(); return .set(id) { $0.address = address }
         case 71: let hosts = try texts(); return .set(id) { $0.hosts = hosts }
         case 72: let persistent = try flag(); return .set(id) { $0.persistent = persistent }
@@ -171,6 +235,8 @@ private struct Reader {
         case 75:
             let data = try bytes(max: maxDrawingBytes)
             return .drawing(id, data: data, revision: try varint())
+        case 90: let name = try text(); return .set(id) { $0.component = name }
+        case 91: let data = try value(); return .set(id) { $0.data = data }
         default: throw .unknown("property", key)
         }
     }
@@ -184,6 +250,13 @@ private struct Reader {
         case 5: return { $0.opens = blank.opens }
         case 10: return { $0.selected = nil }
         case 13: return { $0.amount = blank.amount }
+        case 18: return { $0.span = nil }
+        case 19: return { $0.period = nil }
+        case 20: return { $0.marked = [] }
+        case 21: return { $0.color = nil }
+        case 22: return { $0.font = "" }
+        case 23: return { $0.chosen = [] }
+        case 40: return { $0.tokens = [] }
         case 70: return { $0.address = nil }
         case 71: return { $0.hosts = [] }
         case 72: return { $0.persistent = false }
@@ -204,9 +277,17 @@ package enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case spanned(NodeId, Double, Double)
+    case periodPicked(NodeId, Day, Day)
+    case chosen(NodeId, [Int])
+    case tokensEdited(NodeId, [String])
+    case colorPicked(NodeId, Color)
+    case fontPicked(NodeId, String)
+    case pasted(NodeId, String)
     case navigated(NodeId, String)
     case played(NodeId, Bool)
     case drawn(NodeId, Data, revision: UInt64)
+    case reported(NodeId, UInt8, [WireValue])
 
     var bytes: [UInt8] {
         var out = Writer()
@@ -233,7 +314,32 @@ package enum Event {
             out.bytes += [1, UInt8(hour), UInt8(minute)]
         case .slid(let id, let amount):
             out.start(6, id)
-            withUnsafeBytes(of: amount.bitPattern.littleEndian) { out.bytes += $0 }
+            out.number(amount)
+        case .spanned(let id, let from, let to):
+            out.start(8, id)
+            out.number(from)
+            out.number(to)
+        case .periodPicked(let id, let from, let to):
+            out.start(9, id)
+            out.day(from)
+            out.day(to)
+        case .chosen(let id, let indexes):
+            out.start(10, id)
+            out.varint(UInt64(indexes.count))
+            for index in indexes { out.varint(UInt64(clamping: index)) }
+        case .tokensEdited(let id, let tokens):
+            out.start(11, id)
+            out.varint(UInt64(tokens.count))
+            for token in tokens { out.text(token) }
+        case .colorPicked(let id, let color):
+            out.start(12, id)
+            out.bytes += [color.red, color.green, color.blue]
+        case .fontPicked(let id, let family):
+            out.start(13, id)
+            out.text(family)
+        case .pasted(let id, let text):
+            out.start(14, id)
+            out.text(text)
         case .navigated(let id, let address):
             out.start(45, id)
             out.text(address)
@@ -244,6 +350,10 @@ package enum Event {
             out.start(47, id)
             out.data(drawing)
             out.varint(revision)
+        case .reported(let id, let event, let values):
+            out.start(60, id)
+            out.bytes.append(event)
+            out.values(values)
         }
         return out.bytes
     }
@@ -266,6 +376,10 @@ private struct Writer {
         bytes.append(UInt8(value))
     }
 
+    mutating func number(_ value: Double) {
+        withUnsafeBytes(of: value.bitPattern.littleEndian) { bytes += $0 }
+    }
+
     mutating func text(_ text: String) {
         varint(UInt64(text.utf8.count))
         bytes += text.utf8
@@ -274,5 +388,33 @@ private struct Writer {
     mutating func data(_ data: Data) {
         varint(UInt64(data.count))
         bytes += data
+    }
+
+    mutating func day(_ day: Day) {
+        varint(UInt64(clamping: day.year))
+        bytes.append(UInt8(clamping: day.month))
+        bytes.append(UInt8(clamping: day.day))
+    }
+
+    mutating func values(_ values: [WireValue]) {
+        varint(UInt64(values.count))
+        for value in values {
+            switch value {
+            case .flag(let flag): bytes += [0, flag ? 1 : 0]
+            case .number(let number):
+                bytes.append(1)
+                self.number(number)
+            case .text(let text):
+                bytes.append(2)
+                self.text(text)
+            case .numbers(let numbers):
+                bytes.append(3)
+                varint(UInt64(numbers.count))
+                for number in numbers { self.number(number) }
+            case .list(let list):
+                bytes.append(4)
+                self.values(list)
+            }
+        }
     }
 }

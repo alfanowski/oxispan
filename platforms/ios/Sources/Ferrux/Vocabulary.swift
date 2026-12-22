@@ -5,7 +5,19 @@ import UIKit
 package enum Kind: UInt8 {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
+    case editor = 26, search = 27, stepper = 28, rangeSlider = 29, dateRange = 30, calendar = 31
+    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35, paste = 38
     case web = 70, video = 71, map = 72, linkPreview = 73, drawing = 74, pin = 75
+    case custom = 100
+
+    /// Whether iOS has a native component for this word. A word it lacks shows
+    /// the child of its `Elsewhere`, through the one rule in `Node.presented`.
+    package var hasIOSComponent: Bool {
+        switch self {
+        case .rangeSlider, .dateRange: false
+        default: true
+        }
+    }
 }
 
 package enum Role: UInt8 {
@@ -72,6 +84,30 @@ package struct Coordinate: Equatable, Sendable {
     }
 }
 
+/// A day of the Gregorian calendar, as the protocol speaks of it.
+package struct Day: Hashable, Sendable {
+    package var year: Int
+    package var month: Int
+    package var day: Int
+}
+
+package struct Span: Equatable, Sendable {
+    package var from: Double
+    package var to: Double
+}
+
+package struct Period: Equatable, Sendable {
+    package var from: Day
+    package var to: Day
+}
+
+/// An opaque sRGB colour.
+package struct Color: Equatable, Sendable {
+    package var red: UInt8
+    package var green: UInt8
+    package var blue: UInt8
+}
+
 /// What a node says about itself, one field per property.
 package struct Props {
     package var title = ""
@@ -82,7 +118,7 @@ package struct Props {
     package var opens = false
     package var purpose = Purpose.plain
     package var text = ""
-    package var on = false
+    package var on: Bool?
     package var options: [String] = []
     package var selected: Int?
     package var moment: Moment?
@@ -90,10 +126,19 @@ package struct Props {
     package var step: Double?
     package var amount = 0.0
     package var source: Source?
+    package var span: Span?
+    package var period: Period?
+    package var marked: [Day] = []
+    package var color: Color?
+    package var font = ""
+    package var chosen: [Int] = []
+    package var tokens: [String] = []
     package var address: String?
     package var hosts: [String] = []
     package var persistent = false
     package var playing = false
     package var coordinate: Coordinate?
     package var drawing: Data?
+    package var component = ""
+    package var data = WireValue.list([])
 }

@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Coordinate, Date, Drawing, Moment, Purpose, Role, Symbol};
+use crate::{Color, Coordinate, Date, Drawing, Moment, Purpose, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -74,7 +74,7 @@ pub enum Prop {
         /// The last day.
         to: Date,
     },
-    /// The days that have something in them.
+    /// The days that have something in them, sorted and without repeats.
     Marked(Vec<Date>),
     /// The colour a picker holds.
     Color(Color),
@@ -82,6 +82,8 @@ pub enum Prop {
     Font(String),
     /// Which options, counting from 0 and in order.
     Chosen(Vec<u32>),
+    /// The short texts a token field holds, in order.
+    Tokens(Vec<String>),
     /// Where a web view or a link preview goes.
     Address(String),
     /// The hosts a web view keeps inside; everything else opens in the browser.
@@ -103,6 +105,10 @@ pub enum Prop {
         /// received; `0` before any.
         revision: u64,
     },
+    /// Which custom component this is: the name in its contract.
+    Component(String),
+    /// What a custom component shows, in the shape its contract gives.
+    Data(Value),
 }
 
 /// Where a picture comes from.
@@ -166,6 +172,8 @@ pub enum PropKey {
     Font = 22,
     /// [`Prop::Chosen`].
     Chosen = 23,
+    /// [`Prop::Tokens`].
+    Tokens = 40,
     /// [`Prop::Address`].
     Address = 70,
     /// [`Prop::Hosts`].
@@ -178,6 +186,10 @@ pub enum PropKey {
     Coordinate = 74,
     /// [`Prop::Drawing`].
     Drawing = 75,
+    /// [`Prop::Component`].
+    Component = 90,
+    /// [`Prop::Data`].
+    Data = 91,
 }
 
 impl PropKey {
@@ -213,12 +225,15 @@ impl PropKey {
             21 => Self::Color,
             22 => Self::Font,
             23 => Self::Chosen,
+            40 => Self::Tokens,
             70 => Self::Address,
             71 => Self::Hosts,
             72 => Self::Persistent,
             73 => Self::Playing,
             74 => Self::Coordinate,
             75 => Self::Drawing,
+            90 => Self::Component,
+            91 => Self::Data,
             _ => return None,
         })
     }
@@ -252,12 +267,15 @@ impl Prop {
             Self::Color(_) => PropKey::Color,
             Self::Font(_) => PropKey::Font,
             Self::Chosen(_) => PropKey::Chosen,
+            Self::Tokens(_) => PropKey::Tokens,
             Self::Address(_) => PropKey::Address,
             Self::Hosts(_) => PropKey::Hosts,
             Self::Persistent(_) => PropKey::Persistent,
             Self::Playing(_) => PropKey::Playing,
             Self::Coordinate(_) => PropKey::Coordinate,
             Self::Drawing { .. } => PropKey::Drawing,
+            Self::Component(_) => PropKey::Component,
+            Self::Data(_) => PropKey::Data,
         }
     }
 }

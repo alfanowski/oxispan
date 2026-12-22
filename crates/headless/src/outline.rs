@@ -60,6 +60,7 @@ impl Headless {
                         write!(f, " #{index}")?;
                     }
                 }
+                Prop::Tokens(tokens) => write!(f, " {tokens:?}")?,
                 Prop::Address(address) => write!(f, " at {address}")?,
                 Prop::Hosts(hosts) => write!(f, " inside {hosts:?}")?,
                 Prop::Persistent(true) => f.write_str(" persistent")?,
@@ -74,6 +75,8 @@ impl Headless {
                 | Prop::Refreshing(false)
                 | Prop::Persistent(false)
                 | Prop::Playing(false) => {}
+                Prop::Component(name) => write!(f, " {name}")?,
+                Prop::Data(value) => write!(f, " {value}")?,
             }
         }
         writeln!(f)?;

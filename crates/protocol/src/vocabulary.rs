@@ -129,6 +129,9 @@ vocabulary! {
         Drawing = 74,
         /// One place on a map.
         Pin = 75,
+        /// A component the vocabulary does not have, drawn by native code of its
+        /// own (`docs/spec/custom-components.md`).
+        Custom = 100,
     }
 }
 

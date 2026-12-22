@@ -25,6 +25,10 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `TabsController`, `StackController`, `PageController` | One controller for each kind of screen |
 | `Cells` | One cell for each kind of item |
 | `Views` | The registry optional frameworks register their content with, and the host of it |
+| `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
+
+`FerruxChart` is a library apart, for apps that use the `ferrux-chart` crate. To see it, and a
+component of an app's own, open `examples/theatre/ios/Theatre.xcodeproj`.
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
@@ -47,6 +51,17 @@ The page says what it means, and the place decides the rest:
 | | In a section | Title on one side, value on the other |
 | `Empty`, `Failed`, `Loading` | Alone on a page | The whole page |
 | | Beside other content | An item |
+
+## Custom components
+
+An app that has [components of its own](../../docs/spec/custom-components.md) adds one line, and a
+drawing that is missing does not compile:
+
+```swift
+@main final class TheatreApp: FerruxApp {
+    override var drawings: [any Drawing.Type] { Drawings.all }
+}
+```
 
 ## Checked
 

@@ -4,9 +4,11 @@ use std::rc::Rc;
 use ferrux_protocol::{Kind, Prop};
 
 use super::{
-    Action, Canvas, Choice, DatePicker, Field, Image, LinkPreview, Map, Menu, Row, Slider, Text,
-    Toggle, Video, Web,
+    Action, Calendar, Canvas, Choice, ColorPicker, Custom, DatePicker, DateRange, Editor, Field,
+    Filters, FontPicker, Image, LinkPreview, Map, Menu, Paste, RangeSlider, Row, Slider, Stepper,
+    Text, Toggle, Tokens, Video, Web,
 };
+use crate::custom::Component;
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -14,15 +16,26 @@ use crate::host::{Describe, Host, Mounted};
 pub trait SectionContent: Describe {}
 
 impl SectionContent for Action {}
+impl SectionContent for Calendar {}
 impl<T: Clone + PartialEq + 'static> SectionContent for Choice<T> {}
+impl SectionContent for ColorPicker {}
+impl<C: Component> SectionContent for Custom<C> {}
 impl SectionContent for DatePicker {}
+impl SectionContent for DateRange {}
+impl SectionContent for Editor {}
 impl SectionContent for Field {}
+impl<T: Clone + PartialEq + 'static> SectionContent for Filters<T> {}
+impl SectionContent for FontPicker {}
 impl SectionContent for Image {}
 impl SectionContent for Menu {}
+impl SectionContent for Paste {}
+impl SectionContent for RangeSlider {}
 impl SectionContent for Row {}
 impl SectionContent for Slider {}
+impl SectionContent for Stepper {}
 impl SectionContent for Text {}
 impl SectionContent for Toggle {}
+impl SectionContent for Tokens {}
 impl SectionContent for Web {}
 impl SectionContent for Video {}
 impl<T: Clone + PartialEq + 'static, K: Clone + Eq + Hash + 'static> SectionContent for Map<T, K> {}

@@ -12,6 +12,8 @@ let package = Package(
         .library(name: "FerruxMap", targets: ["FerruxMap"]),
         .library(name: "FerruxLinkPreview", targets: ["FerruxLinkPreview"]),
         .library(name: "FerruxDrawing", targets: ["FerruxDrawing"]),
+        // Apart, because it needs the `ferrux-chart` crate in the app.
+        .library(name: "FerruxChart", targets: ["FerruxChart"]),
     ],
     targets: [
         .systemLibrary(name: "CFerrux"),
@@ -45,5 +47,7 @@ let package = Package(
             dependencies: ["Ferrux"],
             linkerSettings: [.linkedFramework("PencilKit")]
         ),
+        .systemLibrary(name: "CFerruxChart"),
+        .target(name: "FerruxChart", dependencies: ["CFerruxChart", "Ferrux"]),
     ]
 )

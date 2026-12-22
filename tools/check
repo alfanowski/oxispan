@@ -8,5 +8,8 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked --quiet
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --quiet
 cargo run --package notes --locked --quiet >/dev/null
+cargo run --package theatre --locked --quiet >/dev/null
+cargo run --package ferrux-bindings --locked --quiet -- --check
+cargo run --package theatre --bin bindings --locked --quiet -- --check
 cargo run --package figures --locked --quiet -- --check
 echo "All checks passed."

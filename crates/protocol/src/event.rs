@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Color, Date, DecodeError, Drawing, Moment, NodeId};
+use crate::{Color, Date, DecodeError, Drawing, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -136,6 +136,15 @@ pub enum Event {
         /// The canvas's edit count, from 1 and growing.
         revision: u64,
     },
+    /// A custom component has something to say.
+    Reported {
+        /// The component.
+        id: NodeId,
+        /// Which event of its contract, counting from 0.
+        event: u8,
+        /// What the event carries, in the order of the contract.
+        values: Vec<Value>,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -156,6 +165,7 @@ const PASTED: u8 = 14;
 const NAVIGATED: u8 = 45;
 const PLAYED: u8 = 46;
 const DRAWN: u8 = 47;
+const REPORTED: u8 = 60;
 
 impl Event {
     /// The node it happened to.
@@ -178,7 +188,8 @@ impl Event {
             | Self::Pasted { id, .. }
             | Self::Navigated { id, .. }
             | Self::Played { id, .. }
-            | Self::Drawn { id, .. } => *id,
+            | Self::Drawn { id, .. }
+            | Self::Reported { id, .. } => *id,
         }
     }
 
@@ -187,88 +198,71 @@ impl Event {
         let mut out = Writer::new();
         match self {
             Self::Activated { id } => {
-                out.byte(ACTIVATED);
-                out.id(*id);
+                out.event(ACTIVATED, *id);
             }
             Self::TextEdited { id, text, revision } => {
-                out.byte(TEXT_EDITED);
-                out.id(*id);
+                out.event(TEXT_EDITED, *id);
                 out.text(text);
                 out.varint(*revision);
             }
             Self::Toggled { id, on } => {
-                out.byte(TOGGLED);
-                out.id(*id);
+                out.event(TOGGLED, *id);
                 out.flag(*on);
             }
             Self::Selected { id, index } => {
-                out.byte(SELECTED);
-                out.id(*id);
+                out.event(SELECTED, *id);
                 out.varint(u64::from(*index));
             }
             Self::Picked { id, moment } => {
-                out.byte(PICKED);
-                out.id(*id);
+                out.event(PICKED, *id);
                 out.moment(*moment);
             }
             Self::Slid { id, amount } => {
-                out.byte(SLID);
-                out.id(*id);
+                out.event(SLID, *id);
                 out.number(*amount);
             }
             Self::Left { id } => {
-                out.byte(LEFT);
-                out.id(*id);
+                out.event(LEFT, *id);
             }
             Self::Refreshed { id } => {
-                out.byte(REFRESHED);
-                out.id(*id);
+                out.event(REFRESHED, *id);
             }
             Self::Spanned { id, from, to } => {
-                out.byte(SPANNED);
-                out.id(*id);
+                out.event(SPANNED, *id);
                 out.number(*from);
                 out.number(*to);
             }
             Self::PeriodPicked { id, from, to } => {
-                out.byte(PERIOD_PICKED);
-                out.id(*id);
+                out.event(PERIOD_PICKED, *id);
                 out.date(*from);
                 out.date(*to);
             }
             Self::Chosen { id, indexes } => {
-                out.byte(CHOSEN);
-                out.id(*id);
+                out.event(CHOSEN, *id);
                 out.indexes(indexes);
             }
             Self::TokensEdited { id, tokens } => {
-                out.byte(TOKENS_EDITED);
-                out.id(*id);
+                out.event(TOKENS_EDITED, *id);
                 out.texts(tokens);
             }
             Self::ColorPicked { id, color } => {
-                out.byte(COLOR_PICKED);
-                out.id(*id);
+                out.event(COLOR_PICKED, *id);
                 out.color(*color);
             }
             Self::FontPicked { id, family } => {
-                out.byte(FONT_PICKED);
-                out.id(*id);
+                out.event(FONT_PICKED, *id);
                 out.text(family);
             }
             Self::Pasted { id, text } => {
-                out.byte(PASTED);
-                out.id(*id);
+                out.event(PASTED, *id);
                 out.text(text);
             }
             Self::Navigated { id, address } => {
-                out.byte(NAVIGATED);
-                out.id(*id);
+                out.event(NAVIGATED, *id);
                 out.text(address);
             }
             Self::Played { id, playing } => {
-                out.byte(PLAYED);
-                out.id(*id);
+                out.event(PLAYED, *id);
                 out.flag(*playing);
             }
             Self::Drawn {
@@ -276,10 +270,14 @@ impl Event {
                 drawing,
                 revision,
             } => {
-                out.byte(DRAWN);
-                out.id(*id);
+                out.event(DRAWN, *id);
                 out.drawing(drawing);
                 out.varint(*revision);
+            }
+            Self::Reported { id, event, values } => {
+                out.event(REPORTED, *id);
+                out.byte(*event);
+                out.values(values);
             }
         }
         out.finish()
@@ -359,6 +357,11 @@ impl Event {
                 id: input.id()?,
                 drawing: input.drawing()?,
                 revision: input.varint()?,
+            },
+            REPORTED => Self::Reported {
+                id: input.id()?,
+                event: input.byte()?,
+                values: input.values()?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };
