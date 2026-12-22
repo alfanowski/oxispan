@@ -3,13 +3,15 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
-use super::{Action, List, Menu, Section};
+use super::{Action, Carousel, Grid, List, Menu, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
 /// What a [`Page`] can hold.
 pub trait PageContent: Describe {}
 
+impl PageContent for Carousel {}
+impl PageContent for Grid {}
 impl PageContent for List {}
 impl PageContent for Section {}
 

@@ -1,10 +1,12 @@
 //! The components, one file each.
 
 mod action;
+mod carousel;
 mod choice;
 mod confirm;
 mod date_picker;
 mod field;
+mod grid;
 mod image;
 mod list;
 mod menu;
@@ -19,10 +21,12 @@ mod text;
 mod toggle;
 
 pub use action::{Action, action};
+pub use carousel::{Carousel, CarouselCells, carousel};
 pub use choice::{Choice, choice};
 pub use confirm::{Confirm, confirm};
 pub use date_picker::{DatePicker, date_picker, time_picker};
 pub use field::{Field, field};
+pub use grid::{Grid, GridCells, grid};
 pub use image::{Image, image};
 pub use list::{List, ListRows, list};
 pub use menu::{Menu, menu};

@@ -280,3 +280,41 @@ final class ImageCell: FilledCell<UIImageView> {
         invalidateIntrinsicContentSize()
     }
 }
+
+/// A grid or carousel cell: a picture with a title, and opens when tapped.
+final class GridCell: FilledCell<UIStackView> {
+    private let picture = UIImageView()
+    private let label = UILabel()
+    private let caption = UILabel()
+
+    override func prepare() {
+        content.axis = .vertical
+        content.alignment = .center
+        content.spacing = 6
+        picture.contentMode = .scaleAspectFit
+        picture.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .largeTitle)
+        picture.tintColor = .tintColor
+        picture.setContentHuggingPriority(.required, for: .vertical)
+        picture.isAccessibilityElement = false
+        label.font = .preferredFont(forTextStyle: .headline)
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 2
+        label.textAlignment = .center
+        caption.font = .preferredFont(forTextStyle: .footnote)
+        caption.adjustsFontForContentSizeCategory = true
+        caption.textColor = .secondaryLabel
+        caption.numberOfLines = 2
+        caption.textAlignment = .center
+        content.addArrangedSubview(picture)
+        content.addArrangedSubview(label)
+        content.addArrangedSubview(caption)
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        picture.image = props.symbol?.image
+        picture.isHidden = props.symbol == nil
+        label.text = props.title
+        caption.text = props.detail
+        caption.isHidden = props.detail == nil
+    }
+}

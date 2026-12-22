@@ -1,0 +1,147 @@
+//! Behaviour of the collection and feedback words.
+
+mod device;
+
+use device::Device;
+use ferrux::{Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, row};
+use ferrux_protocol::{Event, Kind, Op, Prop};
+
+#[derive(Clone, PartialEq)]
+struct Tile {
+    id: u32,
+    title: String,
+    symbol: Option<Symbol>,
+    open: bool,
+}
+
+fn tile(id: u32) -> Tile {
+    Tile {
+        id,
+        title: format!("Tile {id}"),
+        symbol: Some(Symbol::Document),
+        open: false,
+    }
+}
+
+fn tile_row(tile: &Tile) -> Row {
+    let row = match tile.symbol {
+        Some(symbol) => row(&tile.title).symbol(symbol),
+        None => row(&tile.title),
+    };
+    if tile.open { row.on_open(|| {}) } else { row }
+}
+
+fn ready(ids: impl IntoIterator<Item = u32>) -> Load<Vec<Tile>> {
+    Load::Ready(ids.into_iter().map(tile).collect())
+}
+
+fn edit(tiles: &Signal<Load<Vec<Tile>>>, change: impl FnOnce(&mut Vec<Tile>)) {
+    tiles.update(|load| {
+        if let Load::Ready(tiles) = load {
+            change(tiles);
+        }
+    });
+}
+
+#[test]
+fn a_grid_is_a_keyed_collection_with_its_stand_ins() {
+    let tiles = Signal::new(Load::<Vec<Tile>>::Loading);
+    let mut device = Device::page(page("P").content(
+        grid(&tiles, |tile| tile.id, tile_row).otherwise(
+            empty("Nothing"),
+            failed("Couldn't load", action("Try again", || {})),
+        ),
+    ));
+    let grid = device.find(Kind::Grid, "");
+    assert!(device.has(Kind::Loading, ""));
+
+    tiles.set(Load::Failed);
+    device.turn();
+    assert!(device.has(Kind::Failed, "Couldn't load"));
+
+    tiles.set(Load::Ready(Vec::new()));
+    device.turn();
+    assert!(device.has(Kind::Empty, "Nothing"));
+
+    tiles.set(ready([1, 2]));
+    device.turn();
+    assert_eq!(device.screen.titles(grid), ["Tile 1", "Tile 2"]);
+
+    edit(&tiles, |tiles| tiles[1].title = "Other".into());
+    let ops = device.turn();
+    assert!(
+        matches!(&ops[..], [Op::Set { prop: Prop::Title(title), .. }] if title == "Other"),
+        "{ops:?}"
+    );
+
+    edit(&tiles, |tiles| {
+        let first = tiles.remove(0);
+        tiles.push(first);
+    });
+    let ops = device.turn();
+    assert!(matches!(&ops[..], [Op::Place { .. }]), "{ops:?}");
+    assert_eq!(device.screen.titles(grid), ["Other", "Tile 1"]);
+
+    edit(&tiles, |tiles| drop(tiles.remove(0)));
+    let ops = device.turn();
+    assert!(matches!(&ops[..], [Op::Remove { .. }]), "{ops:?}");
+    assert_eq!(device.screen.titles(grid), ["Tile 1"]);
+}
+
+#[test]
+fn a_carousel_is_the_same_collection_along_one_line() {
+    let tiles = Signal::new(ready([1, 2]));
+    let opened = Signal::new(0_u32);
+    let writes = opened.clone();
+    let mut device = Device::page(
+        page("P").content(
+            carousel(
+                &tiles,
+                |tile| tile.id,
+                move |tile| {
+                    let opened = writes.clone();
+                    let id = tile.id;
+                    row(&tile.title)
+                        .symbol(Symbol::Document)
+                        .on_open(move || opened.update(|opened| *opened = id))
+                },
+            )
+            .otherwise(
+                empty("Nothing"),
+                failed("Couldn't load", action("Try again", || {})),
+            ),
+        ),
+    );
+    let carousel = device.find(Kind::Carousel, "");
+    assert_eq!(device.screen.titles(carousel), ["Tile 1", "Tile 2"]);
+
+    let first = device.screen.view(carousel).unwrap().children()[0];
+    assert_eq!(device.send(&Event::Activated { id: first }), []);
+    assert_eq!(opened.get(), 1);
+
+    edit(&tiles, |tiles| tiles.reverse());
+    let ops = device.turn();
+    assert!(matches!(&ops[..], [Op::Place { .. }]), "{ops:?}");
+    assert_eq!(device.screen.titles(carousel), ["Tile 2", "Tile 1"]);
+
+    tiles.set(Load::Failed);
+    device.turn();
+    assert!(device.has(Kind::Failed, "Couldn't load"));
+    assert!(!device.has(Kind::Row, "Tile 1"));
+}
+
+#[test]
+fn a_cell_without_a_picture_keeps_its_title() {
+    let mut tiles = ready([1]);
+    if let Load::Ready(tiles) = &mut tiles {
+        tiles[0].symbol = None;
+    }
+    let tiles = Signal::new(tiles);
+    let device = Device::page(
+        page("P").content(grid(&tiles, |tile| tile.id, tile_row).otherwise(
+            empty("Nothing"),
+            failed("Couldn't load", action("Try again", || {})),
+        )),
+    );
+    device.find(Kind::Row, "Tile 1");
+}

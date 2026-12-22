@@ -32,6 +32,8 @@ confirmed or corrected when its component is built.
 | --- | --- | --- | --- |
 | `Section` | Items that belong together | A collection view section | Grouped lazy items | |
 | `List` | A keyed collection of rows | A diffable data source | Keyed lazy items | |
+| `Grid` | Keyed items side by side; a cell is a picture with a title, and may open | A compositional grid section | `LazyVerticalGrid`, `LazyHorizontalGrid` | |
+| `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalCenteredHeroCarousel`, `LazyRow` | |
 | `Row` | One item | `UICollectionViewListCell` | `ListItem` | |
 | `Text` | A paragraph | `UILabel` | `Text` | |
 | `Image` | A picture | `UIImageView` | `Image` | |

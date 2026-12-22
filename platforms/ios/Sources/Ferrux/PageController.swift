@@ -104,7 +104,7 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     private func arrangeContent(animated: Bool, changed: Set<NodeId> = []) {
-        sections = node.children.filter { $0.kind == .section || $0.kind == .list }
+        sections = node.children.filter { [.section, .list, .grid, .carousel].contains($0.kind) }
 
         // A list with nothing to show takes the whole page, if it is alone in it.
         if sections.count == 1, let alone = sections[0].children.first(where: \.isStandIn) {
@@ -182,10 +182,61 @@ final class PageController: UICollectionViewController, Owner {
 
     private func layout(ofSection index: Int, in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection? {
         guard sections.indices.contains(index) else { return nil }
+        let section = sections[index]
+        if section.kind == .grid {
+            return gridLayout(in: environment)
+        }
+        if section.kind == .carousel {
+            return carouselLayout()
+        }
         var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-        list.headerMode = sections[index].props.title.isEmpty ? .none : .supplementary
-        list.footerMode = sections[index].props.detail == nil ? .none : .supplementary
+        list.headerMode = section.props.title.isEmpty ? .none : .supplementary
+        list.footerMode = section.props.detail == nil ? .none : .supplementary
         return .list(using: list, layoutEnvironment: environment)
+    }
+
+    /// A grid whose column count follows the width.
+    private func gridLayout(in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+        let width = environment.container.effectiveContentSize.width
+        let columns = max(2, Int(width / 160))
+        let size = NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(140)
+        )
+        let item = NSCollectionLayoutItem(layoutSize: size)
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: NSCollectionLayoutSize(
+                widthDimension: .fractionalWidth(1),
+                heightDimension: .estimated(140)
+            ),
+            repeatingSubitem: item,
+            count: columns
+        )
+        group.interItemSpacing = .fixed(8)
+        let section = NSCollectionLayoutSection(group: group)
+        section.interGroupSpacing = 8
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+        return section
+    }
+
+    /// The same cells along one line, scrolling on their own.
+    private func carouselLayout() -> NSCollectionLayoutSection {
+        let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(160)
+        ))
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: NSCollectionLayoutSize(
+                widthDimension: .fractionalWidth(0.75),
+                heightDimension: .estimated(160)
+            ),
+            subitems: [item]
+        )
+        let section = NSCollectionLayoutSection(group: group)
+        section.orthogonalScrollingBehavior = .continuous
+        section.interGroupSpacing = 8
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+        return section
     }
 
     private func registerCells() {
@@ -197,7 +248,7 @@ final class PageController: UICollectionViewController, Owner {
         }
         let plain = cells(ItemCell.self), toggle = cells(ToggleCell.self), choice = cells(ChoiceCell.self)
         let date = cells(DateCell.self), slider = cells(SliderCell.self), field = cells(FieldCell.self)
-        let image = cells(ImageCell.self), menu = cells(MenuCell.self)
+        let image = cells(ImageCell.self), menu = cells(MenuCell.self), grid = cells(GridCell.self)
         let standIn = UICollectionView.CellRegistration<UICollectionViewListCell, Node> { [weak self] cell, _, node in
             cell.contentConfiguration = self?.standIn(node)
         }
@@ -216,6 +267,8 @@ final class PageController: UICollectionViewController, Owner {
             case .image: cell(image)
             case .menu: cell(menu)
             case .loading, .empty, .failed: cell(standIn)
+            case .row where node.parent?.kind == .grid || node.parent?.kind == .carousel:
+                cell(grid)
             default: cell(plain)
             }
         }

@@ -50,6 +50,15 @@ longest run of rows already in order stays, the others move.
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
 
+## Collections
+
+`List`, `Grid` and `Carousel` share one keyed reconciliation. Their children are `Row`
+nodes, matched by key; only rows whose item changed are described again, and the fewest
+`Place` operations keep the order. A `Grid` shows its cells side by side, with a column
+count the renderer takes from the width; a `Carousel` shows the same cells along one line
+and scrolls across it. When empty, failed or loading, the collection holds the stand-in
+instead of its rows, and `Grid` and `Carousel` keep its cells inside a grid or a line.
+
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 
