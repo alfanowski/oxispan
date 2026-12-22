@@ -80,6 +80,7 @@ Properties carry meaning too.
 | --- | --- | --- |
 | `role` | `Primary`, `Secondary`, `Destructive` | A colour |
 | `symbol` | `Add`, `Search`, `Share`… | An icon file |
+| `source` | Where a picture comes from: an asset name or an address | An image format |
 | `purpose` | `Email`, `Password`, `Search`… | A keyboard type |
 | `enabled` | Whether it answers now | An opacity |
 | `opens` | Whether it leads somewhere | A chevron |
@@ -91,7 +92,16 @@ Properties carry meaning too.
 A brand reaches the app through the renderer's configuration, once for the whole app:
 an accent colour, icons and little else. Never through a page.
 
-A badge of zero shows nothing, as if it were not there.
+A badge of zero shows nothing, as if it were not there. A tab's badge is a value like any
+other, so its count can change while the app runs.
+
+A `row` may carry a picture with `source`; it is shown at the start of a list row and as
+the picture of a grid or carousel cell. When a page has several refreshable collections,
+one pull asks all of them and the page is refreshing while any of them is.
+
+A `notice` can be dismissed by hand, by its action, or by the escape gesture. Its time
+runs only while it is visible and the app is active, and stops while VoiceOver or Switch
+Control is running.
 
 ## Rules the compiler enforces
 
@@ -103,11 +113,11 @@ A badge of zero shows nothing, as if it were not there.
   lists, grids and carousels, offers actions and menus, can present a sheet and can show a
   notice. Nothing else nests.
 - A `row` may carry its own actions, given by swiping and to VoiceOver as custom actions.
-  A destructive action with a `Confirm` asks first and puts the row back when the answer
-  is no.
-- A `grid` or a `carousel` cell is a picture with a title, and may open.
+  A destructive action with a `Confirm` asks first and leaves the row alone when the
+  answer is no; the core decides whether the row stays.
+- A `grid` or a `carousel` cell is a `row`: a picture with a title, and may open.
 - A `notice` follows an `Option` signal on a page like a sheet does, and says `Left` when it
-  goes away by itself.
+  goes away, by itself or by hand.
 
 ## When something is missing
 
