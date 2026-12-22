@@ -4,10 +4,12 @@ import UIKit
 class ItemCell: UICollectionViewListCell {
     private(set) weak var node: Node?
     private(set) weak var renderer: Renderer?
+    private var tooltip: UIToolTipInteraction?
 
     final func show(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
         configure(node.props, node)
+        applyTip(node.props.tip)
         accessibilityCustomActions = node.children
             .filter { $0.kind == .action && $0.props.enabled }
             .map { action in
@@ -26,6 +28,22 @@ class ItemCell: UICollectionViewListCell {
             current = node.parent
         }
         return nil
+    }
+
+    private func applyTip(_ tip: String?) {
+        accessibilityHint = tip
+        if let tip {
+            if let tooltip {
+                tooltip.defaultToolTip = tip
+            } else {
+                let interaction = UIToolTipInteraction(defaultToolTip: tip)
+                addInteraction(interaction)
+                tooltip = interaction
+            }
+        } else if let tooltip {
+            removeInteraction(tooltip)
+            self.tooltip = nil
+        }
     }
 
     func configure(_ props: Props, _ node: Node) {

@@ -71,7 +71,7 @@ final class Renderer: Owner {
         if node.kind == .menu {
             return UIMenu(title: props.title, image: image, children: elements(of: node, in: controller, source: source))
         }
-        return UIAction(
+        let element = UIAction(
             title: props.title,
             image: image,
             attributes: [props.enabled ? [] : .disabled, props.role == .destructive ? .destructive : []]
@@ -79,6 +79,8 @@ final class Renderer: Owner {
             guard let self, let controller, let node else { return }
             perform(node, from: controller, source: source())
         }
+        element.accessibilityHint = props.tip
+        return element
     }
 
     func elements(of menu: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> [UIMenuElement] {

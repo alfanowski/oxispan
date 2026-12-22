@@ -93,6 +93,12 @@ its actions and VoiceOver exposes them as custom actions. An action's
 or more and shows nothing for zero; clearing the property removes it. A changed count is
 a single `Set`.
 
+## Tips
+
+`Tip` is what is worth knowing about an action, for whoever has not used it. It travels
+as text and a renderer offers it as help: on iOS a tooltip interaction and an accessibility
+hint, without taking ownership of the app's data store.
+
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 

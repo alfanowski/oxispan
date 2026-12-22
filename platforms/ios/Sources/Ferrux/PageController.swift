@@ -110,13 +110,29 @@ final class PageController: UICollectionViewController, Owner {
         item.title = props.title
         item.image = props.symbol?.image
         item.isEnabled = props.enabled
+        item.accessibilityHint = props.tip
         if node.kind == .menu {
             item.menu = UIMenu(children: renderer.elements(of: node, in: self, source: source))
+        } else if let tip = props.tip {
+            let button = UIButton(configuration: .plain())
+            button.configuration?.title = props.title
+            button.configuration?.image = props.symbol?.image
+            button.configuration?.imagePadding = 4
+            button.isEnabled = props.enabled
+            button.tintColor = props.role == .destructive ? .systemRed : nil
+            button.accessibilityLabel = props.title
+            button.accessibilityHint = tip
+            button.addInteraction(UIToolTipInteraction(defaultToolTip: tip))
+            button.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                renderer.perform(node, from: self, source: nil)
+            }, for: .touchUpInside)
+            item.customView = button
         } else {
             item.primaryAction = renderer.element(for: node, in: self, source: source) as? UIAction
-            if props.role == .destructive { item.tintColor = .systemRed }
-            if props.role == .primary { item.style = .done }
         }
+        if props.role == .destructive { item.tintColor = .systemRed }
+        if props.role == .primary { item.style = .done }
         return item
     }
 

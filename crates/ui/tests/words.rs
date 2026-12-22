@@ -391,6 +391,51 @@ fn badges_show_a_count_and_hide_zero() {
 }
 
 #[test]
+fn a_tip_follows_its_text_and_clears_when_taken_away() {
+    let tip = Signal::new("Keep your changes".to_owned());
+    let mut device = Device::page(page("P").action(action("Save", || {}).tip(tip.clone())));
+    let id = device.find(Kind::Action, "Save");
+    assert_eq!(
+        device.prop(id, PropKey::Tip),
+        Some(&Prop::Tip("Keep your changes".into()))
+    );
+    tip.set("Saves the note".into());
+    let prop = Prop::Tip("Saves the note".into());
+    assert_eq!(device.turn(), [Op::Set { id, prop }]);
+
+    let tiles = Signal::new(ready([1]));
+    edit(&tiles, |tiles| tiles[0].open = true);
+    let mut device = Device::page(
+        page("P").content(
+            list(
+                &tiles,
+                |tile| tile.id,
+                |tile| {
+                    let tip = if tile.open {
+                        "Changes it"
+                    } else {
+                        "Changes the note"
+                    };
+                    row(&tile.title).action(action("Edit", || {}).tip(tip))
+                },
+            )
+            .otherwise(
+                empty("Nothing"),
+                failed("Couldn't load", action("Try again", || {})),
+            ),
+        ),
+    );
+    let id = device.find(Kind::Action, "Edit");
+    assert_eq!(
+        device.prop(id, PropKey::Tip),
+        Some(&Prop::Tip("Changes it".into()))
+    );
+    edit(&tiles, |tiles| tiles[0].open = false);
+    let prop = Prop::Tip("Changes the note".into());
+    assert_eq!(device.turn(), [Op::Set { id, prop }]);
+}
+
+#[test]
 fn a_cell_without_a_picture_keeps_its_title() {
     let mut tiles = ready([1]);
     if let Load::Ready(tiles) = &mut tiles {
