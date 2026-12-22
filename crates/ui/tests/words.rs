@@ -4,7 +4,8 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, pages, row, split,
+    Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, pages, progress, row,
+    section, split,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -185,6 +186,27 @@ fn a_split_opens_beside_the_first_and_stands_in_for_nothing() {
     device.turn();
     assert_eq!(open.get(), None);
     assert!(device.has(Kind::Empty, "Nothing open") && !device.has(Kind::Page, "Detail 2"));
+}
+
+#[test]
+fn progress_follows_its_fraction_within_none_and_all() {
+    let fraction = Signal::new(0.25);
+    let mut device =
+        Device::page(page("P").content(section().item(progress("Upload", fraction.clone()))));
+    let id = device.find(Kind::Progress, "Upload");
+    assert_eq!(device.prop(id, PropKey::Amount), Some(&Prop::Amount(0.25)));
+
+    fraction.set(0.5);
+    let half = Prop::Amount(0.5);
+    assert_eq!(device.turn(), [Op::Set { id, prop: half }]);
+
+    fraction.set(2.0);
+    let all = Prop::Amount(1.0);
+    assert_eq!(device.turn(), [Op::Set { id, prop: all }]);
+
+    fraction.set(-3.0);
+    let none = Prop::Amount(0.0);
+    assert_eq!(device.turn(), [Op::Set { id, prop: none }]);
 }
 
 #[test]

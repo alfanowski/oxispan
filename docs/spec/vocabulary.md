@@ -63,6 +63,7 @@ confirmed or corrected when its component is built.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Loading` | On its way | `UIActivityIndicatorView` | `CircularProgressIndicator` | |
+| `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator`, `CircularProgressIndicator` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 | `Failed` | Could not be had | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 

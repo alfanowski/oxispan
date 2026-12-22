@@ -318,3 +318,29 @@ final class GridCell: FilledCell<UIStackView> {
         caption.isHidden = props.detail == nil
     }
 }
+
+/// A titled bar that fills from none to all.
+final class ProgressCell: FilledCell<UIStackView> {
+    private let label = UILabel()
+    private let bar = UIProgressView(progressViewStyle: .default)
+
+    override func prepare() {
+        content.axis = .vertical
+        content.spacing = 6
+        content.addArrangedSubview(label)
+        content.addArrangedSubview(bar)
+        label.font = .preferredFont(forTextStyle: .body)
+        label.adjustsFontForContentSizeCategory = true
+        label.isAccessibilityElement = false
+        bar.isAccessibilityElement = true
+        bar.accessibilityTraits.insert(.updatesFrequently)
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        let fraction = Float(min(max(props.amount, 0), 1))
+        label.text = props.title
+        bar.accessibilityLabel = props.title
+        bar.accessibilityValue = "\(Int((fraction * 100).rounded()))%"
+        if bar.progress != fraction { bar.setProgress(fraction, animated: window != nil) }
+    }
+}

@@ -44,6 +44,12 @@ impl From<bool> for Dynamic<bool> {
     }
 }
 
+impl From<f64> for Dynamic<f64> {
+    fn from(value: f64) -> Self {
+        Self::Fixed(value)
+    }
+}
+
 impl<T: Clone + 'static> From<Signal<T>> for Dynamic<T> {
     fn from(signal: Signal<T>) -> Self {
         Self::Live(Rc::new(move || signal.get()))

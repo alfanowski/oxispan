@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use ferrux_protocol::{Kind, Prop};
 
-use super::{Action, Choice, DatePicker, Field, Image, Menu, Row, Slider, Text, Toggle};
+use super::{Action, Choice, DatePicker, Field, Image, Menu, Progress, Row, Slider, Text, Toggle};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -15,6 +15,7 @@ impl SectionContent for DatePicker {}
 impl SectionContent for Field {}
 impl SectionContent for Image {}
 impl SectionContent for Menu {}
+impl SectionContent for Progress {}
 impl SectionContent for Row {}
 impl SectionContent for Slider {}
 impl SectionContent for Text {}

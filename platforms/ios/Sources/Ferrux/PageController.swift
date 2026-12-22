@@ -236,6 +236,7 @@ final class PageController: UICollectionViewController, Owner {
         let plain = cells(ItemCell.self), toggle = cells(ToggleCell.self), choice = cells(ChoiceCell.self)
         let date = cells(DateCell.self), slider = cells(SliderCell.self), field = cells(FieldCell.self)
         let image = cells(ImageCell.self), menu = cells(MenuCell.self), grid = cells(GridCell.self)
+        let progressCell = cells(ProgressCell.self)
         let standIn = UICollectionView.CellRegistration<UICollectionViewListCell, Node> { [weak self] cell, _, node in
             cell.contentConfiguration = self?.standIn(node)
         }
@@ -250,6 +251,7 @@ final class PageController: UICollectionViewController, Owner {
             case .choice: cell(choice)
             case .datePicker: cell(date)
             case .slider: cell(slider)
+            case .progress: cell(progressCell)
             case .field: cell(field)
             case .image: cell(image)
             case .menu: cell(menu)

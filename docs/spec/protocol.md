@@ -67,6 +67,9 @@ settled; a cancelled swipe reports nothing.
 an `Empty` stand-in when nothing is open. It sends `Left` for the open page when the user
 goes back by hand, and the core answers by removing it and placing the stand-in.
 
+`Progress` says its `Title` and its `Amount`, a fraction from 0 to 1 that the core keeps
+within that range. A renderer shows it as a bar and announces its percentage.
+
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 
