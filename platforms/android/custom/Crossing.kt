@@ -22,11 +22,6 @@ sealed interface WireValue {
     }
 
     fun many(): List<WireValue> = (this as? Many ?: throw ShapeError("$this is not a list")).values
-
-    companion object {
-        /** How many lists can be inside one another, as in crates/protocol/src/value.rs. */
-        const val DEEPEST = 16
-    }
 }
 
 /** A value is not what the contract says: the bindings are out of date. */

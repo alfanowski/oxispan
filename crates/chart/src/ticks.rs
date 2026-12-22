@@ -115,7 +115,8 @@ pub(crate) const fn around(low: f64, high: f64) -> Span {
     let distance = high - low;
     if distance <= 0.0 {
         // One value has no distance to be round about: its own size gives one.
-        let room = low.abs() / 2.0;
+        // Half of the smallest is nothing, which would be no distance again.
+        let room = (low.abs() / 2.0).max(f64::MIN_POSITIVE);
         return around((low - room).max(f64::MIN), (high + room).min(f64::MAX));
     }
     if distance.is_infinite() {
@@ -316,6 +317,8 @@ mod tests {
             assert_eq!((room.low, room.high), expected, "{low} to {high}");
         }
         assert!(around(f64::MAX, f64::MAX).high.is_finite());
+        let least = f64::from_bits(1);
+        assert!(around(least, least).low < around(least, least).high);
     }
 
     #[test]

@@ -4,7 +4,7 @@ import UIKit
 /// `Custom`: a title, and under it whatever the app draws.
 final class CustomCell: FilledCell<UIStackView> {
     private let label = UILabel()
-    private var stage: (component: String, view: any Stage)?
+    private var stage: (id: NodeId, view: any Stage)?
 
     override func prepare() {
         content.axis = .vertical
@@ -17,23 +17,22 @@ final class CustomCell: FilledCell<UIStackView> {
         label.isAccessibilityElement = false
     }
 
-    override func configure(_ props: Props, _: Node) {
+    override func configure(_ props: Props, _ node: Node) {
         label.text = props.title
-        if stage?.component != props.component, let renderer {
+        // Another node has a drawing of its own: what the user zoomed or read stays with the first.
+        if stage?.id != node.id, let renderer {
             stage?.view.removeFromSuperview()
-            let view = makeStage(for: renderer.drawing(of: props.component))
+            let view = makeStage(for: renderer.drawing(of: props.component), of: node.id)
             content.addArrangedSubview(view)
-            stage = (props.component, view)
+            stage = (node.id, view)
         }
         stage?.view.show(props.data, title: props.title)
     }
 
-    private func makeStage<D: Drawing>(for _: D.Type) -> any Stage {
+    private func makeStage<D: Drawing>(for _: D.Type, of id: NodeId) -> any Stage {
         DrawingStage<D> { [weak self] event in
-            // A cell is reused, so the node is the one it shows now.
-            guard let self, let node else { return }
             let (event, values) = event.report
-            renderer?.send(.reported(node.id, event, values))
+            self?.renderer?.send(.reported(id, event, values))
         }
     }
 }

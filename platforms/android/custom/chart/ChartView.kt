@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
@@ -60,7 +61,8 @@ object ChartView : ChartDrawing {
     @Composable
     override fun Draw(shown: Chart, report: (ChartEvent) -> Unit, modifier: Modifier) {
         val view = remember { ChartState() }
-        view.follow(shown)
+        // What it looks at is drawn, not composed: a finger that reads composes nothing again.
+        Snapshot.withoutReadObservation { view.follow(shown) }
         val currentReport by rememberUpdatedState(report)
         val haptics = LocalHapticFeedback.current
         val look = Look(
