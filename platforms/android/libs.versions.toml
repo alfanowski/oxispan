@@ -8,6 +8,11 @@ material3 = "1.5.0"
 activity = "1.13.1"
 navigation3 = "1.2.2"
 coil = "3.6.3"
+core = "1.20.0"
+browser = "1.10.0"
+credentials = "1.6.0"
+googleid = "1.2.1"
+mlkit-document-scanner = "16.0.0"
 junit = "4.13.2"
 test-runner = "1.7.0"
 
@@ -27,5 +32,11 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 navigation3 = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+core = { module = "androidx.core:core", version.ref = "core" }
+browser = { module = "androidx.browser:browser", version.ref = "browser" }
+credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+mlkit-document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "mlkit-document-scanner" }
 junit = { module = "junit:junit", version.ref = "junit" }
 test-runner = { module = "androidx.test:runner", version.ref = "test-runner" }
