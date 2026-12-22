@@ -44,14 +44,7 @@ final class PageController: UIViewController, UICollectionViewDelegate, Owner {
         super.viewDidLoad()
         if fullContent != nil {
             let host = ContentHost(frame: .zero)
-            host.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(host)
-            NSLayoutConstraint.activate([
-                host.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                host.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                host.topAnchor.constraint(equalTo: view.topAnchor),
-                host.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            ])
+            view.pin(host)
             contentHost = host
             showFullContent()
             return
@@ -63,14 +56,7 @@ final class PageController: UIViewController, UICollectionViewDelegate, Owner {
         collection.backgroundColor = .systemGroupedBackground
         collection.keyboardDismissMode = .interactive
         collection.delegate = self
-        collection.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(collection)
-        NSLayoutConstraint.activate([
-            collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            collection.topAnchor.constraint(equalTo: view.topAnchor),
-            collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-        ])
+        view.pin(collection)
         list = collection
         registerCells()
         arrangeContent(animated: false)

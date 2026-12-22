@@ -122,16 +122,7 @@ private final class VideoContent: UIView, ViewContent, @MainActor AVPlayerViewCo
     private func attachIfPossible() {
         guard controller.parent == nil, let parent = node?.controller else { return }
         parent.addChild(controller)
-        controller.view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(controller.view)
-        let constraints = [
-            controller.view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            controller.view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            controller.view.topAnchor.constraint(equalTo: topAnchor),
-            controller.view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ]
-        NSLayoutConstraint.activate(constraints)
-        controllerConstraints = constraints
+        controllerConstraints = pin(controller.view)
         controller.didMove(toParent: parent)
     }
 

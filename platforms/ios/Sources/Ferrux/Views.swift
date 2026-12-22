@@ -83,14 +83,7 @@ final class ContentHost: UIView {
 
     private func install(_ content: any ViewContent) {
         let view = content.view
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: topAnchor),
-            view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        pin(view)
         if let value = content.ratio {
             let ratio = view.heightAnchor.constraint(equalTo: view.widthAnchor, multiplier: value)
             ratio.priority = .required - 1

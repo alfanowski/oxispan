@@ -51,14 +51,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private func installWebView() {
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = true
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(webView)
-        NSLayoutConstraint.activate([
-            webView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            webView.topAnchor.constraint(equalTo: topAnchor),
-            webView.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        pin(webView)
         if let unavailable { bringSubviewToFront(unavailable) }
     }
 
@@ -157,14 +150,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         configuration.button.title = Words.tryAgain
         configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.retry() }
         let view = UIContentUnavailableView(configuration: configuration)
-        view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: topAnchor),
-            view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        pin(view)
         unavailable = view
     }
 

@@ -137,17 +137,8 @@ final class MenuCell: ItemCell {
 
 /// Pins `view` inside the cell's margins.
 @MainActor func embed(_ view: UIView, in contentView: UIView) {
-    view.translatesAutoresizingMaskIntoConstraints = false
-    contentView.addSubview(view)
-    let bottom = view.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
     // The cell measures itself with a height of its own for a moment.
-    bottom.priority = .required - 1
-    NSLayoutConstraint.activate([
-        view.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
-        view.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
-        view.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
-        bottom,
-    ])
+    contentView.pin(view, toMargins: true, bottomPriority: .required - 1)
 }
 
 /// A cell filled by one view instead of a line of text.
@@ -311,7 +302,6 @@ final class EditorView: UIView, UITextViewDelegate {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        textView.translatesAutoresizingMaskIntoConstraints = false
         textView.isScrollEnabled = false
         textView.backgroundColor = .clear
         textView.font = .preferredFont(forTextStyle: .body)
@@ -324,13 +314,9 @@ final class EditorView: UIView, UITextViewDelegate {
         placeholder.adjustsFontForContentSizeCategory = true
         placeholder.textColor = .placeholderText
         placeholder.isAccessibilityElement = false
-        addSubview(textView)
+        pin(textView)
         addSubview(placeholder)
         NSLayoutConstraint.activate([
-            textView.topAnchor.constraint(equalTo: topAnchor),
-            textView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            textView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            textView.bottomAnchor.constraint(equalTo: bottomAnchor),
             placeholder.topAnchor.constraint(equalTo: textView.topAnchor),
             placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor),
             placeholder.trailingAnchor.constraint(lessThanOrEqualTo: textView.trailingAnchor),
