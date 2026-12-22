@@ -5,6 +5,7 @@ import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -311,7 +312,11 @@ private fun yearRange(vararg dates: LocalDate): IntRange {
 
 /** The dialog both day pickers share. */
 @Composable
-private fun DateDialog(onDismiss: () -> Unit, onConfirm: () -> Unit, content: @Composable () -> Unit) {
+private fun DateDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = { SystemButton(android.R.string.ok, onConfirm) },
@@ -354,7 +359,7 @@ private fun DateRangeItem(picker: Node, renderer: Renderer, modifier: Modifier) 
         val from = state.getSelectedStartDate() ?: period.from
         val to = state.getSelectedEndDate() ?: from
         onPick(Period(minOf(from, to), maxOf(from, to)))
-    }) { DateRangePicker(state) }
+    }) { DateRangePicker(state, Modifier.weight(1f)) }
 }
 
 @Composable
