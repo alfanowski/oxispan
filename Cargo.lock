@@ -68,3 +68,15 @@ dependencies = [
  "ferrux-protocol",
  "ferrux-ui",
 ]
+
+[[package]]
+name = "theatre"
+version = "0.0.0"
+dependencies = [
+ "ferrux-bindings",
+ "ferrux-chart",
+ "ferrux-ffi",
+ "ferrux-headless",
+ "ferrux-protocol",
+ "ferrux-ui",
+]
