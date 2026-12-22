@@ -11,8 +11,8 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
     private var detail: UIViewController?
     /// The detail page the user went back from, until the core removes it.
     private var left: NodeId?
-    /// The detail page whose column is being hidden by the user.
-    private var leaving: NodeId?
+    /// Whether the detail column is shown, so it changes only when the answer does.
+    private var showsDetail: Bool?
 
     init(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
@@ -70,10 +70,14 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
         }
         // The split view handles collapse itself: showing the secondary column
         // pushes it over the primary when collapsed, and does nothing expanded.
-        if openDetail == nil {
-            hide(.secondary)
-        } else {
-            show(.secondary)
+        let wantsDetail = openDetail != nil
+        if wantsDetail != showsDetail {
+            showsDetail = wantsDetail
+            if wantsDetail {
+                show(.secondary)
+            } else {
+                hide(.secondary)
+            }
         }
     }
 
@@ -90,50 +94,22 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
         openDetail == nil ? .primary : .secondary
     }
 
-    /// The user went back from the detail page in the collapsed stack: report
-    /// it only after the transition has completed, and not when it is called
-    /// off.
-    func splitViewController(_: UISplitViewController, willHide column: UISplitViewController.Column) {
-        guard column == .secondary, isCollapsed, let detail = openDetail else { return }
-        let id = detail.id
-        leaving = id
-        let coordinator = transitionCoordinator ?? primary.transitionCoordinator
-        coordinator?.animate(alongsideTransition: nil) { [weak self] context in
-            guard !context.isCancelled, let self, self.leaving == id else { return }
-            self.leave(id)
-        }
-    }
-
-    func splitViewController(_: UISplitViewController, willShow column: UISplitViewController.Column) {
-        if column == .secondary { leaving = nil }
-    }
-
-    /// The collapsed navigation controller ends every transition here,
-    /// including a cancelled swipe; the detail is gone only when it went
-    /// through.
+    /// The user went back from the detail page in the collapsed stack: the
+    /// first page is on top again, and a cancelled swipe never gets here.
     func navigationController(
         _ navigationController: UINavigationController,
-        didShow _: UIViewController,
+        didShow shown: UIViewController,
         animated _: Bool
     ) {
         guard navigationController === primary, isCollapsed,
               let detailNode, detailNode.kind == .page, left != detailNode.id,
-              let detail
+              let firstPage, shown === firstPage
         else { return }
-        let stillShown = detail.viewIfLoaded?.window != nil
-            || navigationController.viewControllers.contains { controller in
-                controller === detail || controller === secondary
-                    || (controller as? UINavigationController)?.viewControllers.contains {
-                        $0 === detail
-                    } == true
-            }
-        guard !stillShown else { return }
         leave(detailNode.id)
     }
 
     private func leave(_ id: NodeId) {
         guard openDetail?.id == id, left != id else { return }
-        leaving = nil
         left = id
         renderer.send(.left(id))
     }
