@@ -1,0 +1,4 @@
+<resources>
+    <!-- The words the video module says. An app translates them by declaring the same names. -->
+    <string name="ferrux_video_unavailable">The video is not available</string>
+</resources>

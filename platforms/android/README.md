@@ -151,12 +151,14 @@ class MainActivity : FerruxActivity() {
 }
 ```
 
-`video` uses Media3's Compose UI (`ContentFrame` and Material3's `PlayPauseButton`), not
-`PlayerView` in an `AndroidView`. A source is an asset in `res/raw`, named as in Rust, or an
-http(s) address. One player belongs to each node and is released when the node goes; its position
-is kept when the view leaves composition and across turns. `Played` is sent only for the user's own
-play and pause, never for what the renderer pauses or what ExoPlayer pauses for audio focus or a
-noisy output, which ExoPlayer handles.
+`video` uses Media3's ready-made Material Compose `Player`, with its own slider, times and error
+text, not `PlayerView` in an `AndroidView`. A source is an asset in `res/raw`, named as in Rust,
+or an http(s) address; an asset name with no file is refused with a log and the shared stand-in. At
+the end of a video `Played(false)` is sent, and playing again starts from the beginning. One player
+belongs to each node and is released when the node goes; its position is kept when the view leaves
+composition and across turns. `Played` is sent only for the user's own play and pause, never for
+what the renderer pauses or what ExoPlayer pauses for audio focus or a noisy output, which ExoPlayer
+handles.
 
 `map` uses Google Maps Compose. The app brings its own key in its own manifest, inside
 `<application>`, as Google requires:
