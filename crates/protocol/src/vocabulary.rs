@@ -81,6 +81,9 @@ vocabulary! {
         Failed = 20,
         /// What a component shows on the system that does not have it.
         Elsewhere = 21,
+        /// A component the vocabulary does not have, drawn by native code of its
+        /// own (`docs/spec/custom-components.md`).
+        Custom = 100,
     }
 }
 

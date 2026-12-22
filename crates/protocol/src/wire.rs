@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::{
-    Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
+    Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, Value, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -30,6 +30,8 @@ pub enum DecodeError {
     Number,
     /// A day or a time that does not exist.
     Moment,
+    /// Lists inside lists, deeper than any contract goes.
+    Depth,
 }
 
 impl fmt::Display for DecodeError {
@@ -45,6 +47,7 @@ impl fmt::Display for DecodeError {
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
+            Self::Depth => f.write_str("a value is nested too deep"),
         }
     }
 }
@@ -148,6 +151,31 @@ impl Writer {
                 self.byte(tag);
                 self.text(name);
             }
+            Prop::Component(name) => self.text(name),
+            Prop::Data(value) => self.value(value),
+        }
+    }
+
+    pub(crate) fn value(&mut self, value: &Value) {
+        self.byte(value.tag());
+        match value {
+            Value::Flag(flag) => self.flag(*flag),
+            Value::Number(number) => self.number(*number),
+            Value::Text(text) => self.text(text),
+            Value::Numbers(numbers) => {
+                self.length(numbers.len());
+                for number in numbers {
+                    self.number(*number);
+                }
+            }
+            Value::List(values) => self.values(values),
+        }
+    }
+
+    pub(crate) fn values(&mut self, values: &[Value]) {
+        self.length(values.len());
+        for value in values {
+            self.value(value);
         }
     }
 }
@@ -287,6 +315,39 @@ impl<'a> Reader<'a> {
                 };
                 Prop::Source(source(self.text()?))
             }
+            PropKey::Component => Prop::Component(self.text()?),
+            PropKey::Data => Prop::Data(self.value(0)?),
+        })
+    }
+
+    pub(crate) fn values(&mut self) -> Result<Vec<Value>, DecodeError> {
+        self.list(0)
+    }
+
+    fn list(&mut self, depth: u8) -> Result<Vec<Value>, DecodeError> {
+        let count = self.length()?;
+        (0..count).map(|_| self.value(depth)).collect()
+    }
+
+    fn value(&mut self, depth: u8) -> Result<Value, DecodeError> {
+        // The bytes choose how deep this recursion goes.
+        if depth > Value::DEEPEST {
+            return Err(DecodeError::Depth);
+        }
+        Ok(match self.byte()? {
+            Value::FLAG => Value::Flag(self.flag()?),
+            Value::NUMBER => Value::Number(self.number()?),
+            Value::TEXT => Value::Text(self.text()?),
+            Value::NUMBERS => {
+                let count = self.length()?;
+                Value::Numbers(
+                    (0..count)
+                        .map(|_| self.number())
+                        .collect::<Result<_, _>>()?,
+                )
+            }
+            Value::LIST => Value::List(self.list(depth + 1)?),
+            tag => return Err(DecodeError::UnknownTag { what: "value", tag }),
         })
     }
 }

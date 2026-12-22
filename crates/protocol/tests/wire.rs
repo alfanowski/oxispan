@@ -2,13 +2,24 @@
 
 use ferrux_protocol::{
     Batch, Date, DecodeError, Event, Kind, Moment, NodeId, Op, Prop, PropKey, Purpose, Role,
-    Source, Symbol, Time, WIRE_VERSION,
+    Source, Symbol, Time, Value, WIRE_VERSION,
 };
 
 fn moments() -> [Moment; 2] {
     [
         Moment::Date(Date::new(2028, 2, 29).unwrap()),
         Moment::Time(Time::new(23, 59).unwrap()),
+    ]
+}
+
+/// One of each value, a list inside a list included.
+fn values() -> Vec<Value> {
+    vec![
+        Value::Flag(true),
+        Value::Number(-0.5),
+        Value::Text("è".into()),
+        Value::Numbers(vec![1.0, 1e300]),
+        Value::List(vec![Value::List(Vec::new()), Value::Flag(false)]),
     ]
 }
 
@@ -32,6 +43,8 @@ fn every_prop() -> Vec<Prop> {
             step: None,
         },
         Prop::Amount(0.1),
+        Prop::Component("SeatingPlan".into()),
+        Prop::Data(Value::List(values())),
         Prop::Source(Source::Asset("cover".into())),
         Prop::Source(Source::Url("https://example.com/a.png".into())),
         Prop::Text {
@@ -89,6 +102,11 @@ fn every_event() -> Vec<Event> {
         },
         Event::Toggled { id, on: true },
         Event::Left { id },
+        Event::Reported {
+            id,
+            event: 3,
+            values: values(),
+        },
     ];
     events.extend(moments().map(|moment| Event::Picked { id, moment }));
     events
@@ -167,6 +185,23 @@ fn what_does_not_exist_is_refused() {
     let mut nan = vec![WIRE_VERSION, 6, 7];
     nan.extend_from_slice(&f64::NAN.to_le_bytes());
     assert_eq!(Event::decode(&nan), Err(DecodeError::Number));
+}
+
+#[test]
+fn a_bottomless_value_is_refused() {
+    let mut bytes = vec![WIRE_VERSION, 60, 7, 0, 1];
+    bytes.extend([4, 1].repeat(100_000));
+    assert_eq!(Event::decode(&bytes), Err(DecodeError::Depth));
+}
+
+#[test]
+fn a_long_value_is_printed_short() {
+    let numbers = Value::Numbers((0..100).map(f64::from).collect());
+    let value = Value::List(vec![Value::Flag(true), numbers]);
+    assert_eq!(
+        value.to_string(),
+        "[yes, [0, 1, 2, 3, 4, 5, 6, 7, … 100 in all]]"
+    );
 }
 
 #[test]

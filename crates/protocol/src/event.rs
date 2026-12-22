@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{DecodeError, Moment, NodeId};
+use crate::{DecodeError, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -55,6 +55,15 @@ pub enum Event {
         /// The page or the sheet.
         id: NodeId,
     },
+    /// A custom component has something to say.
+    Reported {
+        /// The component.
+        id: NodeId,
+        /// Which event of its contract, counting from 0.
+        event: u8,
+        /// What the event carries, in the order of the contract.
+        values: Vec<Value>,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -64,6 +73,7 @@ const LEFT: u8 = 3;
 const SELECTED: u8 = 4;
 const PICKED: u8 = 5;
 const SLID: u8 = 6;
+const REPORTED: u8 = 60;
 
 impl Event {
     /// The node it happened to.
@@ -75,6 +85,7 @@ impl Event {
             | Self::Selected { id, .. }
             | Self::Picked { id, .. }
             | Self::Slid { id, .. }
+            | Self::Reported { id, .. }
             | Self::Left { id } => *id,
         }
     }
@@ -117,6 +128,12 @@ impl Event {
                 out.byte(LEFT);
                 out.id(*id);
             }
+            Self::Reported { id, event, values } => {
+                out.byte(REPORTED);
+                out.id(*id);
+                out.byte(*event);
+                out.values(values);
+            }
         }
         out.finish()
     }
@@ -151,6 +168,11 @@ impl Event {
             SLID => Self::Slid {
                 id: input.id()?,
                 amount: input.number()?,
+            },
+            REPORTED => Self::Reported {
+                id: input.id()?,
+                event: input.byte()?,
+                values: input.values()?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };

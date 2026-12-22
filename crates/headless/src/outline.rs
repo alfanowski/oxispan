@@ -47,6 +47,8 @@ impl Headless {
                 Prop::Range { min, max, .. } => write!(f, " {min}..{max}")?,
                 Prop::Amount(amount) => write!(f, " = {amount}")?,
                 Prop::Source(Source::Asset(name) | Source::Url(name)) => write!(f, " from {name}")?,
+                Prop::Component(name) => write!(f, " {name}")?,
+                Prop::Data(value) => write!(f, " {value}")?,
                 Prop::Opens(false) | Prop::Enabled(true) => {}
             }
         }

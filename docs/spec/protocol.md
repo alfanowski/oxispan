@@ -46,6 +46,7 @@ longest run of rows already in order stays, the others move.
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go |
 | `Left id` | The user left a page or a sheet |
+| `Reported id event values` | A [custom component](custom-components.md) has something to say |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
@@ -55,6 +56,25 @@ and asks again whether an action is enabled before running it.
 
 A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
 only after a yes.
+
+## Custom components
+
+A `Custom` node says two things more than the others: `Component`, the name in its contract, and
+`Data`, one value that crosses whole when any part of it changes. Its events come back as
+`Reported`, numbered from 0 in the order of the contract.
+
+A value says what it is, so a renderer can read it without knowing the contract:
+
+| Value | Tag | Holds |
+| --- | --- | --- |
+| Flag | 0 | A boolean |
+| Number | 1 | An amount |
+| Text | 2 | A text |
+| Numbers | 3 | Length, then amounts, packed |
+| List | 4 | Length, then values, each with its tag |
+
+A record is a list of its fields, in order. An optional value is a list of none or one. Lists go
+at most 16 deep: beyond that, the message is refused.
 
 ## Text
 
@@ -84,7 +104,7 @@ without a second transition.
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
 | Date | `0`, year, month, day |
 | Time | `1`, hour, minute |
-| Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
+| Kind, property key, symbol, role, purpose, op, event, value | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
 

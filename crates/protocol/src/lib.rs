@@ -11,6 +11,7 @@ mod event;
 mod moment;
 mod op;
 mod prop;
+mod value;
 mod vocabulary;
 mod wire;
 
@@ -18,6 +19,7 @@ pub use event::Event;
 pub use moment::{Date, Moment, Time};
 pub use op::{Batch, NodeId, Op};
 pub use prop::{Prop, PropKey, Source};
+pub use value::Value;
 pub use vocabulary::{Kind, Purpose, Role, Symbol};
 pub use wire::DecodeError;
 

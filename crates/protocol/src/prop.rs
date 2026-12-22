@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Moment, Purpose, Role, Symbol};
+use crate::{Moment, Purpose, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -54,6 +54,10 @@ pub enum Prop {
     Amount(f64),
     /// Where a picture comes from.
     Source(Source),
+    /// Which custom component this is: the name in its contract.
+    Component(String),
+    /// What a custom component shows, in the shape its contract gives.
+    Data(Value),
 }
 
 /// Where a picture comes from.
@@ -99,6 +103,10 @@ pub enum PropKey {
     Amount = 13,
     /// [`Prop::Source`].
     Source = 14,
+    /// [`Prop::Component`].
+    Component = 90,
+    /// [`Prop::Data`].
+    Data = 91,
 }
 
 impl PropKey {
@@ -125,6 +133,8 @@ impl PropKey {
             12 => Self::Range,
             13 => Self::Amount,
             14 => Self::Source,
+            90 => Self::Component,
+            91 => Self::Data,
             _ => return None,
         })
     }
@@ -149,6 +159,8 @@ impl Prop {
             Self::Range { .. } => PropKey::Range,
             Self::Amount(_) => PropKey::Amount,
             Self::Source(_) => PropKey::Source,
+            Self::Component(_) => PropKey::Component,
+            Self::Data(_) => PropKey::Data,
         }
     }
 }
