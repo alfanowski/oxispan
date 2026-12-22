@@ -258,4 +258,50 @@ final class NavigationRuleTests: XCTestCase {
             }
         }
     }
+
+    func testHostsChangeWhileLoading() {
+        var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
+        XCTAssertFalse(rule.isLoadingAddress)
+        rule.loadAddress()
+        XCTAssertTrue(rule.isLoadingAddress)
+        rule.setHosts(["docs.example.com"])
+        XCTAssertTrue(rule.isLoadingAddress)
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: false),
+            .allow
+        )
+        rule.settle()
+        XCTAssertFalse(rule.isLoadingAddress)
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/next"), frame: .main, isLink: true),
+            .allow
+        )
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://other.example/"), frame: .main, isLink: false),
+            .cancel
+        )
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://docs.example.com/a"), frame: .main, isLink: true),
+            .allow
+        )
+    }
+
+    func testNewAddressForgetsTheHostTheOldOneReached() {
+        var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
+        rule.loadAddress()
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: false),
+            .allow
+        )
+        rule.settle()
+        rule.setAddress(URL(string: "https://example.org"))
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: true),
+            .openInBrowser
+        )
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://example.org/"), frame: .main, isLink: false),
+            .allow
+        )
+    }
 }

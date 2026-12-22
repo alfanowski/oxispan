@@ -19,13 +19,33 @@ package enum WebDecision: Equatable {
 /// additional hosts stay inside; an outside http(s) link the user followed
 /// opens in the browser; everything else is cancelled.
 package struct WebNavigationRule: Equatable {
+    /// The additional hosts the app named.
     private var hosts: Set<String>
+    /// The host of the address the app gave last, if it has one.
+    private var addressHost: String?
+    /// The hosts the address load reached through redirects.
+    private var joined: Set<String> = []
     private var loadingAddress = false
 
     package init(address: URL?, hosts: [String]) {
-        var hosts = Set(hosts.map { $0.lowercased() })
-        if let host = address?.host?.lowercased() { hosts.insert(host) }
-        self.hosts = hosts
+        self.hosts = Set(hosts.map { $0.lowercased() })
+        addressHost = address?.host?.lowercased()
+    }
+
+    /// Whether the app's own address is loading now.
+    package var isLoadingAddress: Bool { loadingAddress }
+
+    /// Replaces the additional hosts, keeping an address load in progress and
+    /// the hosts it already reached.
+    package mutating func setHosts(_ hosts: [String]) {
+        self.hosts = Set(hosts.map { $0.lowercased() })
+    }
+
+    /// Changes the app's address. What the old one reached no longer belongs
+    /// to the new one.
+    package mutating func setAddress(_ address: URL?) {
+        addressHost = address?.host?.lowercased()
+        joined.removeAll()
     }
 
     /// The app's own address starts loading: its main frame may follow any
@@ -39,6 +59,10 @@ package struct WebNavigationRule: Equatable {
         loadingAddress = false
     }
 
+    private func contains(_ host: String) -> Bool {
+        hosts.contains(host) || joined.contains(host) || addressHost == host
+    }
+
     package mutating func decide(url: URL?, frame: WebFrame, isLink: Bool) -> WebDecision {
         guard let url else { return .cancel }
         if frame == .subframe { return .allow }
@@ -47,11 +71,10 @@ package struct WebNavigationRule: Equatable {
         }
         guard let host = url.host?.lowercased() else { return .cancel }
         if loadingAddress, frame == .main, !isLink {
-            hosts.insert(host)
+            joined.insert(host)
             return .allow
         }
-        let inside = hosts.contains(host)
-        if inside { return frame == .newWindow ? .loadInMainFrame : .allow }
+        if contains(host) { return frame == .newWindow ? .loadInMainFrame : .allow }
         guard isLink else { return .cancel }
         return .openInBrowser
     }

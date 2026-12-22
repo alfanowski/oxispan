@@ -21,10 +21,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var unavailable: UIContentUnavailableView?
     private var rule = WebNavigationRule(address: nil, hosts: [])
     private var address: String?
-    private var target: URL?
     private var reported: URL?
     private var hosts: [String] = []
-    private var pendingAddressLoad = false
 
     init(node: Node) {
         self.node = node
@@ -61,9 +59,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         hideFailure()
     }
 
-    private func updateRule() {
-        rule = WebNavigationRule(address: target, hosts: hosts)
-    }
+    private var target: URL? { address.flatMap(URL.init(string:)) }
 
     func show() {
         guard let node else { return }
@@ -75,20 +71,15 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         }
         if props.hosts != hosts {
             hosts = props.hosts
-            updateRule()
+            rule.setHosts(hosts)
         }
         if props.address != address {
             address = props.address
-            target = address.flatMap(URL.init(string:))
-            updateRule()
+            rule.setAddress(target)
             hideFailure()
             loadTarget()
         } else if replaced {
-            if target != nil {
-                loadTarget()
-            } else {
-                showFailure(URLError(.badURL).localizedDescription)
-            }
+            loadTarget()
         }
     }
 
@@ -101,21 +92,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         }
         hideFailure()
         reported = target
-        pendingAddressLoad = true
         rule.loadAddress()
         webView.load(URLRequest(url: target))
-    }
-
-    private func retry() {
-        if target != nil {
-            loadTarget()
-        } else if let url = webView.url {
-            hideFailure()
-            pendingAddressLoad = true
-            webView.load(URLRequest(url: url))
-        } else {
-            showFailure(badAddress)
-        }
     }
 
     private func showFailure(_ message: String) {
@@ -126,7 +104,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         configuration.text = message
         configuration.button = .borderless()
         configuration.button.title = Words.refresh
-        configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.retry() }
+        configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.loadTarget() }
         let view = UIContentUnavailableView(configuration: configuration)
         pin(view)
         unavailable = view
@@ -143,10 +121,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
         // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
         if error.domain == "WebKitErrorDomain", error.code == 102 { return }
-        if pendingAddressLoad {
-            pendingAddressLoad = false
-            rule.settle()
-        }
+        rule.settle()
         showFailure(error.localizedDescription)
     }
 
@@ -186,8 +161,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     func webView(_: WKWebView, didFinish _: WKNavigation!) {
         hideFailure()
         guard let url = webView.url else { return }
-        if pendingAddressLoad {
-            pendingAddressLoad = false
+        if rule.isLoadingAddress {
             rule.settle()
             reported = url
             return
