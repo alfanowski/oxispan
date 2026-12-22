@@ -277,34 +277,59 @@ private fun ChoiceItem(choice: Node, renderer: Renderer, modifier: Modifier) {
     }
 }
 
-/** What a picker holds, and the dialog that changes it. The core hears of it when the user confirms. */
+/** What a picker holds, [said] in words, and the [dialog] that changes it. The core hears of it when the user confirms. */
 @Composable
-private fun DateItem(picker: Node, renderer: Renderer, modifier: Modifier) {
-    val props = picker.props
-    val moment = props.moment ?: return
+private fun PickerItem(
+    title: String,
+    said: String,
+    modifier: Modifier,
+    dialog: @Composable (onDismiss: () -> Unit) -> Unit,
+) {
     var isPicking by rememberSaveable { mutableStateOf(false) }
     ListItem(
         onClick = { isPicking = true },
         modifier = modifier,
-        supportingContent = { Text(moment.inWords()) },
+        supportingContent = { Text(said) },
         colors = seeThrough(),
-    ) { Text(props.title) }
+    ) { Text(title) }
+    if (isPicking) dialog { isPicking = false }
+}
 
-    if (!isPicking) return
-    val onDismiss = { isPicking = false }
-    val onPick = { picked: Moment ->
-        isPicking = false
-        if (picked != moment) {
-            renderer.change(picker, Event.Picked(picker.id, picked)) { it.copy(moment = picked) }
+@Composable
+private fun DateItem(picker: Node, renderer: Renderer, modifier: Modifier) {
+    val props = picker.props
+    val moment = props.moment ?: return
+    PickerItem(props.title, moment.inWords(), modifier) { onDismiss ->
+        val onPick = { picked: Moment ->
+            onDismiss()
+            if (picked != moment) {
+                renderer.change(picker, Event.Picked(picker.id, picked)) { it.copy(moment = picked) }
+            }
         }
-    }
-    when (moment) {
-        is Moment.Day -> DayDialog(moment.date, onDismiss) { onPick(Moment.Day(it)) }
-        is Moment.Hour -> HourDialog(props.title, moment.time, onDismiss) { onPick(Moment.Hour(it)) }
+        when (moment) {
+            is Moment.Day -> DayDialog(moment.date, onDismiss) { onPick(Moment.Day(it)) }
+            is Moment.Hour -> HourDialog(props.title, moment.time, onDismiss) { onPick(Moment.Hour(it)) }
+        }
     }
 }
 
-/** Material counts days in milliseconds from 1970 in UTC. Its functions for `LocalDate` keep that to themselves. */
+@Composable
+private fun DateRangeItem(picker: Node, renderer: Renderer, modifier: Modifier) {
+    val props = picker.props
+    val period = props.period ?: return
+    PickerItem(props.title, period.inWords(), modifier) { onDismiss ->
+        PeriodDialog(period, onDismiss) { picked ->
+            onDismiss()
+            if (picked != period) {
+                renderer.change(picker, Event.PeriodPicked(picker.id, picked.from, picked.to)) {
+                    it.copy(period = picked)
+                }
+            }
+        }
+    }
+}
+
+/** The years Material offers, and those of [dates] when they are outside. */
 private fun yearRange(vararg dates: LocalDate): IntRange {
     val usual = DatePickerDefaults.YearRange
     return minOf(usual.first, dates.minOf { it.year })..maxOf(usual.last, dates.maxOf { it.year })
@@ -330,36 +355,19 @@ private fun DayDialog(date: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate
     DateDialog(onDismiss, { onPick(state.getSelectedDate() ?: date) }) { DatePicker(state) }
 }
 
+/** Until the last day is chosen, the period is the first day alone. */
 @Composable
-private fun DateRangeItem(picker: Node, renderer: Renderer, modifier: Modifier) {
-    val props = picker.props
-    val period = props.period ?: return
-    var isPicking by rememberSaveable { mutableStateOf(false) }
-    ListItem(
-        onClick = { isPicking = true },
-        modifier = modifier,
-        supportingContent = { Text(period.inWords()) },
-        colors = seeThrough(),
-    ) { Text(props.title) }
-
-    if (!isPicking) return
-    val onDismiss = { isPicking = false }
-    val onPick = { picked: Period ->
-        isPicking = false
-        if (picked != period) {
-            renderer.change(picker, Event.PeriodPicked(picker.id, picked.from, picked.to)) { it.copy(period = picked) }
-        }
-    }
+private fun PeriodDialog(period: Period, onDismiss: () -> Unit, onPick: (Period) -> Unit) {
     val state = rememberDateRangePickerState(
         initialSelectedStartDate = period.from,
         initialSelectedEndDate = period.to,
         yearRange = yearRange(period.from, period.to),
     )
-    DateDialog(onDismiss, {
+    val onConfirm = {
         val from = state.getSelectedStartDate() ?: period.from
-        val to = state.getSelectedEndDate() ?: from
-        onPick(Period(minOf(from, to), maxOf(from, to)))
-    }) { DateRangePicker(state, Modifier.weight(1f)) }
+        onPick(Period(from, state.getSelectedEndDate() ?: from))
+    }
+    DateDialog(onDismiss, onConfirm) { DateRangePicker(state, Modifier.weight(1f)) }
 }
 
 @Composable
