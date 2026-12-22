@@ -79,6 +79,8 @@ vocabulary! {
         Empty = 19,
         /// Content that could not be had.
         Failed = 20,
+        /// What a component shows on the system that does not have it.
+        Elsewhere = 21,
     }
 }
 

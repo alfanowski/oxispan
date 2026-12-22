@@ -4,7 +4,7 @@ import UIKit
 
 enum Kind: UInt8 {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
-    case datePicker, slider, action, menu, confirm, loading, empty, failed
+    case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
 }
 
 enum Role: UInt8 {
