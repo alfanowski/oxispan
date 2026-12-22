@@ -469,12 +469,6 @@ internal class Writer : ByteArrayOutputStream() {
         byte(value.dayOfMonth)
     }
 
-    fun datetime(value: LocalDateTime) {
-        date(value.toLocalDate())
-        byte(value.hour)
-        byte(value.minute)
-    }
-
     fun optionalText(value: String?) {
         byte(if (value == null) 0 else 1)
         if (value != null) text(value)
