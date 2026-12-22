@@ -3,8 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Color, Date, Moment, NodeId, Prop, PropKey, Purpose, Request, Role, Source, Symbol, Time,
-    WIRE_VERSION,
+    Color, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role, Source, Symbol,
+    Time, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -31,8 +31,6 @@ pub enum DecodeError {
     Number,
     /// A day or a time that does not exist.
     Moment,
-    /// A list or a text longer than its field allows.
-    Limit,
     /// A value outside what its meaning allows.
     Value,
 }
@@ -50,7 +48,6 @@ impl fmt::Display for DecodeError {
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
-            Self::Limit => f.write_str("a list or text is longer than allowed"),
             Self::Value => f.write_str("a value is outside its meaning"),
         }
     }
@@ -106,6 +103,23 @@ impl Writer {
         self.varint(u64::from(date.year()));
         self.byte(date.month());
         self.byte(date.day());
+    }
+
+    pub(crate) fn datetime(&mut self, datetime: DateTime) {
+        self.date(datetime.date());
+        self.time(datetime.time());
+    }
+
+    fn time(&mut self, time: Time) {
+        self.byte(time.hour());
+        self.byte(time.minute());
+    }
+
+    pub(crate) fn optional_text(&mut self, text: Option<&str>) {
+        self.flag(text.is_some());
+        if let Some(text) = text {
+            self.text(text);
+        }
     }
 
     pub(crate) fn color(&mut self, color: Color) {
@@ -296,6 +310,16 @@ impl<'a> Reader<'a> {
         Date::new(year, self.byte()?, self.byte()?).ok_or(DecodeError::Moment)
     }
 
+    pub(crate) fn datetime(&mut self) -> Result<DateTime, DecodeError> {
+        let date = self.date()?;
+        let time = Time::new(self.byte()?, self.byte()?).ok_or(DecodeError::Moment)?;
+        Ok(DateTime::new(date, time))
+    }
+
+    pub(crate) fn optional_text(&mut self) -> Result<Option<String>, DecodeError> {
+        self.flag()?.then(|| self.text()).transpose()
+    }
+
     pub(crate) fn color(&mut self) -> Result<Color, DecodeError> {
         Ok(Color {
             red: self.byte()?,
@@ -321,33 +345,11 @@ impl<'a> Reader<'a> {
         self.several(Self::index)
     }
 
-    pub(crate) fn count(&mut self, max: usize) -> Result<usize, DecodeError> {
-        let count = self.length()?;
-        if count > max {
-            return Err(DecodeError::Limit);
-        }
-        Ok(count)
-    }
-
     pub(crate) fn text(&mut self) -> Result<String, DecodeError> {
         let length = self.length()?;
         std::str::from_utf8(self.take(length)?)
             .map(str::to_owned)
             .map_err(|_| DecodeError::Text)
-    }
-
-    pub(crate) fn text_bounded(&mut self, max: usize) -> Result<String, DecodeError> {
-        let length = self.length()?;
-        if length > max {
-            return Err(DecodeError::Limit);
-        }
-        std::str::from_utf8(self.take(length)?)
-            .map(str::to_owned)
-            .map_err(|_| DecodeError::Text)
-    }
-
-    pub(crate) fn optional_text(&mut self, max: usize) -> Result<Option<String>, DecodeError> {
-        self.flag()?.then(|| self.text_bounded(max)).transpose()
     }
 
     pub(crate) fn prop(&mut self) -> Result<Prop, DecodeError> {

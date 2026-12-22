@@ -1,9 +1,9 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
 use ferrux_protocol::{
-    Answer, Batch, Color, Contact, Credential, Date, DecodeError, Event, File, Kind, MAX_FILES,
-    Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Refusal, Request, Role, Source, Symbol,
-    Time, WIRE_VERSION,
+    Answer, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError, Event,
+    File, Kind, Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Refusal, Request, Role, Source,
+    Symbol, Time, WIRE_VERSION,
 };
 
 fn moments() -> [Moment; 2] {
@@ -34,8 +34,7 @@ fn file(name: &str) -> File {
 fn place() -> Place {
     Place {
         name: "The harbour".into(),
-        latitude: 45.4642,
-        longitude: 9.19,
+        coordinate: Coordinate::new(45.4642, 9.19).expect("a point on the earth"),
     }
 }
 
@@ -43,6 +42,8 @@ fn contact() -> Contact {
     Contact {
         identifier: "contact-1".into(),
         name: "Ada Lovelace".into(),
+        phone_numbers: vec!["+1 555 0100".into()],
+        addresses: vec!["1 Main Street".into()],
     }
 }
 
@@ -52,7 +53,15 @@ fn credential() -> Credential {
         name: Some("Ada".into()),
         email: None,
         token: Some("token".into()),
+        code: Some("code".into()),
     }
+}
+
+fn at(day: u8, hour: u8) -> DateTime {
+    DateTime::new(
+        Date::new(2026, 12, day).expect("a day"),
+        Time::new(hour, 0).expect("a time"),
+    )
 }
 
 fn every_request() -> Vec<Request> {
@@ -86,16 +95,17 @@ fn every_request() -> Vec<Request> {
         },
         Request::PickContact,
         Request::ShowContact { contact: contact() },
-        Request::AddEvent,
+        Request::AddEvent {
+            title: "Dinner".into(),
+            start: at(24, 19),
+            end: at(24, 21),
+            notes: Some("Bring bread".into()),
+        },
         Request::Preview {
             files: vec![file("a.png"), file("b.png")],
         },
-        Request::SignIn,
-        Request::Pay {
-            merchant: "merchant.example".into(),
-            label: "Order".into(),
-            amount: 12.5,
-            currency: "EUR".into(),
+        Request::SignIn {
+            nonce: "challenge".into(),
         },
         Request::AddPass {
             file: file("pass.pkpass"),
@@ -117,6 +127,7 @@ fn every_answer() -> Vec<Answer> {
         Answer::Nothing,
         Answer::Files(vec![file("a.png"), file("b.png")]),
         Answer::Files(Vec::new()),
+        Answer::File(file("only.png")),
         Answer::Contact(contact()),
         Answer::Place(place()),
         Answer::Credential(credential()),
@@ -125,6 +136,7 @@ fn every_answer() -> Vec<Answer> {
             name: None,
             email: Some("a@b.c".into()),
             token: None,
+            code: None,
         }),
         Answer::Cancelled,
         Answer::Refused(Refusal::Denied),
@@ -383,14 +395,45 @@ fn ask_payloads_are_closed_and_bounded() {
             tag: 200
         })
     ));
-    // A file count above the bound is refused before reading the files.
+    // The retired pay tag 13 is not a request.
     assert_eq!(
-        Event::decode(&[WIRE_VERSION, 30, 7, 1, u8::try_from(MAX_FILES + 1).unwrap()]),
-        Err(DecodeError::Limit)
+        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 13]),
+        Err(DecodeError::UnknownTag {
+            what: "request",
+            tag: 13
+        })
     );
     // A place off the earth is refused.
     let mut place = vec![WIRE_VERSION, 30, 7, 3, 0];
     place.extend_from_slice(&91.0_f64.to_le_bytes());
     place.extend_from_slice(&0.0_f64.to_le_bytes());
     assert_eq!(Event::decode(&place), Err(DecodeError::Value));
+    // Zero photos has no meaning.
+    assert_eq!(
+        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 2, 0]),
+        Err(DecodeError::Value)
+    );
+}
+
+#[test]
+fn long_texts_and_many_files_cross_the_wire() {
+    let text = "a".repeat(1 << 20);
+    let files: Vec<File> = (0..100).map(|i| file(&format!("{i}.txt"))).collect();
+    let batch = Batch {
+        sequence: 1,
+        ops: vec![Op::Set {
+            id: NodeId(1),
+            prop: Prop::Request(Request::Share {
+                text: Some(text),
+                address: None,
+                files: files.clone(),
+            }),
+        }],
+    };
+    assert_eq!(Batch::decode(&batch.encode()), Ok(batch));
+    let event = Event::Answered {
+        id: NodeId(1),
+        answer: Answer::Files(files),
+    };
+    assert_eq!(Event::decode(&event.encode()), Ok(event));
 }

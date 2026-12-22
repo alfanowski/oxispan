@@ -1,18 +1,7 @@
 //! Asking the system for something, and what it answers.
 
-use crate::DecodeError;
 use crate::wire::{Reader, Writer};
-
-/// The most files one request or answer may carry.
-pub const MAX_FILES: usize = 32;
-const MAX_FILES_U32: u32 = 32;
-/// The most recipients one message request may carry.
-pub const MAX_RECIPIENTS: usize = 32;
-const MAX_TEXT: usize = 64 * 1024;
-const MAX_SHORT: usize = 1024;
-const MAX_PATH: usize = 4096;
-const MAX_TYPE: usize = 255;
-const MAX_TOKEN: usize = 8192;
+use crate::{Coordinate, DateTime, DecodeError};
 
 /// A file the app shares, previews, edits, or receives from the system.
 ///
@@ -31,16 +20,16 @@ pub struct File {
 
 impl File {
     fn write(&self, out: &mut Writer) {
-        write_text(out, &self.path, MAX_PATH);
-        write_text(out, &self.content_type, MAX_TYPE);
-        write_text(out, &self.name, MAX_SHORT);
+        out.text(&self.path);
+        out.text(&self.content_type);
+        out.text(&self.name);
     }
 
     fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
         Ok(Self {
-            path: input.text_bounded(MAX_PATH)?,
-            content_type: input.text_bounded(MAX_TYPE)?,
-            name: input.text_bounded(MAX_SHORT)?,
+            path: input.text()?,
+            content_type: input.text()?,
+            name: input.text()?,
         })
     }
 }
@@ -52,18 +41,26 @@ pub struct Contact {
     pub identifier: String,
     /// Their formatted name.
     pub name: String,
+    /// Their phone numbers, formatted by the system.
+    pub phone_numbers: Vec<String>,
+    /// Their postal addresses, formatted by the system.
+    pub addresses: Vec<String>,
 }
 
 impl Contact {
     fn write(&self, out: &mut Writer) {
-        write_text(out, &self.identifier, MAX_SHORT);
-        write_text(out, &self.name, MAX_SHORT);
+        out.text(&self.identifier);
+        out.text(&self.name);
+        out.texts(&self.phone_numbers);
+        out.texts(&self.addresses);
     }
 
     fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
         Ok(Self {
-            identifier: input.text_bounded(MAX_SHORT)?,
-            name: input.text_bounded(MAX_SHORT)?,
+            identifier: input.text()?,
+            name: input.text()?,
+            phone_numbers: input.texts()?,
+            addresses: input.texts()?,
         })
     }
 }
@@ -73,37 +70,23 @@ impl Contact {
 pub struct Place {
     /// What it is called, if it has a name.
     pub name: String,
-    /// Degrees north of the equator.
-    pub latitude: f64,
-    /// Degrees east of the prime meridian.
-    pub longitude: f64,
+    /// Where it is.
+    pub coordinate: Coordinate,
 }
 
 impl Place {
     fn write(&self, out: &mut Writer) {
-        assert!(
-            self.latitude.is_finite()
-                && (-90.0..=90.0).contains(&self.latitude)
-                && self.longitude.is_finite()
-                && (-180.0..=180.0).contains(&self.longitude),
-            "a place is on the earth"
-        );
-        write_text(out, &self.name, MAX_SHORT);
-        out.number(self.latitude);
-        out.number(self.longitude);
+        out.text(&self.name);
+        out.number(self.coordinate.latitude());
+        out.number(self.coordinate.longitude());
     }
 
     fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
-        let place = Self {
-            name: input.text_bounded(MAX_SHORT)?,
-            latitude: input.number()?,
-            longitude: input.number()?,
-        };
-        if !(-90.0..=90.0).contains(&place.latitude) || !(-180.0..=180.0).contains(&place.longitude)
-        {
-            return Err(DecodeError::Value);
-        }
-        Ok(place)
+        let name = input.text()?;
+        let latitude = input.number()?;
+        let longitude = input.number()?;
+        let coordinate = Coordinate::new(latitude, longitude).ok_or(DecodeError::Value)?;
+        Ok(Self { name, coordinate })
     }
 }
 
@@ -118,22 +101,26 @@ pub struct Credential {
     pub email: Option<String>,
     /// The token that proves the sign-in, when there is one.
     pub token: Option<String>,
+    /// The authorization code the app trades on its server, when there is one.
+    pub code: Option<String>,
 }
 
 impl Credential {
     fn write(&self, out: &mut Writer) {
-        write_text(out, &self.identifier, MAX_SHORT);
-        write_optional(out, self.name.as_deref(), MAX_SHORT);
-        write_optional(out, self.email.as_deref(), MAX_SHORT);
-        write_optional(out, self.token.as_deref(), MAX_TOKEN);
+        out.text(&self.identifier);
+        out.optional_text(self.name.as_deref());
+        out.optional_text(self.email.as_deref());
+        out.optional_text(self.token.as_deref());
+        out.optional_text(self.code.as_deref());
     }
 
     fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
         Ok(Self {
-            identifier: input.text_bounded(MAX_SHORT)?,
-            name: input.optional_text(MAX_SHORT)?,
-            email: input.optional_text(MAX_SHORT)?,
-            token: input.optional_text(MAX_TOKEN)?,
+            identifier: input.text()?,
+            name: input.optional_text()?,
+            email: input.optional_text()?,
+            token: input.optional_text()?,
+            code: input.optional_text()?,
         })
     }
 }
@@ -222,24 +209,25 @@ pub enum Request {
         contact: Contact,
     },
     /// Add an event in the system's editor.
-    AddEvent,
+    AddEvent {
+        /// What the event is called.
+        title: String,
+        /// When it starts.
+        start: DateTime,
+        /// When it ends, after it starts.
+        end: DateTime,
+        /// What is worth remembering about it.
+        notes: Option<String>,
+    },
     /// Preview `files` in the system's quick look.
     Preview {
         /// The files to look at.
         files: Vec<File>,
     },
-    /// Sign in with the system's identity provider.
-    SignIn,
-    /// Ask for payment through the system's wallet.
-    Pay {
-        /// The merchant identifier the app is entitled to.
-        merchant: String,
-        /// What is being paid for.
-        label: String,
-        /// The amount, in `currency`'s major unit.
-        amount: f64,
-        /// The ISO currency code.
-        currency: String,
+    /// Sign in with the system's identity provider and `nonce`.
+    SignIn {
+        /// The nonce the app checks the token against.
+        nonce: String,
     },
     /// Add the pass in `file` to the system's wallet.
     AddPass {
@@ -283,7 +271,6 @@ const SHOW_CONTACT: u8 = 9;
 const ADD_EVENT: u8 = 10;
 const PREVIEW: u8 = 11;
 const SIGN_IN: u8 = 12;
-const PAY: u8 = 13;
 const ADD_PASS: u8 = 14;
 const DEFINE: u8 = 15;
 const CURRENT_LOCATION: u8 = 16;
@@ -305,10 +292,9 @@ impl Request {
             Self::ComposeMessage { .. } => COMPOSE_MESSAGE,
             Self::PickContact => PICK_CONTACT,
             Self::ShowContact { .. } => SHOW_CONTACT,
-            Self::AddEvent => ADD_EVENT,
+            Self::AddEvent { .. } => ADD_EVENT,
             Self::Preview { .. } => PREVIEW,
-            Self::SignIn => SIGN_IN,
-            Self::Pay { .. } => PAY,
+            Self::SignIn { .. } => SIGN_IN,
             Self::AddPass { .. } => ADD_PASS,
             Self::Define { .. } => DEFINE,
             Self::CurrentLocation => CURRENT_LOCATION,
@@ -326,53 +312,43 @@ impl Request {
                 address,
                 files,
             } => {
-                write_optional(out, text.as_deref(), MAX_TEXT);
-                write_optional(out, address.as_deref(), MAX_SHORT);
+                out.optional_text(text.as_deref());
+                out.optional_text(address.as_deref());
                 write_files(out, files);
             }
-            Self::Browse { address } => write_text(out, address, MAX_SHORT),
+            Self::Browse { address } => out.text(address),
             Self::PickMedia { limit } => {
-                assert!(
-                    (1..=MAX_FILES_U32).contains(limit),
-                    "a media picker asks for between 1 and {MAX_FILES} items"
-                );
+                assert!(*limit >= 1, "a media picker asks for at least one item");
                 out.varint(u64::from(*limit));
             }
-            Self::TakePhoto
-            | Self::Scan
-            | Self::PickContact
-            | Self::AddEvent
-            | Self::SignIn
-            | Self::CurrentLocation => {}
+            Self::TakePhoto | Self::Scan | Self::PickContact | Self::CurrentLocation => {}
             Self::PickFile { multiple } => out.flag(*multiple),
             Self::ComposeMail { to, subject, body } => {
-                write_texts(out, to);
-                write_optional(out, subject.as_deref(), MAX_SHORT);
-                write_optional(out, body.as_deref(), MAX_TEXT);
+                out.texts(to);
+                out.optional_text(subject.as_deref());
+                out.optional_text(body.as_deref());
             }
             Self::ComposeMessage { to, body } => {
-                write_texts(out, to);
-                write_optional(out, body.as_deref(), MAX_TEXT);
+                out.texts(to);
+                out.optional_text(body.as_deref());
             }
             Self::ShowContact { contact } => contact.write(out),
-            Self::Preview { files } => write_files(out, files),
-            Self::Pay {
-                merchant,
-                label,
-                amount,
-                currency,
+            Self::AddEvent {
+                title,
+                start,
+                end,
+                notes,
             } => {
-                assert!(
-                    amount.is_finite() && *amount >= 0.0,
-                    "a payment is a finite, non-negative amount"
-                );
-                write_text(out, merchant, MAX_SHORT);
-                write_text(out, label, MAX_SHORT);
-                out.number(*amount);
-                write_text(out, currency, MAX_SHORT);
+                assert!(start < end, "an event ends after it starts");
+                out.text(title);
+                out.datetime(*start);
+                out.datetime(*end);
+                out.optional_text(notes.as_deref());
             }
+            Self::Preview { files } => write_files(out, files),
+            Self::SignIn { nonce } => out.text(nonce),
             Self::AddPass { file } | Self::EditVideo { file } => file.write(out),
-            Self::Define { term } => write_text(out, term, MAX_SHORT),
+            Self::Define { term } => out.text(term),
             Self::ShowPlace { place } | Self::LookAround { place } => place.write(out),
         }
     }
@@ -380,16 +356,16 @@ impl Request {
     pub(crate) fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
         Ok(match input.byte()? {
             SHARE => Self::Share {
-                text: input.optional_text(MAX_TEXT)?,
-                address: input.optional_text(MAX_SHORT)?,
+                text: input.optional_text()?,
+                address: input.optional_text()?,
                 files: read_files(input)?,
             },
             BROWSE => Self::Browse {
-                address: input.text_bounded(MAX_SHORT)?,
+                address: input.text()?,
             },
             PICK_MEDIA => {
                 let limit = input.index()?;
-                if !(1..=MAX_FILES_U32).contains(&limit) {
+                if limit == 0 {
                     return Err(DecodeError::Value);
                 }
                 Self::PickMedia { limit }
@@ -400,43 +376,44 @@ impl Request {
             },
             SCAN => Self::Scan,
             COMPOSE_MAIL => Self::ComposeMail {
-                to: read_texts(input)?,
-                subject: input.optional_text(MAX_SHORT)?,
-                body: input.optional_text(MAX_TEXT)?,
+                to: input.texts()?,
+                subject: input.optional_text()?,
+                body: input.optional_text()?,
             },
             COMPOSE_MESSAGE => Self::ComposeMessage {
-                to: read_texts(input)?,
-                body: input.optional_text(MAX_TEXT)?,
+                to: input.texts()?,
+                body: input.optional_text()?,
             },
             PICK_CONTACT => Self::PickContact,
             SHOW_CONTACT => Self::ShowContact {
                 contact: Contact::read(input)?,
             },
-            ADD_EVENT => Self::AddEvent,
+            ADD_EVENT => {
+                let title = input.text()?;
+                let start = input.datetime()?;
+                let end = input.datetime()?;
+                let notes = input.optional_text()?;
+                if start >= end {
+                    return Err(DecodeError::Value);
+                }
+                Self::AddEvent {
+                    title,
+                    start,
+                    end,
+                    notes,
+                }
+            }
             PREVIEW => Self::Preview {
                 files: read_files(input)?,
             },
-            SIGN_IN => Self::SignIn,
-            PAY => {
-                let merchant = input.text_bounded(MAX_SHORT)?;
-                let label = input.text_bounded(MAX_SHORT)?;
-                let amount = input.number()?;
-                let currency = input.text_bounded(MAX_SHORT)?;
-                if amount < 0.0 {
-                    return Err(DecodeError::Value);
-                }
-                Self::Pay {
-                    merchant,
-                    label,
-                    amount,
-                    currency,
-                }
-            }
+            SIGN_IN => Self::SignIn {
+                nonce: input.text()?,
+            },
             ADD_PASS => Self::AddPass {
                 file: File::read(input)?,
             },
             DEFINE => Self::Define {
-                term: input.text_bounded(MAX_SHORT)?,
+                term: input.text()?,
             },
             CURRENT_LOCATION => Self::CurrentLocation,
             EDIT_VIDEO => Self::EditVideo {
@@ -475,6 +452,8 @@ pub enum Answer {
     Cancelled,
     /// The screen could not be shown or did not finish.
     Refused(Refusal),
+    /// The system finished with one file.
+    File(File),
 }
 
 const NOTHING: u8 = 0;
@@ -484,6 +463,7 @@ const PLACE: u8 = 3;
 const CREDENTIAL: u8 = 4;
 const CANCELLED: u8 = 5;
 const REFUSED: u8 = 6;
+const FILE: u8 = 7;
 
 impl Answer {
     /// The answer's stable tag on the wire.
@@ -496,14 +476,7 @@ impl Answer {
             Self::Credential(_) => CREDENTIAL,
             Self::Cancelled => CANCELLED,
             Self::Refused(_) => REFUSED,
-        }
-    }
-
-    /// The files this answer carries, if it is a file answer.
-    pub fn files(&self) -> &[File] {
-        match self {
-            Self::Files(files) => files,
-            _ => &[],
+            Self::File(_) => FILE,
         }
     }
 
@@ -516,6 +489,7 @@ impl Answer {
             Self::Place(place) => place.write(out),
             Self::Credential(credential) => credential.write(out),
             Self::Refused(refusal) => out.byte(refusal.tag()),
+            Self::File(file) => file.write(out),
         }
     }
 
@@ -538,6 +512,7 @@ impl Answer {
                     });
                 }
             }),
+            FILE => Self::File(File::read(input)?),
             tag => {
                 return Err(DecodeError::UnknownTag {
                     what: "answer",
@@ -548,23 +523,7 @@ impl Answer {
     }
 }
 
-fn write_text(out: &mut Writer, text: &str, max: usize) {
-    assert!(
-        text.len() <= max,
-        "a text is longer than its {max}-byte wire bound"
-    );
-    out.text(text);
-}
-
-fn write_optional(out: &mut Writer, text: Option<&str>, max: usize) {
-    out.flag(text.is_some());
-    if let Some(text) = text {
-        write_text(out, text, max);
-    }
-}
-
 fn write_files(out: &mut Writer, files: &[File]) {
-    assert!(files.len() <= MAX_FILES, "too many files for the wire");
     out.length(files.len());
     for file in files {
         file.write(out);
@@ -572,19 +531,6 @@ fn write_files(out: &mut Writer, files: &[File]) {
 }
 
 fn read_files(input: &mut Reader<'_>) -> Result<Vec<File>, DecodeError> {
-    let count = input.count(MAX_FILES)?;
+    let count = input.length()?;
     (0..count).map(|_| File::read(input)).collect()
-}
-
-fn write_texts(out: &mut Writer, texts: &[String]) {
-    assert!(texts.len() <= MAX_RECIPIENTS, "too many texts for the wire");
-    out.length(texts.len());
-    for text in texts {
-        write_text(out, text, MAX_SHORT);
-    }
-}
-
-fn read_texts(input: &mut Reader<'_>) -> Result<Vec<String>, DecodeError> {
-    let count = input.count(MAX_RECIPIENTS)?;
-    (0..count).map(|_| input.text_bounded(MAX_SHORT)).collect()
 }
