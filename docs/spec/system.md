@@ -72,8 +72,8 @@ again. A photo taken with the camera is named `photo.jpg`; the unique name is th
 JPEG encoding of a whole scan and file copies happen off the main thread.
 
 On Android a name or size coming from another app's provider is untrusted: a copy's path is a
-fresh unique name plus at most a short checked suffix, never built from the provider's name or
-size. A failed copy deletes its partial file and any copies already made for the same answer.
+fresh unique name whose suffix comes only from the content type, never from the provider's name
+or size. A failed copy deletes its partial file and any copies already made for the same answer.
 The library declares a `FileProvider` of its own, with authority `${applicationId}.ferrux.files`,
 exposing only `cacheDir/ferrux`; sharing, previewing, passes and the camera reach files through
 it. The Android renderer never trusts an incoming `Intent` or `Uri`.

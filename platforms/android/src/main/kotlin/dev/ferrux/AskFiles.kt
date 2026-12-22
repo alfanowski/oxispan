@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.util.Log
+import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
@@ -76,7 +77,7 @@ object AskFiles {
                 null
             }
             ?: "application/octet-stream"
-        val destination = uniqueFile(context, extensionOf(original))
+        val destination = uniqueFile(context, extensionFor(type))
         try {
             val input = resolver.openInputStream(uri) ?: throw IOException("the provider opened nothing")
             input.use { source ->
@@ -153,15 +154,16 @@ object AskFiles {
         throw IOException("could not make a unique ask file")
     }
 
-    /** Only a short ASCII suffix survives from an untrusted name. */
-    private fun extensionOf(name: String): String? {
-        val dot = name.lastIndexOf('.')
-        if (dot <= 0 || dot == name.lastIndex) return null
-        val extension = name.substring(dot + 1)
-        val safe = extension.length <= 16 && extension.all {
-            it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9'
-        }
-        return extension.takeIf { safe }
+    /** The stored suffix comes from the content type, never from the provider's name. */
+    private fun extensionFor(type: String): String? {
+        val extension = try {
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(type)
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val normalized = extension.lowercase()
+        val safe = normalized.length in 1..16 && normalized.all { it in 'a'..'z' || it in '0'..'9' }
+        return normalized.takeIf { safe }
     }
 
     private fun displayName(resolver: ContentResolver, uri: Uri): String? = try {
