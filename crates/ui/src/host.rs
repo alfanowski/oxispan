@@ -189,6 +189,11 @@ impl Mounted {
         }));
     }
 
+    /// Lets a node that listens again drop what its last listener kept.
+    pub(crate) fn clear_effects(&mut self) {
+        self.effects.clear();
+    }
+
     /// Ties `effect` to the life of this node.
     pub(crate) fn keep(&mut self, effect: Effect) {
         self.effects.push(effect);
@@ -282,47 +287,4 @@ pub(crate) fn update_props(node: &Mounted, previous: &[Prop], current: &[Prop]) 
 pub trait Describe {
     /// Creates the node, attached to nothing yet.
     fn mount(&self, host: &Rc<Host>) -> Mounted;
-}
-
-/// One property of a description, written once for mounting and comparing.
-pub(crate) enum Field<'a> {
-    /// A text property that may follow the state.
-    Text(&'a Dynamic<String>, fn(String) -> Prop),
-    /// A flag that may follow the state.
-    Flag(&'a Dynamic<bool>, fn(bool) -> Prop),
-    /// A fixed property.
-    Value(Prop),
-    /// A property that is not there now.
-    Absent,
-}
-
-impl Field<'_> {
-    /// Whether it is the same every time it is read.
-    pub(crate) fn fixed(&self) -> bool {
-        match self {
-            Self::Text(dynamic, _) => dynamic.fixed(),
-            Self::Flag(dynamic, _) => dynamic.fixed(),
-            Self::Value(_) | Self::Absent => true,
-        }
-    }
-
-    /// What it says now.
-    pub(crate) fn prop(&self) -> Option<Prop> {
-        match self {
-            Self::Text(dynamic, prop) => Some(prop(untracked(|| dynamic.get()))),
-            Self::Flag(dynamic, prop) => Some(prop(untracked(|| dynamic.get()))),
-            Self::Value(prop) => Some(prop.clone()),
-            Self::Absent => None,
-        }
-    }
-
-    /// Writes it onto `node`, keeping live values live.
-    pub(crate) fn bind(&self, node: &mut Mounted) {
-        match self {
-            Self::Text(dynamic, prop) => node.bind(dynamic, *prop),
-            Self::Flag(dynamic, prop) => node.bind(dynamic, *prop),
-            Self::Value(prop) => node.set(prop.clone()),
-            Self::Absent => {}
-        }
-    }
 }

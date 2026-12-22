@@ -5,7 +5,7 @@ use ferrux_protocol::{Event, Kind, Prop, PropKey, Role, Symbol};
 
 use super::Confirm;
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Field, Host, Mounted, update_props};
+use crate::host::{Describe, Host, Mounted};
 
 /// What an action does when it is done.
 #[derive(Clone)]
@@ -91,63 +91,29 @@ impl Action {
         self
     }
 
-    fn fields(&self) -> [Field<'_>; 5] {
-        [
-            Field::Text(&self.title, Prop::Title),
-            self.symbol
-                .map_or(Field::Absent, |symbol| Field::Value(Prop::Symbol(symbol))),
-            Field::Value(Prop::Role(self.role)),
-            self.tip
+    /// Whether both actions say the same, fixed, words.
+    pub(crate) fn says_same(&self, other: &Self) -> bool {
+        self.title.same(&other.title)
+            && self.symbol == other.symbol
+            && self.role == other.role
+            && self.tip.as_ref().map_or(other.tip.is_none(), |tip| {
+                other.tip.as_ref().is_some_and(|other| tip.same(other))
+            })
+            && self.enabled.same(&other.enabled)
+            && self
+                .confirm
                 .as_ref()
-                .map_or(Field::Absent, |tip| Field::Text(tip, Prop::Tip)),
-            Field::Flag(&self.enabled, Prop::Enabled),
-        ]
+                .map_or(other.confirm.is_none(), |confirm| {
+                    other
+                        .confirm
+                        .as_ref()
+                        .is_some_and(|other| confirm.says_same(other))
+                })
     }
 
-    /// The properties it says, as they are now.
-    pub(crate) fn props(&self) -> Vec<Prop> {
-        self.fields()
-            .into_iter()
-            .filter_map(|field| field.prop())
-            .collect()
-    }
-
-    /// Whether everything it says is fixed, so a row can write it in place.
-    pub(crate) fn fixed(&self) -> bool {
-        self.fields().iter().all(Field::fixed) && self.confirm.as_ref().is_none_or(Confirm::fixed)
-    }
-
-    /// Turns `node`, which runs `previous`, into this action, in place.
-    ///
-    /// The caller has checked that both actions are fixed; a live value is
-    /// mounted again by the row instead.
-    pub(crate) fn update(&self, node: &mut Mounted, previous: &Self) {
-        debug_assert!(previous.fixed() && self.fixed());
-        update_props(node, &previous.props(), &self.props());
-        match (&previous.confirm, &self.confirm) {
-            (Some(old), Some(new)) => {
-                if let Some(child) = node.children_mut().first_mut() {
-                    new.update(child, old);
-                }
-            }
-            (old, new) => {
-                if old.is_some()
-                    && let Some(child) = node.children_mut().pop()
-                {
-                    child.remove();
-                }
-                if let Some(new) = new {
-                    let host = Rc::clone(node.host());
-                    let fresh = untracked(|| new.mount(&host));
-                    fresh.place(node.id, None);
-                    node.children_mut().push(fresh);
-                }
-            }
-        }
-        self.listen(node);
-    }
-
-    fn listen(&self, node: &mut Mounted) {
+    /// Listens again, replacing whoever listened before.
+    pub(crate) fn listen(&self, node: &mut Mounted) {
+        node.clear_effects();
         match &self.behavior {
             Behavior::Toggle(on) => {
                 let enabled = self.enabled.clone();
@@ -180,13 +146,19 @@ impl Action {
 impl Describe for Action {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Action);
-        for field in self.fields() {
-            field.bind(&mut node);
+        self.listen(&mut node);
+        node.bind(&self.title, Prop::Title);
+        if let Some(symbol) = self.symbol {
+            node.set(Prop::Symbol(symbol));
         }
+        node.set(Prop::Role(self.role));
+        if let Some(tip) = &self.tip {
+            node.bind(tip, Prop::Tip);
+        }
+        node.bind(&self.enabled, Prop::Enabled);
         if let Some(confirm) = &self.confirm {
             node.append(confirm.mount(host));
         }
-        self.listen(&mut node);
         node
     }
 }

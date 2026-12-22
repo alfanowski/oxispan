@@ -111,8 +111,8 @@ impl Row {
         self.listen(node);
     }
 
-    /// Keeps the row's action children equal to `self.actions`, touching only
-    /// the actions that changed.
+    /// Keeps the row's action children equal to `self.actions`, keeping and
+    /// listening again to the ones whose words did not change.
     fn sync_actions(&self, node: &mut Mounted, previous: &Self) {
         let host = Rc::clone(node.host());
         let parent = node.id;
@@ -120,11 +120,10 @@ impl Row {
         let mut children = Vec::with_capacity(self.actions.len());
         let mut above = None;
         for (index, action) in self.actions.iter().enumerate() {
-            let old_action = previous.actions.get(index);
             let existing = old_children.next();
-            let child = match (old_action, existing) {
-                (Some(old_action), Some(mut existing)) if old_action.fixed() && action.fixed() => {
-                    action.update(&mut existing, old_action);
+            let child = match (previous.actions.get(index), existing) {
+                (Some(old), Some(mut existing)) if old.says_same(action) => {
+                    action.listen(&mut existing);
                     existing
                 }
                 (_, existing) => {

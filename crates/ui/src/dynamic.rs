@@ -26,10 +26,10 @@ impl<T: Clone> Dynamic<T> {
     }
 }
 
-impl<T: 'static> Dynamic<T> {
-    /// Whether the value is fixed and can be written in place.
-    pub(crate) fn fixed(&self) -> bool {
-        matches!(self, Self::Fixed(_))
+impl<T: PartialEq> Dynamic<T> {
+    /// Whether both are fixed and equal, so a node can stay.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        matches!((self, other), (Self::Fixed(one), Self::Fixed(two)) if one == two)
     }
 }
 

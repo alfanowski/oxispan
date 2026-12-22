@@ -303,19 +303,35 @@ fn a_rows_actions_change_by_difference_and_run() {
     assert_eq!(device.send(&Event::Activated { id }), []);
     assert_eq!(events.get(), ["Delete"]);
 
-    // The same action renamed, keeping its node and its question.
-    edit(&tiles, |tiles| tiles[0].symbol = Some(Symbol::Edit));
+    // The same words keep the node and replace its listener.
+    edit(&tiles, |tiles| tiles[0].title = "Other".into());
     let ops = device.turn();
     assert!(
         matches!(
             &ops[..],
-            [Op::Set { prop: Prop::Title(one), .. }, Op::Set { prop: Prop::Title(two), .. }]
-                if one == "Edit" && two == "Edit it?"
+            [Op::Set {
+                prop: Prop::Title(_),
+                ..
+            }]
         ),
         "{ops:?}"
     );
+    assert_eq!(device.find(Kind::Action, "Delete"), id);
     assert_eq!(device.send(&Event::Activated { id }), []);
-    assert_eq!(events.get(), ["Delete", "Edit"]);
+    assert_eq!(events.get(), ["Delete", "Delete"]);
+
+    // Other words replace the action and its question.
+    edit(&tiles, |tiles| tiles[0].symbol = Some(Symbol::Edit));
+    let ops = device.turn();
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Remove { id: gone } if *gone == id)),
+        "{ops:?}"
+    );
+    assert!(!device.has(Kind::Action, "Delete"));
+    let id = device.find(Kind::Action, "Edit");
+    assert_eq!(device.send(&Event::Activated { id }), []);
+    assert_eq!(events.get(), ["Delete", "Delete", "Edit"]);
 
     // Taken away, the action and its listener are gone.
     edit(&tiles, |tiles| tiles[0].symbol = None);
@@ -323,7 +339,7 @@ fn a_rows_actions_change_by_difference_and_run() {
     assert!(matches!(&ops[..], [Op::Remove { .. }]), "{ops:?}");
     assert!(!device.has(Kind::Action, "Edit"));
     device.send(&Event::Activated { id });
-    assert_eq!(events.get(), ["Delete", "Edit"]);
+    assert_eq!(events.get(), ["Delete", "Delete", "Edit"]);
 }
 
 #[test]
@@ -733,75 +749,24 @@ fn step_signal(live: bool) -> Signal<Load<Vec<Step>>> {
 }
 
 #[test]
-fn a_fixed_action_changes_shape_in_place() {
+fn a_fixed_action_keeps_its_node_only_for_the_same_words() {
     let signal = step_signal(false);
     let mut device = step_device(&signal);
     let first = device.find(Kind::Action, "Action 0");
 
-    // Adding a Confirm keeps the action.
+    // A new question is new words: the action is mounted again.
     change_step(&signal, |step| step.confirm = true);
     let ops = device.turn();
-    assert_eq!(device.find(Kind::Action, "Action 0"), first);
+    let with = device.find(Kind::Action, "Action 0");
+    assert_ne!(with, first);
     assert!(device.has(Kind::Confirm, "Sure 0?"));
     assert!(
-        ops.iter().any(|op| matches!(
-            op,
-            Op::Create {
-                kind: Kind::Confirm,
-                ..
-            }
-        )),
-        "{ops:?}"
-    );
-
-    // Removing it keeps the action too.
-    change_step(&signal, |step| step.confirm = false);
-    let ops = device.turn();
-    assert_eq!(device.find(Kind::Action, "Action 0"), first);
-    assert!(!device.has(Kind::Confirm, "Sure 0?"));
-    assert!(
-        !ops.iter()
+        ops.iter()
             .any(|op| matches!(op, Op::Remove { id } if *id == first)),
         "{ops:?}"
     );
 
-    // More actions add one without touching the first.
-    change_step(&signal, |step| step.actions = 2);
-    let ops = device.turn();
-    let second = device.find(Kind::Action, "Action 1");
-    assert_eq!(device.find(Kind::Action, "Action 0"), first);
-    assert!(
-        ops.iter()
-            .any(|op| matches!(op, Op::Create { kind: Kind::Action, id } if *id == second)),
-        "{ops:?}"
-    );
-
-    // Fewer actions remove the last and keep the first.
-    change_step(&signal, |step| step.actions = 1);
-    assert_eq!(device.turn(), [Op::Remove { id: second }]);
-    assert_eq!(device.find(Kind::Action, "Action 0"), first);
-    assert!(!device.has(Kind::Action, "Action 1"));
-}
-
-#[test]
-fn a_live_action_is_mounted_again() {
-    let signal = step_signal(true);
-    let mut device = step_device(&signal);
-    let live = device.find(Kind::Action, "Action 0");
-
-    // With a question a live action is mounted again.
-    change_step(&signal, |step| step.confirm = true);
-    let ops = device.turn();
-    let with = device.find(Kind::Action, "Action 0");
-    assert_ne!(with, live);
-    assert!(device.has(Kind::Confirm, "Sure 0?"));
-    assert!(
-        ops.iter()
-            .any(|op| matches!(op, Op::Remove { id } if *id == live)),
-        "{ops:?}"
-    );
-
-    // Without a question too.
+    // Removing it mounts it again too.
     change_step(&signal, |step| step.confirm = false);
     let ops = device.turn();
     let bare = device.find(Kind::Action, "Action 0");
@@ -813,14 +778,53 @@ fn a_live_action_is_mounted_again() {
         "{ops:?}"
     );
 
-    // Any change to the row mounts a live action again.
+    // The same words keep it.
+    change_step(&signal, |step| step.title = "Other".into());
+    let ops = device.turn();
+    assert_eq!(device.find(Kind::Action, "Action 0"), bare);
+    assert!(
+        !ops.iter().any(|op| matches!(
+            op,
+            Op::Remove { .. }
+                | Op::Create {
+                    kind: Kind::Action,
+                    ..
+                }
+        )),
+        "{ops:?}"
+    );
+
+    // More actions add one without touching the first.
+    change_step(&signal, |step| step.actions = 2);
+    let ops = device.turn();
+    let second = device.find(Kind::Action, "Action 1");
+    assert_eq!(device.find(Kind::Action, "Action 0"), bare);
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Create { kind: Kind::Action, id } if *id == second)),
+        "{ops:?}"
+    );
+
+    // Fewer actions remove the last and keep the first.
+    change_step(&signal, |step| step.actions = 1);
+    assert_eq!(device.turn(), [Op::Remove { id: second }]);
+    assert_eq!(device.find(Kind::Action, "Action 0"), bare);
+    assert!(!device.has(Kind::Action, "Action 1"));
+}
+
+#[test]
+fn a_live_action_is_mounted_again() {
+    let signal = step_signal(true);
+    let mut device = step_device(&signal);
+    let live = device.find(Kind::Action, "Action 0");
+
     change_step(&signal, |step| step.title = "Other".into());
     let ops = device.turn();
     let again = device.find(Kind::Action, "Action 0");
-    assert_ne!(again, bare);
+    assert_ne!(again, live);
     assert!(
         ops.iter()
-            .any(|op| matches!(op, Op::Remove { id } if *id == bare)),
+            .any(|op| matches!(op, Op::Remove { id } if *id == live)),
         "{ops:?}"
     );
 }

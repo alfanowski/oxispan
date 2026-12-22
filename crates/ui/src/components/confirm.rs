@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferrux_protocol::{Kind, Prop};
 
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Field, Host, Mounted, update_props};
+use crate::host::{Describe, Host, Mounted};
 
 /// A question asked before an [`Action`](super::Action) is done.
 ///
@@ -31,36 +31,27 @@ impl Confirm {
         self
     }
 
-    fn fields(&self) -> [Field<'_>; 2] {
-        [
-            Field::Text(&self.title, Prop::Title),
-            self.detail
+    /// Whether both questions say the same, fixed, words.
+    pub(crate) fn says_same(&self, other: &Self) -> bool {
+        self.title.same(&other.title)
+            && self
+                .detail
                 .as_ref()
-                .map_or(Field::Absent, |detail| Field::Text(detail, Prop::Detail)),
-        ]
-    }
-
-    pub(crate) fn props(&self) -> Vec<Prop> {
-        self.fields()
-            .into_iter()
-            .filter_map(|field| field.prop())
-            .collect()
-    }
-
-    pub(crate) fn fixed(&self) -> bool {
-        self.fields().iter().all(Field::fixed)
-    }
-
-    pub(crate) fn update(&self, node: &mut Mounted, previous: &Self) {
-        update_props(node, &previous.props(), &self.props());
+                .map_or(other.detail.is_none(), |detail| {
+                    other
+                        .detail
+                        .as_ref()
+                        .is_some_and(|other| detail.same(other))
+                })
     }
 }
 
 impl Describe for Confirm {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Confirm);
-        for field in self.fields() {
-            field.bind(&mut node);
+        node.bind(&self.title, Prop::Title);
+        if let Some(detail) = &self.detail {
+            node.bind(detail, Prop::Detail);
         }
         node
     }
