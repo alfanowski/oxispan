@@ -418,19 +418,19 @@ impl Request {
             },
             SIGN_IN => Self::SignIn,
             PAY => {
-                let payment = Self::Pay {
-                    merchant: input.text_bounded(MAX_SHORT)?,
-                    label: input.text_bounded(MAX_SHORT)?,
-                    amount: input.number()?,
-                    currency: input.text_bounded(MAX_SHORT)?,
-                };
-                let Self::Pay { amount, .. } = &payment else {
-                    unreachable!("just built a payment")
-                };
-                if *amount < 0.0 {
+                let merchant = input.text_bounded(MAX_SHORT)?;
+                let label = input.text_bounded(MAX_SHORT)?;
+                let amount = input.number()?;
+                let currency = input.text_bounded(MAX_SHORT)?;
+                if amount < 0.0 {
                     return Err(DecodeError::Value);
                 }
-                payment
+                Self::Pay {
+                    merchant,
+                    label,
+                    amount,
+                    currency,
+                }
             }
             ADD_PASS => Self::AddPass {
                 file: File::read(input)?,
