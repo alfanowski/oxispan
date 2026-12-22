@@ -72,6 +72,10 @@ private fun signIn(nonce: String, session: AskSession, activity: ComponentActivi
             } catch (_: GoogleIdTokenParsingException) {
                 session.send(AskAnswer.Refused(Refusal.Failed))
                 return
+            } catch (_: Exception) {
+                // The credential data came from another process's provider.
+                session.send(AskAnswer.Refused(Refusal.Failed))
+                return
             }
             val id = google.id.takeIf { it.isNotBlank() }
                 ?: google.email?.takeIf { it.isNotBlank() }
