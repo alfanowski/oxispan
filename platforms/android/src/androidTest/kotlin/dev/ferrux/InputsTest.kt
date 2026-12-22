@@ -86,17 +86,34 @@ class InputsTest {
     }
 
     @Test
-    fun aPageSearchFollowsTypingAndBackEmptiesIt() {
+    fun aPageSearchOpensFromTheBarAndBackEmptiesIt() {
         launch {
             add(Op.Create(4, Kind.Search))
             add(Op.Place(2, 4, null))
         }
+        rule.onNode(hasText("Page")).assertExists()
+        rule.onNode(hasSetTextAction()).assertDoesNotExist()
+        val search = rule.activity.getString(android.R.string.search_go)
+        rule.onNode(hasContentDescription(search) and hasClickAction()).performClick()
+        rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextInput("notes")
         await(Event.TextEdited(4, "notes", 1))
         rule.waitForIdle()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         await(Event.TextEdited(4, "", 2))
         rule.onNode(hasSetTextAction() and hasText("notes")).assertDoesNotExist()
+        rule.onNode(hasText("Page")).assertExists()
+    }
+
+    @Test
+    fun aQueryAlreadyThereOpensTheSearch() {
+        launch {
+            add(Op.Create(4, Kind.Search))
+            add(Op.Place(2, 4, null))
+            add(Op.Write(4, "notes", 0))
+        }
+        rule.onNode(hasSetTextAction() and hasText("notes")).assertExists()
+        rule.onNode(hasText("Page")).assertDoesNotExist()
     }
 
     @Test
