@@ -1,9 +1,48 @@
 import UIKit
 
+/// Loads a picture from a source, once, for every view that shows one.
+@MainActor
+final class PictureLoader {
+    private var source: Source?
+    private var loading: Task<Void, Never>?
+    private(set) var image: UIImage?
+
+    /// Makes the picture at `source` current and returns what is ready now;
+    /// `show` receives the picture when it arrives. Another source cancels
+    /// the one on its way.
+    func load(_ source: Source?, show: @escaping (UIImage?) -> Void) -> UIImage? {
+        guard source != self.source else { return image }
+        self.source = source
+        loading?.cancel()
+        image = nil
+        switch source {
+        case .asset(let name):
+            image = UIImage(named: name)
+        case .url(let address):
+            guard let url = URL(string: address) else { return nil }
+            loading = Task { [weak self] in
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                      let image = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled
+                else { return }
+                self?.arrived(image, show)
+            }
+        case nil:
+            break
+        }
+        return image
+    }
+
+    private func arrived(_ image: UIImage, _ show: @escaping (UIImage?) -> Void) {
+        self.image = image
+        show(image)
+    }
+}
+
 /// A node in a section or a list. By itself it shows a row, an action or a text.
 class ItemCell: UICollectionViewListCell {
     private(set) weak var node: Node?
     private(set) weak var renderer: Renderer?
+    private let pictures = PictureLoader()
     private var tooltip: UIToolTipInteraction?
 
     final func show(_ node: Node, renderer: Renderer) {
@@ -14,20 +53,11 @@ class ItemCell: UICollectionViewListCell {
             .filter { $0.kind == .action && $0.props.enabled }
             .map { action in
                 UIAccessibilityCustomAction(name: action.props.title) { [weak self, weak action] _ in
-                    guard let self, let action, let controller = self.enclosingController else { return false }
+                    guard let self, let action, let controller = self.node?.controller else { return false }
                     self.renderer?.perform(action, from: controller, source: nil)
                     return true
                 }
             } : nil
-    }
-
-    private var enclosingController: UIViewController? {
-        var current = node
-        while let node = current {
-            if let owner = node.owner as? UIViewController { return owner }
-            current = node.parent
-        }
-        return nil
     }
 
     private func applyTip(_ tip: String?) {
@@ -52,7 +82,12 @@ class ItemCell: UICollectionViewListCell {
             node.kind == .row && node.parent?.kind == .section ? .valueCell() : .subtitleCell()
         content.text = props.title
         content.secondaryText = props.detail
-        content.image = props.symbol?.image
+        if let source = props.source {
+            content.image = pictures.load(source) { [weak self] image in self?.pictureArrived(image) }
+        } else {
+            _ = pictures.load(nil) { _ in }
+            content.image = props.symbol?.image
+        }
         if node.kind == .action {
             content.textProperties.color =
                 !props.enabled ? .tertiaryLabel : props.role == .destructive ? .systemRed : .tintColor
@@ -62,10 +97,18 @@ class ItemCell: UICollectionViewListCell {
         }
         contentConfiguration = content
         var accessories: [UICellAccessory] = props.opens ? [.disclosureIndicator()] : []
-        if let badge = props.badge, badge > 0 {
-            accessories.append(.label(text: "\(badge)"))
+        if let badge = props.badgeText {
+            accessories.append(.label(text: badge))
         }
         self.accessories = accessories
+    }
+
+    private func pictureArrived(_ image: UIImage?) {
+        guard let node, node.props.source != nil,
+              var content = contentConfiguration as? UIListContentConfiguration
+        else { return }
+        content.image = image
+        contentConfiguration = content
     }
 
     /// Its title, with `control` at the trailing edge.
@@ -157,15 +200,11 @@ final class MenuCell: ItemCell {
         button.configuration?.image = (props.symbol ?? .more).image
         button.configuration?.contentInsets.trailing = 0
         button.showsMenuAsPrimaryAction = true
-        if let renderer, let controller = enclosingController {
+        if let renderer, let controller = node.controller {
             button.menu = UIMenu(children: renderer.elements(of: node, in: controller) { [weak button] in button })
         }
         button.sizeToFit()
         show(props.title, with: button)
-    }
-
-    private var enclosingController: UIViewController? {
-        node?.parent?.parent?.owner as? UIViewController
     }
 }
 
@@ -280,9 +319,10 @@ final class FieldCell: FilledCell<UITextField>, UITextFieldDelegate {
 }
 
 final class ImageCell: FilledCell<UIImageView> {
-    private var source: Source?
-    private var loading: Task<Void, Never>?
+    private let pictures = PictureLoader()
     private var shape: NSLayoutConstraint?
+    private var shown: UIImage?
+    private var presented = false
 
     override func prepare() {
         content.contentMode = .scaleAspectFit
@@ -292,31 +332,20 @@ final class ImageCell: FilledCell<UIImageView> {
 
     override func configure(_ props: Props, _: Node) {
         content.accessibilityLabel = props.title
-        guard props.source != source else { return }
-        source = props.source
-        loading?.cancel()
-        present(nil)
-        switch props.source {
-        case .asset(let name): present(UIImage(named: name))
-        case .url(let address):
-            guard let url = URL(string: address) else { return }
-            loading = Task { [weak self] in
-                guard let (data, _) = try? await URLSession.shared.data(from: url),
-                      let image = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled
-                else { return }
-                self?.present(image)
-            }
-        case nil: break
-        }
+        present(pictures.load(props.source) { [weak self] image in self?.present(image) })
     }
 
     private func present(_ image: UIImage?) {
+        if presented && image === shown { return }
+        presented = true
+        shown = image
         content.image = image
         shape?.isActive = false
         let ratio = image.map { $0.size.height / max($0.size.width, 1) } ?? 0.5
-        shape = content.heightAnchor.constraint(equalTo: content.widthAnchor, multiplier: ratio)
-        shape?.priority = .required - 1
-        shape?.isActive = true
+        let shape = content.heightAnchor.constraint(equalTo: content.widthAnchor, multiplier: ratio)
+        shape.priority = .required - 1
+        shape.isActive = true
+        self.shape = shape
         invalidateIntrinsicContentSize()
     }
 }
@@ -327,6 +356,11 @@ final class GridCell: FilledCell<UIStackView> {
     private let label = UILabel()
     private let caption = UILabel()
     private let count = UILabel()
+    private let pictures = PictureLoader()
+    private var shape: NSLayoutConstraint?
+    private var width: NSLayoutConstraint?
+    private var shown: UIImage?
+    private var presented = false
 
     override func prepare() {
         content.axis = .vertical
@@ -341,14 +375,17 @@ final class GridCell: FilledCell<UIStackView> {
         label.adjustsFontForContentSizeCategory = true
         label.numberOfLines = 2
         label.textAlignment = .center
+        label.isAccessibilityElement = false
         caption.font = .preferredFont(forTextStyle: .footnote)
         caption.adjustsFontForContentSizeCategory = true
         caption.textColor = .secondaryLabel
         caption.numberOfLines = 2
         caption.textAlignment = .center
+        caption.isAccessibilityElement = false
         count.font = .preferredFont(forTextStyle: .caption1)
         count.adjustsFontForContentSizeCategory = true
         count.textColor = .secondaryLabel
+        count.isAccessibilityElement = false
         content.addArrangedSubview(picture)
         content.addArrangedSubview(label)
         content.addArrangedSubview(caption)
@@ -356,14 +393,54 @@ final class GridCell: FilledCell<UIStackView> {
     }
 
     override func configure(_ props: Props, _: Node) {
-        picture.image = props.symbol?.image
-        picture.isHidden = props.symbol == nil
+        if let source = props.source {
+            showPhoto(pictures.load(source) { [weak self] image in self?.showPhoto(image) })
+        } else {
+            _ = pictures.load(nil) { _ in }
+            shape?.isActive = false
+            shape = nil
+            width?.isActive = false
+            width = nil
+            shown = nil
+            presented = false
+            picture.setContentHuggingPriority(.required, for: .vertical)
+            picture.setContentCompressionResistancePriority(.defaultHigh, for: .vertical)
+            picture.image = props.symbol?.image
+            picture.isHidden = props.symbol == nil
+        }
         label.text = props.title
         caption.text = props.detail
         caption.isHidden = props.detail == nil
-        let shown = props.badge.flatMap { $0 > 0 ? "\($0)" : nil }
-        count.text = shown
-        count.isHidden = shown == nil
+        let badge = props.badgeText
+        count.text = badge
+        count.isHidden = badge == nil
+        isAccessibilityElement = true
+        accessibilityLabel = [props.title, props.detail]
+            .compactMap { $0 }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+        accessibilityValue = badge
+        accessibilityTraits = props.opens ? .button : []
+    }
+
+    private func showPhoto(_ image: UIImage?) {
+        if presented && image === shown { return }
+        presented = true
+        shown = image
+        picture.image = image
+        picture.isHidden = false
+        picture.setContentHuggingPriority(.defaultLow, for: .vertical)
+        picture.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        shape?.isActive = false
+        width?.isActive = false
+        let width = picture.widthAnchor.constraint(equalTo: content.widthAnchor)
+        width.isActive = true
+        let ratio = image.map { $0.size.height / max($0.size.width, 1) } ?? 0.5
+        let shape = picture.heightAnchor.constraint(equalTo: picture.widthAnchor, multiplier: ratio)
+        shape.priority = .required - 1
+        shape.isActive = true
+        self.width = width
+        self.shape = shape
     }
 }
 
@@ -380,15 +457,12 @@ final class ProgressCell: FilledCell<UIStackView> {
         label.font = .preferredFont(forTextStyle: .body)
         label.adjustsFontForContentSizeCategory = true
         label.isAccessibilityElement = false
-        bar.isAccessibilityElement = true
-        bar.accessibilityTraits.insert(.updatesFrequently)
     }
 
     override func configure(_ props: Props, _: Node) {
         let fraction = Float(min(max(props.amount, 0), 1))
         label.text = props.title
         bar.accessibilityLabel = props.title
-        bar.accessibilityValue = "\(Int((fraction * 100).rounded()))%"
         if bar.progress != fraction { bar.setProgress(fraction, animated: window != nil) }
     }
 }

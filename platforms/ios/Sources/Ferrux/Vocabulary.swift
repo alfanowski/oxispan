@@ -79,4 +79,7 @@ struct Props {
     var badge: Int?
     var refreshing: Bool?
     var tip: String?
+
+    /// The badge as it is written, or nothing for zero.
+    var badgeText: String? { badge.flatMap { $0 > 0 ? "\($0)" : nil } }
 }

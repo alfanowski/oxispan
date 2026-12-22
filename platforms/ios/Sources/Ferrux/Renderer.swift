@@ -86,9 +86,28 @@ final class Renderer: Owner {
     func elements(of menu: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> [UIMenuElement] {
         menu.children.map { element(for: $0, in: controller, source: source) }
     }
+
+    /// What a page shows when it has no content: a stand-in, perhaps with an action.
+    func standInConfiguration(_ node: Node, controller: UIViewController) -> UIContentUnavailableConfiguration {
+        guard node.kind != .loading else { return .loading() }
+        var content = UIContentUnavailableConfiguration.empty()
+        content.text = node.props.title
+        content.secondaryText = node.props.detail
+        if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
+        if let action = node.child(.action) {
+            content.button = .borderless()
+            content.button.title = action.props.title
+            content.button.image = action.props.symbol?.image
+            content.button.imagePadding = 6
+            content.buttonProperties.isEnabled = action.props.enabled
+            content.buttonProperties.primaryAction = element(for: action, in: controller) { nil } as? UIAction
+        }
+        return content
+    }
 }
 
 /// The few words that are the renderer's own, translated by the system.
 enum Words {
     static let cancel = Bundle(for: UIApplication.self).localizedString(forKey: "Cancel", value: "Cancel", table: nil)
+    static let dismiss = Bundle(for: UIApplication.self).localizedString(forKey: "Dismiss", value: "Dismiss", table: nil)
 }
