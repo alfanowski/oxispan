@@ -3,6 +3,7 @@
 mod action;
 mod choice;
 mod confirm;
+mod custom;
 mod date_picker;
 mod field;
 mod image;
@@ -21,6 +22,7 @@ mod toggle;
 pub use action::{Action, action};
 pub use choice::{Choice, choice};
 pub use confirm::{Confirm, confirm};
+pub use custom::{Custom, custom};
 pub use date_picker::{DatePicker, date_picker, time_picker};
 pub use field::{Field, field};
 pub use image::{Image, image};

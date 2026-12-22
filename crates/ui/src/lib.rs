@@ -36,6 +36,7 @@
 
 mod app;
 mod components;
+pub mod custom;
 mod dynamic;
 mod elsewhere;
 mod host;
