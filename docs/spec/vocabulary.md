@@ -84,44 +84,48 @@ the app. Each word is a short function; `share`, `compose_mail`, `compose_messag
 takes its title and times, with `.notes(..)` optional; `preview(first, rest)` needs a first
 file; `share` starts from one `ShareItem`.
 
-| Word | Means | Answer | iOS |
-| --- | --- | --- | --- |
-| `share` | Hand text, an address or files to another app | nothing | `UIActivityViewController` |
-| `browse` | Open an address in the system browser | nothing | `SFSafariViewController` |
-| `pick_media` | Pick photos or videos, up to a limit | files | `PHPickerViewController` |
-| `take_photo` | Take one picture with the camera | file | `UIImagePickerController` |
-| `pick_file` | Pick one or more files | files | `UIDocumentPickerViewController` |
-| `scan` | Scan pages with the camera | files | `VNDocumentCameraViewController` |
-| `compose_mail` | Write an email | nothing | `MFMailComposeViewController` |
-| `compose_message` | Write a message | nothing | `MFMessageComposeViewController` |
-| `pick_contact` | Pick one person from contacts | contact | `CNContactPickerViewController` |
-| `show_contact` | Show one person's contact card | nothing | `CNContactViewController` |
-| `add_event` | Add an event with a title, start, end and optional notes | nothing | `EKEventEditViewController` |
-| `preview` | Preview one or more files | nothing | `QLPreviewController` |
-| `sign_in` | Sign in with the system identity provider and the app's nonce | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` |
-| `add_pass` | Add a pass to the system wallet | nothing | `PKAddPassesViewController` |
-| `define` | Look a word up in the system dictionary | nothing | `UIReferenceLibraryViewController` |
-| `current_location` | Ask where the user is now | place | `CLLocationManager` |
-| `edit_video` | Edit a video | file | `UIVideoEditorController` |
-| `show_place` | Show a place in the system map | nothing | `MKMapItemDetailViewController` |
-| `look_around` | Look around a place | nothing | `MKLookAroundViewController` |
+| Word | Means | Answer | iOS | Android |
+| --- | --- | --- | --- | --- |
+| `share` | Hand text, an address or files to another app | nothing | `UIActivityViewController` | `ACTION_SEND`/`ACTION_SEND_MULTIPLE` in a chooser |
+| `browse` | Open an address in the system browser | nothing | `SFSafariViewController` | Custom Tabs, `http` and `https` only |
+| `pick_media` | Pick photos or videos, up to a limit | files | `PHPickerViewController` | The photo picker, limit respected |
+| `take_photo` | Take one picture with the camera | file | `UIImagePickerController` | `TakePicture` |
+| `pick_file` | Pick one or more files | files | `UIDocumentPickerViewController` | `OpenDocument`/`OpenMultipleDocuments` |
+| `scan` | Scan pages with the camera | files | `VNDocumentCameraViewController` | ML Kit document scanner, in the optional `scan` module |
+| `compose_mail` | Write an email | nothing | `MFMailComposeViewController` | `ACTION_SENDTO` with an encoded `mailto:` address |
+| `compose_message` | Write a message | nothing | `MFMessageComposeViewController` | `ACTION_SENDTO` with encoded `smsto:` recipients |
+| `pick_contact` | Pick one person from contacts | contact | `CNContactPickerViewController` | The API 37 Contact Picker, or a phone row picker on older systems |
+| `show_contact` | Show one person's contact card | nothing | `CNContactViewController` | `ACTION_VIEW` of the contact card |
+| `add_event` | Add an event with a title, start, end and optional notes | nothing | `EKEventEditViewController` | Calendar insert intent on `CalendarContract.Events` |
+| `preview` | Preview one or more files | nothing | `QLPreviewController` | `ACTION_VIEW` of one file |
+| `sign_in` | Sign in with the system identity provider and the app's nonce | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` | Credential Manager with Google, in the optional `sign-in` module |
+| `add_pass` | Add a pass to the system wallet | nothing | `PKAddPassesViewController` | `ACTION_VIEW` of the pass's own type |
+| `define` | Look a word up in the system dictionary | nothing | `UIReferenceLibraryViewController` | — |
+| `current_location` | Ask where the user is now | place | `CLLocationManager` | — |
+| `edit_video` | Edit a video | file | `UIVideoEditorController` | — |
+| `show_place` | Show a place in the system map | nothing | `MKMapItemDetailViewController` | — |
+| `look_around` | Look around a place | nothing | `MKLookAroundViewController` | — |
 
 An answer is one of `Done(answer)`, `Cancelled` or `Refused(Denied | Unavailable | Failed)`.
 Its payloads are a closed set: nothing, one file, files, contact, place and credential. A
 success payload whose shape does not match the request is refused as `Failed`, never guessed.
 A contact carries the identifier, name, phone numbers and postal addresses; a credential
-carries the identifier, optional name, email, token and authorization code.
+carries the identifier, optional name, email, token and authorization code. On Android the code
+is absent for Google sign-in, which gives an ID token.
 
 `define`, `current_location`, `edit_video`, `show_place` and `look_around` are only on iOS, so
 their requests still go through `ask`, which returns `OnlyOn<Action>` for them; the page must
-say with `elsewhere` or `nowhere_else` what the other system shows. `sign_in` uses Apple's own
-button wherever the action appears, in the bar and in a section alike. Collaboration, shared
-albums, games, identity and music subscription are left out: they need objects of the app's
-own. `pay` is not offered: a payment needs a server round trip and a design of its own
+say with `elsewhere` or `nowhere_else` what the other system shows. On Android a request with
+no screen answers `Refused(Unavailable)`. On iOS `sign_in` uses Apple's own button wherever the
+action appears, in the bar and in a section alike. On Android the screens that cannot report
+whether the user finished answer `Done(Nothing)` once they open. Collaboration, shared albums,
+games, identity and music subscription are left out: they need objects of the app's own. `pay`
+is not offered: a payment needs a server round trip and a design of its own
 ([decision 8](../decisions/0008-asking-the-system.md)).
 
-Files are copies in a directory of Ferrux's own inside the temporary directory, carried as
-paths with content type and original name, never as bytes in an event. [The system
+Files are copies in a directory of Ferrux's own (`temporaryDirectory/ferrux` on iOS,
+`cacheDir/ferrux` on Android, served there by the library's `FileProvider`), carried as paths
+with content type and original name, never as bytes in an event. [The system
 specification](system.md) says who owns and deletes them, and which usage descriptions must be
 in `Info.plist`.
 

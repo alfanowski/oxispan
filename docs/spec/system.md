@@ -33,10 +33,11 @@ meaning is refused, such as a place off the earth or a media limit of zero.
 Requests only one system has (`define`, `current_location`, `edit_video`, `show_place`,
 `look_around`) are still passed to `ask`: their request type carries the platform, so `ask`
 returns `OnlyOn<Action>` and the page says what the other system shows. `sign_in` takes the
-nonce the app chose and returns the credential with its authorization code. `show_contact`
-asks for contacts access before reading the card. `pick_contact` returns the person's phone
-numbers and postal addresses too. `add_event(title, start, end)` carries the title, start and
-end, with optional notes.
+nonce the app chose and returns the credential with its token and, when the system gives one,
+its authorization code. On iOS, `show_contact` asks for contacts access before reading the
+card; on Android it opens the system card without asking. `pick_contact` returns the person's
+phone numbers and postal addresses too. `add_event(title, start, end)` carries the title, start
+and end, with optional notes.
 `take_photo` and `edit_video` answer with one `File`; `pick_media`, `pick_file` and `scan`
 answer with `Vec<File>`. The full list and its answers are in
 [the vocabulary](vocabulary.md#asking-the-system).
@@ -51,15 +52,31 @@ once; an answer that arrives after its session is over is discarded together wit
 If the controller is already presenting something, the request answers `Refused(Unavailable)`
 instead of doing nothing.
 
+On Android the session lives in the renderer's view model, which outlives the activity. Each
+pending activity result is registered with the activity's `ActivityResultRegistry` under a key
+made from the `Ask` node's id, not from the activity instance, and is registered again when the
+activity is made again; the next instance attaches to the open sessions. A result that arrives
+after the process died is discarded, and the startup reset has already deleted its files. An
+answer whose session is gone or was already answered is discarded together with its files, and
+a session lets go of its activity when the activity is destroyed. A `Confirm` is asked first; a
+tap while the screen is open does nothing.
+
 ## Files
 
 Files never cross the wire as bytes. A file answer carries a path, a content type and the
 original name. Each copy has a unique name on disk; the path names it, and the original name is
 carried separately. The renderer moves or copies each picked file into a directory of Ferrux's
-own inside the temporary directory (`temporaryDirectory/ferrux` on iOS) and sends its path in
+own (`temporaryDirectory/ferrux` on iOS, `cacheDir/ferrux` on Android) and sends its path in
 the answer. A file the system has already copied for us (`asCopy: true`) is moved, not copied
 again. A photo taken with the camera is named `photo.jpg`; the unique name is the one on disk.
 JPEG encoding of a whole scan and file copies happen off the main thread.
+
+On Android a name or size coming from another app's provider is untrusted: a copy's path is a
+fresh unique name plus at most a short checked suffix, never built from the provider's name or
+size. A failed copy deletes its partial file and any copies already made for the same answer.
+The library declares a `FileProvider` of its own, with authority `${applicationId}.ferrux.files`,
+exposing only `cacheDir/ferrux`; sharing, previewing, passes and the camera reach files through
+it. The Android renderer never trusts an incoming `Intent` or `Uri`.
 
 Ownership is explicit:
 
@@ -76,10 +93,10 @@ Ownership is explicit:
   over, `Runtime::dispatch` deletes its files too. A handler that fails while copying files
   deletes the partial copies before answering `Refused(Failed)`.
 - **What was never delivered, or was left by a crash, is deleted at the next start.** At launch,
-  before the core starts, the iOS renderer removes the `ferrux` temporary directory and recreates
-  it empty (once per process). A process killed between copying and delivering, or between
-  delivery and the app moving the file away, leaves its files there and they are gone at the next
-  start.
+  before the core starts, the renderer empties its `ferrux` directory once per process: the
+  temporary directory on iOS, the cache directory on Android. A process killed between copying
+  and delivering, or between delivery and the app moving the file away, leaves its files there
+  and they are gone at the next start.
 
 Hence, if the page goes away while a system screen is open, the answer is dropped by the core
 and its files are deleted: the listener is gone with the node, and the core's dispatch path is
@@ -88,10 +105,10 @@ removes them.
 
 ## Usage descriptions
 
-The system kills an app presented with a missing usage description. Before presenting a screen
-that needs one, the iOS handler checks `Info.plist`; if the key is missing or its value is
-empty, it writes the exact key to the log, never the request, and answers `Refused(Unavailable)`
-without presenting.
+On iOS, the system kills an app presented with a missing usage description. Before presenting a
+screen that needs one, the iOS handler checks `Info.plist`; if the key is missing or its value
+is empty, it writes the exact key to the log, never the request, and answers
+`Refused(Unavailable)` without presenting.
 
 | Request | Key |
 | --- | --- |
@@ -99,24 +116,77 @@ without presenting.
 | `current_location` | `NSLocationWhenInUseUsageDescription` |
 | `show_contact` | `NSContactsUsageDescription` |
 
-`show_contact` also asks the system for contacts access when the app has not been granted it
-yet; a refusal answers `Refused(Denied)`. `pick_media` uses `PHPickerViewController`,
+On iOS, `show_contact` also asks the system for contacts access when the app has not been granted
+it yet; a refusal answers `Refused(Denied)`. `pick_media` uses `PHPickerViewController`,
 `pick_contact` uses `CNContactPickerViewController` and `add_event` uses
 `EKEventEditViewController`, none of which needs a usage description on current iOS.
 
-## Optional Swift products
+On Android the library adds no permission of its own and never asks for `READ_CONTACTS`.
+`pick_contact` uses the system Contact Picker on Android 17 (API 37) and later
+(`ContactsPickerSessionContract.ACTION_PICK_CONTACTS`), requesting the name, phone numbers and
+postal addresses; its session URI is read once without `READ_CONTACTS`. On older systems it picks
+a phone row (`ACTION_PICK` on `Phone.CONTENT_URI`) and reads that row's name and number without a
+permission, adding the person's other numbers and addresses only when the app already holds
+`READ_CONTACTS`. `show_contact` opens the system contact card without asking for contacts
+access. An app that declares `CAMERA` in its manifest must hold it before `take_photo`; when it
+is declared and not granted, the answer is `Refused(Denied)`. An app that does not declare it
+needs no camera permission for the capture intent.
 
-Linking PassKit, Contacts, EventKit, MapKit, CoreLocation, PhotosUI, VisionKit, MessageUI,
-AuthenticationServices or a similar framework affects App Store review and the app's privacy
-manifest. The `Ferrux` target therefore knows only the request and answer shapes, the `Registry`,
-the usage check and the file directory, plus the screens that need only UIKit, which is always
-linked. Each other system family is a separate optional Swift product whose type conforms to
-`Module` and registers its request handler into the renderer's `Registry`. An app names the
-modules it links in `FerruxApp.modules`. Each module is asked in turn for a request's screen and
-answers `nil` when it does not have one; a request whose family is not linked has no screen and
-answers `Refused(Unavailable)`. The products and an example are in
+## Android screens
+
+Android reports whether the user finished only for the pickers, the camera, the contacts picker
+and the scanner. Every screen that returns no result — `share`, `browse`, `compose_mail`,
+`compose_message`, `show_contact`, `add_event`, `preview` and `add_pass` — answers `Done(Nothing)`
+once it has opened, never an invented `Cancelled`. An intent nobody handles is
+`Refused(Unavailable)`.
+
+| Request | Android screen | What comes back |
+| --- | --- | --- |
+| `share` | `ACTION_SEND` or `ACTION_SEND_MULTIPLE` in a chooser, files through the `FileProvider` | `Nothing` once the chooser opens; `Failed` when there is nothing to share or a path is outside the directory |
+| `browse` | `CustomTabsIntent`, `http` and `https` only | `Nothing`; a bad address is `Failed`, no browser `Unavailable` |
+| `pick_media` | the photo picker, single or multiple with the limit respected | `Files`, or `Cancelled` when nothing is picked |
+| `take_photo` | `TakePicture` into a new file in `ferrux` | `File` named `photo.jpg`, or `Cancelled`; `Denied` when a declared `CAMERA` permission is not held |
+| `pick_file` | `OpenDocument` or `OpenMultipleDocuments` | `Files`, or `Cancelled` |
+| `scan` | optional `scan` module: ML Kit document scanner | `Files` named `scan-1.jpg` and up, or `Cancelled`; missing module or scanner is `Unavailable` |
+| `compose_mail` | `ACTION_SENDTO` with an encoded `mailto:` address, subject and body | `Nothing` |
+| `compose_message` | `ACTION_SENDTO` with encoded `smsto:` recipients and body | `Nothing` |
+| `pick_contact` | the API 37 Contact Picker, or a phone row picker on older systems | `Contact`, or `Cancelled` |
+| `show_contact` | `ACTION_VIEW` of the contact card | `Nothing` |
+| `add_event` | `ACTION_INSERT` on `CalendarContract.Events.CONTENT_URI` with title, start, end and notes | `Nothing`; the calendar app does not report whether it was saved |
+| `preview` | `ACTION_VIEW` of one file through the `FileProvider` | `Nothing`; more than one file is `Unavailable` because `ACTION_VIEW` shows one |
+| `sign_in` | optional `sign-in` module: Credential Manager with Google, the nonce passed through | `Credential` with Google's ID token in `token` and no authorization code (`code` is null); missing module or server client id is `Unavailable` |
+| `add_pass` | `ACTION_VIEW` of the pass through the `FileProvider`, with its own content type | `Nothing`; no wallet app is `Unavailable` |
+| `define`, `current_location`, `edit_video`, `show_place`, `look_around` | never shown on Android; the page shows their `Elsewhere` | `Refused(Unavailable)` if one reaches the wire |
+
+## Optional products and modules
+
+On iOS, linking PassKit, Contacts, EventKit, MapKit, CoreLocation, PhotosUI, VisionKit,
+MessageUI, AuthenticationServices or a similar framework affects App Store review and the app's
+privacy manifest. The `Ferrux` target therefore knows only the request and answer shapes, the
+`Registry`, the usage check and the file directory, plus the screens that need only UIKit, which
+is always linked. Each other system family is a separate optional Swift product whose type
+conforms to `Module` and registers its request handler into the renderer's `Registry`. An app
+names the modules it links in `FerruxApp.modules`. Each module is asked in turn for a request's
+screen and answers `nil` when it does not have one; a request whose family is not linked has no
+screen and answers `Refused(Unavailable)`. The products and an example are in
 [`platforms/ios/README.md`](../../platforms/ios/README.md#asking-the-system). `sign_in` uses
 Apple's own `ASAuthorizationAppleIDButton` wherever its action appears, in the bar and in a
-section alike; the button follows the appearance and is made again when that changes. `pay` is
-not offered: a payment needs a server round trip and a design of its own
+section alike; the button follows the appearance and is made again when that changes.
+
+On Android the core library carries every screen that needs neither Play services nor an extra
+permission; its files go through the core `FileProvider` and `browse` uses Custom Tabs. Two
+optional Gradle modules mirror the Swift products: `:ferrux-scan` registers `scan` (ML Kit
+document scanner) and `:ferrux-signin` registers `sign_in` (Credential Manager with Google). An
+app includes the module it links and names it in one line of `FerruxActivity`:
+
+```kotlin
+override val modules: List<Module> get() = listOf(AskScan, AskSignIn)
+```
+
+The renderer creates its own `Registry`, each module registers its `AskHandler`, and a request
+whose module is not linked answers `Refused(Unavailable)`. An app without either module carries
+no Play services. `sign_in` reads the server client id from the app manifest's meta-data
+`dev.ferrux.server_client_id`; a missing key logs the key, never the request, and answers
+`Refused(Unavailable)`. Android has no special sign-in button requirement. `pay` is not offered
+on either system: a payment needs a server round trip and a design of its own
 ([decision 8](../decisions/0008-asking-the-system.md)).

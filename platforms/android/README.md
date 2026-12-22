@@ -30,6 +30,7 @@ is what will say whether it works.
 | `Page` | Pages, sheets, and the lists inside them |
 | `Items`, `Actions` | One composable for each kind of item |
 | `Custom` | The item that holds an app's own drawing, and how it is read aloud |
+| `Ask`, `AskFiles`, `AskSystem`, `AskPeople`, `Registry` | The ask shape, its session, its files, the core system screens, and the one registration modules use |
 | `custom/Crossing`, `custom/Drawing` | What an app's own drawings and their bindings are made of |
 
 Beside the library there are two more things, each for who needs it:
@@ -37,6 +38,8 @@ Beside the library there are two more things, each for who needs it:
 | Where | What |
 | --- | --- |
 | `chart` | The drawing of the `ferrux-chart` crate, in a module of its own: an app without charts does not carry it |
+| `scan` | The ML Kit document scanner, for `scan`, in a module of its own: an app without it carries no Play services for scanning |
+| `sign-in` | Google sign-in through Credential Manager, for `sign_in`, in a module of its own |
 | `plugin` | The Gradle plugin `dev.ferrux.rust`, which builds an app's Rust side and writes its bindings |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
@@ -87,6 +90,40 @@ class MainActivity : FerruxActivity() {
 `dev.ferrux.custom`, because the names of JNI functions contain it. An app that shrinks its code has
 to keep the names of native methods, as the default Android rules do.
 
+## Asking the system
+
+The core library carries every ask screen that needs neither Play services nor an extra
+permission: `share`, `browse` (Custom Tabs, `http` and `https` only), `pick_media`, `take_photo`,
+`pick_file`, `compose_mail`, `compose_message`, `pick_contact`, `show_contact`, `add_event`,
+`preview` and `add_pass`. Permissions the app did not declare are never requested: `pick_contact`
+uses the API 37 Contact Picker, or a phone row picker on older systems, without `READ_CONTACTS`,
+and `take_photo` refuses with `Denied` only when the app declares `CAMERA` and does not hold it.
+Requests only iOS has answer `Refused(Unavailable)`.
+
+Files are copied off the main thread into `cacheDir/ferrux`, emptied once per process before the
+core starts. The library's `FileProvider` has authority `${applicationId}.ferrux.files` and
+serves only that directory. Names and sizes from another app's provider are never used to build
+a path.
+
+Two optional modules can be linked by the app, and named in one line of `FerruxActivity`:
+
+```kotlin
+import dev.ferrux.FerruxActivity
+import dev.ferrux.Module
+import dev.ferrux.askscan.AskScan
+import dev.ferrux.asksignin.AskSignIn
+
+class MainActivity : FerruxActivity() {
+    override val modules: List<Module> get() = listOf(AskScan, AskSignIn)
+}
+```
+
+The module projects are `platforms/android/scan` and `platforms/android/sign-in`. A request whose
+module is not linked answers `Refused(Unavailable)`. `sign-in` reads the Google server client id
+from the app manifest's meta-data `dev.ferrux.server_client_id` and passes the app's nonce to
+Google; missing meta-data logs the key, never the request, and answers `Refused(Unavailable)`.
+Google's flow returns an ID token and no authorization code, so `code` is absent.
+
 ## What an app brings
 
 - The Rust side in the package as `libferrux.so`. The plugin does it, once `rust { }` says the name of
@@ -109,4 +146,6 @@ License 2.0.
 
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
-in the settings. In the theatre it takes a seat, and goes through the values of the chart.
+in the settings. In the theatre it takes a seat, and goes through the values of the chart. The
+ask wire and session tests live in `src/test` and `src/androidTest` beside them and have not been
+run by the agent that wrote them.
