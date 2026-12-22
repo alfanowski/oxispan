@@ -18,19 +18,15 @@ final class PictureLoader {
         case .url(let address):
             show(nil)
             guard let url = URL(string: address) else { return }
-            loading = Task { [weak self] in
+            loading = Task {
                 guard let (data, _) = try? await URLSession.shared.data(from: url),
                       let image = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled
                 else { return }
-                self?.arrived(image, show)
+                show(image)
             }
         case nil:
             show(nil)
         }
-    }
-
-    private func arrived(_ image: UIImage, _ show: @escaping (UIImage?) -> Void) {
-        show(image)
     }
 }
 
