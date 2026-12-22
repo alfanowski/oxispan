@@ -3,7 +3,9 @@ package dev.ferrux.video
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +71,7 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     }
 
     @Composable
-    override fun Content(modifier: Modifier) {
+    override fun Content(modifier: Modifier, padding: PaddingValues) {
         val source = video.source
         val description = video.description
         val playing = video.playing
@@ -94,7 +96,7 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
             applyPlayback(p, playing)
         }
         if (!live || released) return
-        Box(modifier.fillMaxSize().semantics { contentDescription = description }) {
+        Box(modifier.fillMaxSize().padding(padding).semantics { contentDescription = description }) {
             val p = player
             if (p != null && hasSource) {
                 ContentFrame(player = p, modifier = Modifier.fillMaxSize())

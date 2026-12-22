@@ -59,10 +59,12 @@ internal class Renderer(
         checkNotNull(drawings[component]) { "nothing draws $component: `drawings` of the activity has to be `Drawings.all`" }
 
     /** The view word of [node], kept across compositions and turns. */
-    fun slot(node: Node): ViewSlot = views.getOrPut(node.id) { ViewSlot(registry.content(node, this)) }
+    fun slot(node: Node): ViewSlot = views.getOrPut(node.id) {
+        ViewSlot(registry.content(node, this)) { views.remove(node.id) }
+    }
 
     private fun forgotten(node: Node) {
-        views.remove(node.id)?.release()
+        views[node.id]?.forget()
     }
 
     /**

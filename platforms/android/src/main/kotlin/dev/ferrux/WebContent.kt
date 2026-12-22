@@ -21,7 +21,9 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,7 +96,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private var canGoBack by mutableStateOf(false)
 
     @Composable
-    override fun Content(modifier: Modifier) {
+    override fun Content(modifier: Modifier, padding: PaddingValues) {
         val props = node.props
         val live = active
         val message = failure
@@ -108,7 +110,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         }
         if (!live || released) return
         BackHandler(enabled = canGoBack) { webView?.goBack() }
-        Box(modifier.fillMaxSize()) {
+        Box(modifier.fillMaxSize().padding(padding)) {
             if (message == null || webView != null) {
                 key(version) {
                     AndroidView(

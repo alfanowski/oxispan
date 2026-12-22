@@ -68,7 +68,7 @@ internal fun Content(
     val filler = page.pageFiller()
     if (filler != null) {
         if (filler.kind in PageViewKinds) {
-            ViewContentHost(filler, renderer, modifier.fillMaxSize())
+            ViewContentHost(filler, renderer, modifier.fillMaxSize(), padding)
         } else {
             // The word's Elsewhere child stands in its place, as a lone page item.
             Box(modifier.fillMaxSize().padding(padding)) { Item(filler, renderer, Modifier.fillMaxWidth()) }

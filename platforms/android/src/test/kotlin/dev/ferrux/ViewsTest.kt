@@ -1,8 +1,10 @@
 package dev.ferrux
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,7 +13,7 @@ class ViewsTest {
     fun videoSaysWhatTheUserDidAndKeepsIt() {
         val node = Node(1, Kind.Video, Props(title = "A clip", source = Source.Url("https://example.com/clip.mp4")))
         val reported = mutableListOf<Boolean>()
-        val video: VideoProps = VideoDescription(node) { reported += it }
+        val video = VideoProps(node) { reported += it }
         assertEquals(Source.Url("https://example.com/clip.mp4"), video.source)
         assertEquals("A clip", video.description)
         assertFalse(video.playing)
@@ -40,17 +42,49 @@ class ViewsTest {
         )
         val node = tree.root.children.single()
         val chosen = mutableListOf<NodeId>()
-        val map: MapProps = MapDescription(node) { chosen += it }
+        val map = MapProps(node) { chosen += it }
         assertEquals("Places", map.description)
         val pins = map.pins
         assertEquals(listOf("First", "Second"), pins.map(PinProps::title))
         assertEquals(listOf(Symbol.Location, null), pins.map(PinProps::symbol))
         assertEquals(Coordinate(45.0, 9.0), pins.first().coordinate)
-        assertNotEquals(pins[0].key, pins[1].key)
+        assertEquals(listOf(2, 3), pins.map(PinProps::key))
 
         pins[0].chosen()
         pins[0].chosen()
         assertEquals(listOf(2, 2), chosen)
         assertEquals(listOf("First", "Second"), map.pins.map(PinProps::title))
+    }
+
+    private class Probe : ViewContent {
+        val calls = mutableListOf<String>()
+
+        @Composable
+        override fun Content(modifier: Modifier, padding: PaddingValues) {}
+
+        override fun pause() { calls += "pause" }
+
+        override fun resume() { calls += "resume" }
+
+        override fun release() { calls += "release" }
+    }
+
+    @Test
+    fun forgottenSlotIsReleasedWhenItsLastHolderGoes() {
+        val probe = Probe()
+        val slot = ViewSlot(probe)
+        slot.show()
+        slot.forget()
+        assertEquals(emptyList<String>(), probe.calls)
+        slot.hide()
+        assertEquals(listOf("release"), probe.calls)
+    }
+
+    @Test
+    fun forgottenSlotNobodyShowsIsReleasedAtOnce() {
+        val probe = Probe()
+        val slot = ViewSlot(probe)
+        slot.forget()
+        assertEquals(listOf("release"), probe.calls)
     }
 }

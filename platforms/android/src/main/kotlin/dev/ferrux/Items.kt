@@ -592,7 +592,7 @@ internal fun StandIn(state: Node, renderer: Renderer, modifier: Modifier) {
 
 /** The stand-in for something that could not be shown, with an optional way out of it. */
 @Composable
-internal fun Unavailable(
+fun Unavailable(
     title: String,
     detail: String? = null,
     modifier: Modifier = Modifier,

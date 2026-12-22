@@ -48,9 +48,9 @@ class Registry internal constructor(modules: List<Module>) {
 
     internal fun content(node: Node, renderer: Renderer): ViewContent = when (node.kind) {
         Kind.Web -> web(node, renderer)
-        Kind.Video -> video?.invoke(VideoDescription(node) { renderer.send(Event.Played(node.id, it)) })
+        Kind.Video -> video?.invoke(VideoProps(node) { renderer.send(Event.Played(node.id, it)) })
             ?: error("Ferrux: Video has no view; link the `video` module and write `override val modules get() = listOf(VideoViews)` in FerruxActivity")
-        Kind.Map -> map?.invoke(MapDescription(node) { renderer.send(Event.Activated(it)) })
+        Kind.Map -> map?.invoke(MapProps(node) { renderer.send(Event.Activated(it)) })
             ?: error("Ferrux: Map has no view; link the `map` module and write `override val modules get() = listOf(MapViews)` in FerruxActivity")
         else -> error("Ferrux: a ${node.kind} is not a view")
     }
