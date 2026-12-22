@@ -23,7 +23,7 @@ confirmed or corrected when its component is built.
 | `App` | The application | `UIWindow` | `ComponentActivity` | |
 | `Tabs` | Top-level destinations | `UITabBarController` | `NavigationBar` | |
 | `Stack` | Pages on top of each other | `UINavigationController` | Navigation | |
-| `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn` | |
+| `Page` | One screen of content | `UICollectionViewController` or the filling view | `Scaffold`, `LazyColumn` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
 ### Content
@@ -75,9 +75,16 @@ without them is unfinished.
 | `LinkPreview` | A rich preview of a link | `LPLinkView` | — |
 | `Drawing` | A drawing | `PKCanvasView` | — |
 
-A `Map` holds keyed pins, each with a validated `Coordinate`, a title and a symbol. A `Web`
-keeps the hosts it is told inside and opens every other link in the browser. A `Video` reports
-when the user starts or stops it; a `Drawing` reports a finished stroke.
+A `Map` holds keyed pins, each with a validated `Coordinate`, a title and a symbol; choosing one
+reports it, every time it is chosen. A `Web` keeps the host of its address and any additional
+hosts (`keep_inside`) inside; an outside link opens in the browser only when it is http(s) and
+the user followed it. `persistent` keeps its cookies and data across pages. A `Video` reports
+when the user starts or stops it; a `Drawing` reports a finished stroke, and one that would make
+the drawing larger than the limit is undone and said so to the user.
+
+`Web`, `Video`, `Map` and `Drawing` can sit in a section, or fill a page: a page that holds one
+gives it all its room, edge to edge under the bars, without a collection view. A link preview is
+an item of a section.
 
 `LinkPreview` and `Drawing` exist only on iOS. They return `OnlyOn`, so a page says what the
 other system shows with `elsewhere` or `nowhere_else`.
@@ -103,8 +110,9 @@ an accent colour, icons and little else. Never through a page.
   and when it fails.
 - A `failed` state takes an action. A failure with nothing to do about it is a dead end.
 - An `image` takes a description. For whoever cannot see it, that is the picture.
-- A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections and
-  lists, offers actions and menus, and can present a sheet. Nothing else nests.
+- A `Section` holds single items: rows, text, inputs, actions and views. A `Page` holds sections
+  and lists, or one of `Web`, `Video`, `Map` and `Drawing` filling it; it offers actions and
+  menus, and can present a sheet. Nothing else nests.
 
 ## When something is missing
 

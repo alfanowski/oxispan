@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use ferrux_protocol::Kind;
 
-use crate::components::SectionContent;
+use crate::components::{PageContent, SectionContent};
 use crate::host::{Describe, Host, Mounted};
 
 /// A component that only one system has, before it says what the other shows.
@@ -21,7 +21,8 @@ impl<T> OnlyOn<T> {
     }
 
     /// Changes the component, for the options of its own.
-    pub fn map(self, change: impl FnOnce(T) -> T) -> Self {
+    #[expect(dead_code, reason = "the words only one system has will use it")]
+    pub(crate) fn map(self, change: impl FnOnce(T) -> T) -> Self {
         Self(change(self.0))
     }
 
@@ -50,6 +51,8 @@ pub struct Native<T> {
 }
 
 impl<T: SectionContent> SectionContent for Native<T> {}
+
+impl<T: PageContent> PageContent for Native<T> {}
 
 impl<T: Describe> Describe for Native<T> {
     fn mount(&self, host: &Rc<Host>) -> Mounted {

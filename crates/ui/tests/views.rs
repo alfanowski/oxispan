@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use device::Device;
 use ferrux::{
-    Coordinate, Drawing, Signal, Source, Symbol, drawing, link_preview, map, page, pin, section,
-    text, video, web,
+    Coordinate, Drawing, Signal, Source, Symbol, drawing, field, link_preview, map, page, pin,
+    section, text, video, web,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -31,7 +31,8 @@ fn a_web_view_keeps_its_host_inside_and_hears_navigation() {
     );
     assert_eq!(
         device.prop(id, PropKey::Hosts),
-        Some(&Prop::Hosts(vec!["example.com".into()]))
+        None,
+        "the host of the address is the renderer's, not a rule sent by the core"
     );
     assert_eq!(
         device.prop(id, PropKey::Persistent),
@@ -47,14 +48,14 @@ fn a_web_view_keeps_its_host_inside_and_hears_navigation() {
 }
 
 #[test]
-fn a_web_view_can_name_its_hosts_and_keep_its_session() {
+fn a_web_view_names_only_its_additional_hosts_and_persists() {
     let address = Signal::new("https://example.com".to_owned());
     let mut device = Device::page(
         page("P").content(
             section().item(
                 web(address.clone())
                     .keep_inside(["Example.com", "docs.example.com"])
-                    .lasting_session(),
+                    .persistent(),
             ),
         ),
     );
@@ -80,22 +81,14 @@ fn a_web_view_can_name_its_hosts_and_keep_its_session() {
             prop: Prop::Address(value),
         } if *changed == id && value == "https://notes.example.org/a"
     )));
-}
-
-#[test]
-fn a_web_view_follows_the_host_of_its_address() {
-    let address = Signal::new("https://example.com/start".to_owned());
-    let mut device = Device::page(page("P").content(section().item(web(address.clone()))));
-    let id = device.find(Kind::Web, "");
-    address.set("https://notes.example.org/next".into());
-    let ops = device.turn();
-    assert!(ops.iter().any(|op| matches!(
-        op,
-        Op::Set {
-            id: changed,
-            prop: Prop::Hosts(hosts),
-        } if *changed == id && hosts == &["notes.example.org"]
-    )));
+    assert_eq!(
+        device.prop(id, PropKey::Hosts),
+        Some(&Prop::Hosts(vec![
+            "example.com".into(),
+            "docs.example.com".into()
+        ])),
+        "moving to another address does not rewrite the additional hosts"
+    );
 }
 
 #[test]
@@ -226,6 +219,112 @@ fn a_link_preview_carries_its_address_and_what_stands_in_for_it() {
     address.set("https://example.org".into());
     let prop = Prop::Address("https://example.org".into());
     assert_eq!(device.turn(), [Op::Set { id, prop }]);
+}
+
+#[test]
+fn views_can_fill_a_page() {
+    let ink = Signal::new(Drawing::empty());
+    let places = Signal::new(Vec::<String>::new());
+    let pages = [
+        (
+            "Web",
+            Kind::Web,
+            "",
+            page("Web").content(web("https://example.com")),
+        ),
+        (
+            "Video",
+            Kind::Video,
+            "A clip",
+            page("Video").content(video(
+                Source::Url("https://example.com/clip.mp4".into()),
+                "A clip",
+            )),
+        ),
+        (
+            "Map",
+            Kind::Map,
+            "Places",
+            page("Map").content(map("Places", &places, String::clone, |_| {
+                unreachable!("no places")
+            })),
+        ),
+        (
+            "Drawing",
+            Kind::Drawing,
+            "Sketch",
+            page("Drawing").content(drawing("Sketch", &ink).nowhere_else()),
+        ),
+    ];
+    for (title, kind, content_title, page) in pages {
+        let device = Device::page(page);
+        let content = device.find(kind, content_title);
+        let page = device.find(Kind::Page, title);
+        assert!(
+            device
+                .screen
+                .view(page)
+                .is_some_and(|view| view.children().contains(&content)),
+            "{kind:?} is not directly under the page"
+        );
+    }
+}
+
+#[test]
+fn a_field_and_a_canvas_share_the_revision_rule() {
+    let name = Signal::new(String::new());
+    let ink = Signal::new(Drawing::empty());
+    let mut device = Device::page(
+        page("P").content(
+            section()
+                .item(field("Name", &name))
+                .item(drawing("Sketch", &ink).nowhere_else()),
+        ),
+    );
+
+    let field = device.find(Kind::Field, "Name");
+    assert_eq!(
+        device.send(&Event::TextEdited {
+            id: field,
+            text: "Ada".into(),
+            revision: 3,
+        }),
+        []
+    );
+    name.set("Grace".into());
+    assert_eq!(
+        device.turn(),
+        [Op::Set {
+            id: field,
+            prop: Prop::Text {
+                value: "Grace".into(),
+                revision: 3,
+            },
+        }]
+    );
+
+    let canvas = device.find(Kind::Drawing, "Sketch");
+    let stroke = Drawing::new(vec![1, 2]).unwrap();
+    assert_eq!(
+        device.send(&Event::Drawn {
+            id: canvas,
+            drawing: stroke.clone(),
+            revision: 4,
+        }),
+        []
+    );
+    let next = Drawing::new(vec![3]).unwrap();
+    ink.set(next.clone());
+    assert_eq!(
+        device.turn(),
+        [Op::Set {
+            id: canvas,
+            prop: Prop::Drawing {
+                value: next,
+                revision: 4,
+            },
+        }]
+    );
 }
 
 #[test]

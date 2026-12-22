@@ -86,7 +86,7 @@ pub enum Prop {
     Address(String),
     /// The hosts a web view keeps inside; everything else opens in the browser.
     Hosts(Vec<String>),
-    /// Whether a web view's session must outlast its page.
+    /// Whether a web view's cookies and data outlast its page.
     Persistent(bool),
     /// Whether a video is playing.
     Playing(bool),

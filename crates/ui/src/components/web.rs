@@ -13,19 +13,20 @@ type Navigate = Rc<dyn Fn(&str)>;
 pub struct Web {
     address: Dynamic<String>,
     hosts: Option<Vec<String>>,
-    session: bool,
+    persistent: bool,
     on_navigate: Option<Navigate>,
 }
 
 /// A web view at `address`.
 ///
 /// Links to the host of `address` stay inside; every other link opens in the
-/// browser. [`keep_inside`](Self::keep_inside) names the hosts instead.
+/// browser. [`keep_inside`](Web::keep_inside) names additional hosts that stay
+/// inside as well.
 pub fn web(address: impl Into<Dynamic<String>>) -> Web {
     Web {
         address: address.into(),
         hosts: None,
-        session: false,
+        persistent: false,
         on_navigate: None,
     }
 }
@@ -39,8 +40,8 @@ impl Web {
         self
     }
 
-    /// The hosts that stay inside the web view; every other opens in the
-    /// browser.
+    /// Additional hosts that stay inside the web view; every other opens in
+    /// the browser. The host of `address` always stays inside.
     #[must_use]
     pub fn keep_inside(mut self, hosts: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.hosts = Some(
@@ -56,23 +57,10 @@ impl Web {
     /// Keeps cookies and data across pages, instead of a private store that
     /// goes away with them.
     #[must_use]
-    pub fn lasting_session(mut self) -> Self {
-        self.session = true;
+    pub fn persistent(mut self) -> Self {
+        self.persistent = true;
         self
     }
-}
-
-/// The host of `address`, when it names one.
-fn host_of(address: &str) -> Option<String> {
-    let rest = address.trim().split_once("://")?.1;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority.rsplit('@').next()?;
-    let host = if let Some(literal) = authority.strip_prefix('[') {
-        literal.split(']').next()?
-    } else {
-        authority.split(':').next()?
-    };
-    (!host.is_empty()).then(|| host.to_ascii_lowercase())
 }
 
 impl Describe for Web {
@@ -81,14 +69,8 @@ impl Describe for Web {
         node.bind(&self.address, Prop::Address);
         if let Some(hosts) = &self.hosts {
             node.set(Prop::Hosts(hosts.clone()));
-        } else {
-            let address = self.address.clone();
-            let hosts = Dynamic::Live(Rc::new(move || {
-                host_of(&address.get()).into_iter().collect()
-            }));
-            node.bind(&hosts, Prop::Hosts);
         }
-        node.set(Prop::Persistent(self.session));
+        node.set(Prop::Persistent(self.persistent));
         if let Some(on_navigate) = &self.on_navigate {
             let on_navigate = Rc::clone(on_navigate);
             node.listen(move |event| {

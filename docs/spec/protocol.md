@@ -84,23 +84,41 @@ The words the system draws have these tags: `Web` 70, `Video` 71, `Map` 72,
 | Property | Says |
 | --- | --- |
 | `Address` | Where a web view or link preview goes |
-| `Hosts` | The hosts a web view keeps inside; every other link opens in the browser |
-| `Persistent` | Whether a web view keeps its cookies and data across pages |
+| `Hosts` | The additional hosts a web view keeps inside, beside the host of `Address` |
+| `Persistent` | Whether a web view keeps its cookies and data across pages (`persistent`) |
 | `Playing` | Whether a video is playing |
 | `Coordinate` | Where a pin stands: latitude within `[-90, 90]`, longitude within `[-180, 180]`, both finite |
 | `Drawing` | A bounded drawing and the last `Drawn` revision the core had seen |
 
-A web navigation is decided in the renderer from `Hosts`, because the core cannot answer
-while WebKit waits. Links outside open in the browser; links inside report `Navigated`.
+A web navigation is decided in the renderer from `Hosts` and the host of `Address`, because the
+core cannot answer while WebKit waits. The renderer parses the address it loads with the
+system's own URL parser. Sub-frames stay inside. In the main frame, an http(s) address whose
+host is inside stays inside; an outside host opens in the browser only when it is http(s) and
+the user followed a link; everything else is cancelled. A link asking for a new window stays in
+the main frame when it is inside and follows the same outside rule otherwise.
+
+A redirect is asked again on its destination with the navigation type of the navigation it came
+from. A redirect from a link the user followed to an outside host opens in the browser; a
+redirect from a script, form, history or reload to an outside host is cancelled. Inside
+redirects are allowed.
+
+When a page cannot load, or its web process ends, the renderer shows the system's unavailable
+state with a way to try again; after `webViewWebContentProcessDidTerminate` it reloads. What the
+renderer pauses to save power is not reported as `Played`: only the user's play and pause are.
 
 A coordinate that is not on the Earth is refused when it is built and when it is read
 (`Coordinate`). A drawing is at most `Drawing::MAX_BYTES` (1 MiB), and a longer one is
 refused (`TooLarge`). Like text, a drawing carries a revision: the renderer owns the canvas
-while a stroke is under way and drops a write older than its last `Drawn`.
+while a stroke is under way and drops a write older than its last `Drawn`. A stroke that would
+take the drawing past the limit is undone and the user is told; the core never receives one
+that is too large.
 
 A map's places are `Pin` children, reconciled by key like a list's rows. Choosing one sends
-`Activated` for the pin. The visible region is the renderer's: it fits the places at first
-and then belongs to the user.
+`Activated` for the pin, every time it is chosen. The visible region is the renderer's: it fits
+the places at first and then belongs to the user.
+
+`Web`, `Video`, `Map` and `Drawing` may also be the only content of a `Page`: the page gives
+them its whole room without a collection view.
 
 ## Bytes
 

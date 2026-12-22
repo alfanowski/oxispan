@@ -138,6 +138,45 @@ impl Mounted {
         }));
     }
 
+    /// Keeps an edited value equal to `signal` both ways, with revisions.
+    ///
+    /// `say` is the property for a value and the last revision the core had
+    /// seen. `hear` is the value and revision an event brings: the renderer
+    /// already shows that value, so it is not sent back.
+    pub(crate) fn edit<T>(
+        &mut self,
+        signal: &Signal<T>,
+        say: impl Fn(T, u64) -> Prop + 'static,
+        hear: impl Fn(&Event) -> Option<(T, u64)> + 'static,
+    ) where
+        T: Clone + PartialEq + Default + 'static,
+    {
+        let shown = Rc::new(RefCell::new((T::default(), 0_u64)));
+        self.listen({
+            let (shown, signal) = (Rc::clone(&shown), signal.clone());
+            move |event| {
+                if let Some((value, revision)) = hear(event) {
+                    shown.replace((value.clone(), revision));
+                    signal.set(value);
+                }
+            }
+        });
+
+        let (host, id, signal) = (Rc::clone(&self.host), self.id, signal.clone());
+        self.keep(Effect::new(move || {
+            let mut shown = shown.borrow_mut();
+            signal.with(|value| {
+                if *value != shown.0 {
+                    shown.0.clone_from(value);
+                    host.push(Op::Set {
+                        id,
+                        prop: say(value.clone(), shown.1),
+                    });
+                }
+            });
+        }));
+    }
+
     /// Ties `effect` to the life of this node.
     pub(crate) fn keep(&mut self, effect: Effect) {
         self.effects.push(effect);

@@ -1,8 +1,7 @@
-use std::cell::RefCell;
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal};
-use ferrux_protocol::{Event, Kind, Op, Prop, Purpose};
+use ferrux_core::Signal;
+use ferrux_protocol::{Event, Kind, Prop, Purpose};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
@@ -37,55 +36,19 @@ impl Field {
     }
 }
 
-/// What the core knows the renderer to be showing.
-#[derive(Default)]
-struct Shown {
-    text: String,
-    revision: u64,
-}
-
 impl Describe for Field {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Field);
         node.bind(&self.title, Prop::Title);
         node.set(Prop::Purpose(self.purpose));
-
-        let shown = Rc::new(RefCell::new(Shown::default()));
-        node.listen({
-            let (shown, text) = (Rc::clone(&shown), self.text.clone());
-            move |event| {
-                let Event::TextEdited {
-                    text: typed,
-                    revision,
-                    ..
-                } = event
-                else {
-                    return;
-                };
-                shown.replace(Shown {
-                    text: typed.clone(),
-                    revision: *revision,
-                });
-                text.set(typed.clone());
-            }
-        });
-
-        let (host, id, text) = (Rc::clone(host), node.id, self.text.clone());
-        node.keep(Effect::new(move || {
-            let mut shown = shown.borrow_mut();
-            text.with(|text| {
-                if *text != shown.text {
-                    shown.text.clone_from(text);
-                    host.push(Op::Set {
-                        id,
-                        prop: Prop::Text {
-                            value: text.clone(),
-                            revision: shown.revision,
-                        },
-                    });
-                }
-            });
-        }));
+        node.edit(
+            &self.text,
+            |value, revision| Prop::Text { value, revision },
+            |event| match event {
+                Event::TextEdited { text, revision, .. } => Some((text.clone(), *revision)),
+                _ => None,
+            },
+        );
         node
     }
 }

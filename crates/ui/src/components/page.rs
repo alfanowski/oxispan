@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
-use super::{Action, List, Menu, Section};
+use super::{Action, Canvas, List, Map, Menu, Section, Video, Web};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -12,6 +12,15 @@ pub trait PageContent: Describe {}
 
 impl PageContent for List {}
 impl PageContent for Section {}
+impl PageContent for Web {}
+impl PageContent for Video {}
+impl<T, K> PageContent for Map<T, K>
+where
+    T: Clone + PartialEq + 'static,
+    K: Clone + Eq + std::hash::Hash + 'static,
+{
+}
+impl PageContent for Canvas {}
 
 /// What a [`Page`] can offer to do.
 pub trait PageAction: Describe {}
