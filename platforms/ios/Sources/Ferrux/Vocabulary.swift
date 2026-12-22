@@ -5,6 +5,22 @@ import UIKit
 enum Kind: UInt8 {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
+    case editor = 26, search = 27, stepper = 28, rangeSlider = 29, dateRange = 30, calendar = 31
+    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35, paste = 38
+
+    /// Whether iOS has a native component for this word. A word it lacks shows
+    /// the child of its `Elsewhere`, through the one rule in `Node.presented`.
+    var hasIOSComponent: Bool {
+        switch self {
+        case .app, .tabs, .stack, .page, .sheet, .section, .list, .row, .text, .image, .field,
+             .toggle, .choice, .datePicker, .slider, .action, .menu, .confirm, .loading, .empty,
+             .failed, .editor, .search, .stepper, .calendar, .colorPicker, .fontPicker, .filters,
+             .tokens, .paste:
+            true
+        default:
+            false
+        }
+    }
 }
 
 enum Role: UInt8 {
@@ -57,6 +73,30 @@ enum Source: Equatable {
     case url(String)
 }
 
+/// A day of the Gregorian calendar, as the protocol speaks of it.
+struct Day: Hashable, Sendable {
+    var year: Int
+    var month: Int
+    var day: Int
+}
+
+struct Span: Equatable, Sendable {
+    var from: Double
+    var to: Double
+}
+
+struct Period: Equatable, Sendable {
+    var from: Day
+    var to: Day
+}
+
+/// An opaque sRGB colour.
+struct Color: Equatable, Sendable {
+    var red: UInt8
+    var green: UInt8
+    var blue: UInt8
+}
+
 /// What a node says about itself, one field per property.
 struct Props {
     var title = ""
@@ -67,7 +107,7 @@ struct Props {
     var opens = false
     var purpose = Purpose.plain
     var text = ""
-    var on = false
+    var on: Bool?
     var options: [String] = []
     var selected: Int?
     var moment: Moment?
@@ -75,4 +115,11 @@ struct Props {
     var step: Double?
     var amount = 0.0
     var source: Source?
+    var span: Span?
+    var period: Period?
+    var marked: [Day] = []
+    var color: Color?
+    var font = ""
+    var chosen: [Int] = []
+    var tokens: [String] = []
 }

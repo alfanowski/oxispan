@@ -99,6 +99,14 @@ private struct Reader {
         return .date(year: try integer(), month: Int(try byte()), day: Int(try byte()))
     }
 
+    mutating func day() throws(WireError) -> Day {
+        Day(year: try integer(), month: Int(try byte()), day: Int(try byte()))
+    }
+
+    mutating func color() throws(WireError) -> Color {
+        Color(red: try byte(), green: try byte(), blue: try byte())
+    }
+
     mutating func op() throws(WireError) -> Op {
         let tag = try byte()
         switch tag {
@@ -141,6 +149,30 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 18:
+            let (from, to) = (try number(), try number())
+            return .set(id) { $0.span = Span(from: from, to: to) }
+        case 19:
+            let (from, to) = (try day(), try day())
+            return .set(id) { $0.period = Period(from: from, to: to) }
+        case 20:
+            var marked: [Day] = []
+            for _ in 0..<(try integer()) { marked.append(try day()) }
+            return .set(id) { [marked] in $0.marked = marked }
+        case 21:
+            let color = try color()
+            return .set(id) { $0.color = color }
+        case 22:
+            let font = try text()
+            return .set(id) { $0.font = font }
+        case 23:
+            var chosen: [Int] = []
+            for _ in 0..<(try integer()) { chosen.append(try integer()) }
+            return .set(id) { [chosen] in $0.chosen = chosen }
+        case 40:
+            var tokens: [String] = []
+            for _ in 0..<(try integer()) { tokens.append(try text()) }
+            return .set(id) { [tokens] in $0.tokens = tokens }
         default: throw .unknown("property", key)
         }
     }
@@ -154,6 +186,13 @@ private struct Reader {
         case 5: return { $0.opens = blank.opens }
         case 10: return { $0.selected = nil }
         case 13: return { $0.amount = blank.amount }
+        case 18: return { $0.span = nil }
+        case 19: return { $0.period = nil }
+        case 20: return { $0.marked = [] }
+        case 21: return { $0.color = nil }
+        case 22: return { $0.font = "" }
+        case 23: return { $0.chosen = [] }
+        case 40: return { $0.tokens = [] }
         default: throw .unknown("property to clear", key)
         }
     }
@@ -168,6 +207,13 @@ enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case spanned(NodeId, Double, Double)
+    case periodPicked(NodeId, Day, Day)
+    case chosen(NodeId, [Int])
+    case tokensEdited(NodeId, [String])
+    case colorPicked(NodeId, Color)
+    case fontPicked(NodeId, String)
+    case pasted(NodeId, String)
 
     var bytes: [UInt8] {
         var out = Writer()
@@ -196,6 +242,31 @@ enum Event {
         case .slid(let id, let amount):
             out.start(6, id)
             withUnsafeBytes(of: amount.bitPattern.littleEndian) { out.bytes += $0 }
+        case .spanned(let id, let from, let to):
+            out.start(8, id)
+            out.number(from)
+            out.number(to)
+        case .periodPicked(let id, let from, let to):
+            out.start(9, id)
+            out.day(from)
+            out.day(to)
+        case .chosen(let id, let indexes):
+            out.start(10, id)
+            out.varint(UInt64(indexes.count))
+            for index in indexes { out.varint(UInt64(clamping: index)) }
+        case .tokensEdited(let id, let tokens):
+            out.start(11, id)
+            out.varint(UInt64(tokens.count))
+            for token in tokens { out.text(token) }
+        case .colorPicked(let id, let color):
+            out.start(12, id)
+            out.bytes += [color.red, color.green, color.blue]
+        case .fontPicked(let id, let family):
+            out.start(13, id)
+            out.text(family)
+        case .pasted(let id, let text):
+            out.start(14, id)
+            out.text(text)
         }
         return out.bytes
     }
@@ -216,5 +287,20 @@ private struct Writer {
             value >>= 7
         }
         bytes.append(UInt8(value))
+    }
+
+    mutating func number(_ value: Double) {
+        withUnsafeBytes(of: value.bitPattern.littleEndian) { bytes += $0 }
+    }
+
+    mutating func text(_ text: String) {
+        varint(UInt64(text.utf8.count))
+        bytes += text.utf8
+    }
+
+    mutating func day(_ day: Day) {
+        varint(UInt64(clamping: day.year))
+        bytes.append(UInt8(clamping: day.month))
+        bytes.append(UInt8(clamping: day.day))
     }
 }

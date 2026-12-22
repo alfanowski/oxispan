@@ -17,6 +17,13 @@ final class Renderer: Owner {
 
     func send(_ event: Event) { core?.send(event) }
 
+    /// Reports an edit under the field's own revision count.
+    func textEdited(_ node: Node, _ text: String) {
+        node.edits += 1
+        node.props.text = text
+        send(.textEdited(node.id, text, revision: node.edits))
+    }
+
     func update(_ changes: Changes) {
         guard changes.arranged.contains(tree.root.id), let node = tree.root.children.first(where: { _ in true })
         else { return }
@@ -36,6 +43,11 @@ final class Renderer: Owner {
     /// Does `action`, after its question if it has one.
     func perform(_ action: Node, from controller: UIViewController, source: (any UIPopoverPresentationControllerSourceItem)?) {
         let id = action.id
+        if action.kind == .action, let on = action.props.on {
+            let next = !on
+            action.props.on = next
+            return send(.toggled(id, next))
+        }
         guard let question = action.child(.confirm) else { return send(.activated(id)) }
         let alert = UIAlertController(
             title: question.props.title,
@@ -57,6 +69,20 @@ final class Renderer: Owner {
         if node.kind == .menu {
             return UIMenu(title: props.title, image: image, children: elements(of: node, in: controller, source: source))
         }
+        if node.kind == .action, let on = props.on {
+            return UIAction(
+                title: props.title,
+                image: image,
+                attributes: props.enabled ? [] : [.disabled],
+                state: on ? .on : .off
+            ) { [weak self, weak node] action in
+                guard let self, let node else { return }
+                let next = !(node.props.on ?? false)
+                node.props.on = next
+                action.state = next ? .on : .off
+                send(.toggled(node.id, next))
+            }
+        }
         return UIAction(
             title: props.title,
             image: image,
@@ -75,4 +101,23 @@ final class Renderer: Owner {
 /// The few words that are the renderer's own, translated by the system.
 enum Words {
     static let cancel = Bundle(for: UIApplication.self).localizedString(forKey: "Cancel", value: "Cancel", table: nil)
+}
+
+extension Node {
+    /// What iOS shows for this node: the node itself when iOS has the word,
+    /// otherwise the child of its `Elsewhere`, or nothing. One rule, one place.
+    var presented: Node? {
+        guard !kind.hasIOSComponent else { return self }
+        return child(.elsewhere)?.children.first { _ in true }?.presented
+    }
+
+    /// The controller that owns this node's screen, if any.
+    var controller: UIViewController? {
+        var node = parent
+        while let current = node {
+            if let owner = current.owner as? UIViewController { return owner }
+            node = current.parent
+        }
+        return nil
+    }
 }
