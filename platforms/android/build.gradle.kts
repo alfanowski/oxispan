@@ -32,6 +32,7 @@ dependencies {
     api(platform(libs.compose.bom))
     api(libs.compose.material3)
     implementation(libs.compose.navigation.suite)
+    implementation(libs.compose.adaptive)
     implementation(libs.navigation3)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)

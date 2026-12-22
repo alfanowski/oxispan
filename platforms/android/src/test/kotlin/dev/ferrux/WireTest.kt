@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -137,6 +138,14 @@ class WireTest {
         for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40)) op(2, 1, key)
         val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops).toIntArray())).ops.single() as Op.Create
         assertEquals(Props(), node.props)
+    }
+
+    @Test
+    fun refreshingSaysWhetherACollectionCanBeRefreshed() {
+        val absent = Batch.read(bytes(1, 1, 1, 0, 1, 6)).ops.single() as Op.Create
+        assertNull(absent.props.refreshing)
+        val present = Batch.read(bytes(1, 1, 2, 0, 1, 6, 1, 1, 16, 0)).ops.single() as Op.Create
+        assertEquals(false, present.props.refreshing)
     }
 
     @Test

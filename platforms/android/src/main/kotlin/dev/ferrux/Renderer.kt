@@ -33,21 +33,41 @@ internal class Renderer(
     var asking by mutableStateOf<Node?>(null)
         private set
 
+    /** Who hears the answer to [asking]. */
+    private var answered: ((Boolean) -> Unit)? = null
+
     fun send(event: Event) = link.send(event)
+
+    /** The one place `Left` is said, once what left is out of sight or put back. */
+    fun leave(node: Node) {
+        node.left = true
+        send(Event.Left(node.id))
+    }
 
     /** The drawing that the app registered for [component]. */
     fun drawing(component: String): Drawing<*, *> =
         checkNotNull(drawings[component]) { "nothing draws $component: `drawings` of the activity has to be `Drawings.all`" }
 
-    /** Does [action], after its question if it has one. */
-    fun perform(action: Node) {
-        if (action.child(Kind.Confirm) == null) act(action) else asking = action
+    /** Does [action], after its question if it has one. [after] hears whether it was done. */
+    fun perform(action: Node, after: ((Boolean) -> Unit)? = null) {
+        if (action.child(Kind.Confirm) == null) {
+            act(action)
+            after?.invoke(true)
+        } else {
+            // A question that is replaced was answered no.
+            answer(yes = false)
+            answered = after
+            asking = action
+        }
     }
 
     fun answer(yes: Boolean) {
         val action = asking ?: return
+        val after = answered
         asking = null
+        answered = null
         if (yes) act(action)
+        after?.invoke(yes)
     }
 
     private fun act(action: Node) {

@@ -2,4 +2,6 @@
     <!-- The words the system does not lend. An app translates them by declaring the same names. -->
     <string name="ferrux_back">Back</string>
     <string name="ferrux_remove">Remove</string>
+    <string name="ferrux_dismiss">Dismiss</string>
+    <string name="ferrux_actions">Actions</string>
 </resources>

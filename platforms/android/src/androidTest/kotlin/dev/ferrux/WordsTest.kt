@@ -1,0 +1,383 @@
+package dev.ferrux
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** The collection and feedback words on Android, driven from a tree built out of ops. */
+class WordsTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val events = mutableListOf<Event>()
+    private lateinit var show: (Batch) -> Unit
+    private val renderer = Renderer(
+        open = { applied ->
+            show = applied
+            object : Link {
+                override fun send(event: Event) {
+                    events += event
+                }
+
+                override fun stop() = Unit
+            }
+        },
+    )
+    private var sequence = 0L
+
+    private fun launch(vararg ops: Op) {
+        show(Batch(++sequence, ops.toList()))
+        rule.setContent { MaterialExpressiveTheme { Screen(renderer) } }
+        rule.waitForIdle()
+    }
+
+    private fun apply(vararg ops: Op) = show(Batch(++sequence, ops.toList()))
+
+    private fun sent(expected: Event) = events.any { it.bytes().contentEquals(expected.bytes()) }
+
+    private fun await(expected: Event) {
+        rule.waitUntil("event ${expected.bytes().toList()}", TIMEOUT) { sent(expected) }
+    }
+
+    private fun page(id: NodeId, title: String) = Op.Create(id, Kind.Page, Props(title = title))
+
+    @Test
+    fun aGridNamesItsCellsOpensOneAndStandsBesideASection() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Section),
+            Op.Create(4, Kind.Text, Props(title = "Before")),
+            Op.Place(2, 3, null),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Grid),
+            Op.Place(2, 5, 3),
+            Op.Create(6, Kind.Row, Props(title = "Alpha", opens = true, symbol = Symbol.Document)),
+            Op.Place(5, 6, null),
+            Op.Create(7, Kind.Row, Props(title = "Beta", symbol = Symbol.Document)),
+            Op.Place(5, 7, 6),
+        )
+        rule.onNode(hasText("Before")).assertExists()
+        rule.onNode(hasText("Alpha") and hasClickAction()).performClick()
+        await(Event.Activated(6))
+        rule.onNode(hasText("Beta")).assertExists()
+    }
+
+    @Test
+    fun aCarouselOpensItsCellsAndFollowsTheirOrder() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Carousel),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Slide 1", opens = true, symbol = Symbol.Document)),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Row, Props(title = "Slide 2", symbol = Symbol.Document)),
+            Op.Place(3, 5, 4),
+        )
+        rule.onNode(hasText("Slide 1") and hasClickAction()).performClick()
+        await(Event.Activated(4))
+        apply(Op.Place(3, 4, 5))
+        rule.onNode(hasText("Slide 2")).assertExists()
+        rule.onNode(hasText("Slide 1")).assertExists()
+    }
+
+    @Test
+    fun pagesReportASettledSwipeAndNotTheCoreMovingThem() {
+        launch(
+            Op.Create(1, Kind.Pages, Props(selected = 0)),
+            page(2, "First"),
+            page(3, "Second"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Place(1, 3, 2),
+        )
+        rule.onNode(hasText("Second") and hasClickAction()).performClick()
+        await(Event.Selected(1, 1))
+        apply(Op.Set(1) { it.copy(selected = 0) })
+        rule.waitForIdle()
+        assertTrue(!sent(Event.Selected(1, 0)))
+    }
+
+    @Test
+    fun progressSaysItsTitleAndHowFullItIs() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Section),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Progress, Props(title = "Upload", amount = 0.25)),
+            Op.Place(3, 4, null),
+        )
+        rule.onNode(
+            hasContentDescription("Upload") and SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+        ).assertExists()
+    }
+
+    @Test
+    fun aPullAsksTheRefreshableCollectionAgain() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.List, Props(refreshing = false)),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Note")),
+            Op.Place(3, 4, null),
+        )
+        rule.onNode(hasText("Note")).performTouchInput { swipeDown() }
+        await(Event.Refreshed(3))
+    }
+
+    @Test
+    fun rowActionsSwipeAndAreCustomActionsAndAskBeforeDestroying() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.List),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Note")),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Action, Props(title = "Edit", symbol = Symbol.Edit)),
+            Op.Place(4, 5, null),
+            Op.Create(6, Kind.Action, Props(title = "Delete", role = Role.Destructive)),
+            Op.Place(4, 6, 5),
+            Op.Create(7, Kind.Confirm, Props(title = "Delete it?")),
+            Op.Place(6, 7, null),
+        )
+        val labels = rule.onNode(hasText("Note")).fetchSemanticsNode()
+            .config[SemanticsProperties.CustomActions].map { it.label }
+        assertEquals(listOf("Edit", "Delete"), labels)
+
+        rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        rule.onNode(hasText("Edit") and hasClickAction()).performClick()
+        await(Event.Activated(5))
+        rule.waitForIdle()
+        rule.onNode(hasText("Note")).assertExists()
+
+        rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        rule.onNode(hasText("Delete") and hasClickAction()).performClick()
+        rule.onNode(hasText("Delete it?") and hasAnyAncestor(isDialog())).assertExists()
+        rule.waitForIdle()
+        val cancel = rule.activity.getString(android.R.string.cancel)
+        rule.onNode(hasText(cancel) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        rule.waitForIdle()
+        assertTrue(!sent(Event.Activated(6)))
+        rule.onNode(hasText("Note")).assertExists()
+
+        rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        rule.onNode(hasText("Delete") and hasClickAction()).performClick()
+        rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        await(Event.Activated(6))
+    }
+
+    @Test
+    fun badgesShowACountAndNothingForZero() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Section),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Inbox", badge = 3)),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Row, Props(title = "Archive", badge = 0)),
+            Op.Place(3, 5, 4),
+        )
+        rule.onNode(hasText("3")).assertExists()
+        rule.onNode(hasText("0")).assertDoesNotExist()
+        rule.onNode(hasText("Archive")).assertExists()
+    }
+
+    @Test
+    fun aTabsBadgeFollowsTheCount() {
+        launch(
+            Op.Create(1, Kind.Tabs, Props(selected = 0)),
+            Op.Create(2, Kind.Stack, Props(title = "Home", symbol = Symbol.Home, badge = 3)),
+            page(4, "Page"),
+            Op.Create(6, Kind.Stack, Props(title = "Search", symbol = Symbol.Search, badge = 0)),
+            page(7, "Other"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Place(2, 4, null),
+            Op.Place(1, 6, 2),
+            Op.Place(6, 7, null),
+        )
+        rule.onNode(hasText("3")).assertExists()
+        rule.onNode(hasText("0")).assertDoesNotExist()
+        apply(Op.Set(2) { it.copy(badge = 0) })
+        rule.waitForIdle()
+        rule.onNode(hasText("3")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aTipIsATooltipAndHelpForTalkBack() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Section),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Action, Props(title = "Save", tip = "Keep changes")),
+            Op.Place(3, 4, null),
+        )
+        rule.onNode(hasText("Save") and hasClickAction())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        rule.onNode(hasText("Save") and hasClickAction()).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNode(hasText("Keep changes")).assertExists()
+    }
+
+    @Test
+    fun aCellThatDoesNotOpenReachesItsActionsOnClick() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Grid),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Alpha", symbol = Symbol.Document)),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Action, Props(title = "Edit", symbol = Symbol.Edit)),
+            Op.Place(4, 5, null),
+        )
+        rule.onNode(hasText("Alpha") and hasClickAction()).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText("Edit") and hasClickAction()).performClick()
+        await(Event.Activated(5))
+    }
+
+    @Test
+    fun aNoticeReportsActivatedThenLeft() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Section),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Notice, Props(title = "Deleted")),
+            Op.Place(2, 4, 3),
+            Op.Create(5, Kind.Action, Props(title = "Undo")),
+            Op.Place(4, 5, null),
+        )
+        rule.onNode(hasText("Deleted")).assertExists()
+        rule.onNode(hasText("Undo") and hasClickAction()).performClick()
+        await(Event.Activated(5))
+        await(Event.Left(4))
+        val activated = events.indexOfFirst { it.bytes().contentEquals(Event.Activated(5).bytes()) }
+        val left = events.indexOfFirst { it.bytes().contentEquals(Event.Left(4).bytes()) }
+        assertTrue(activated in 0 until left)
+    }
+
+    @Test
+    fun aChangedNoticeTakesThePlaceOfTheOldOne() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Section),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Notice, Props(title = "Deleted")),
+            Op.Place(2, 4, 3),
+        )
+        rule.onNode(hasText("Deleted")).assertExists()
+        apply(Op.Set(4) { it.copy(title = "Moved") })
+        rule.waitForIdle()
+        rule.onNode(hasText("Moved")).assertExists()
+    }
+
+    @Test
+    fun aQuestionThatReplacesAnotherAnswersTheOtherWithNo() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Action, Props(title = "First")),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Confirm, Props(title = "First?")),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Action, Props(title = "Second")),
+            Op.Place(2, 5, 3),
+            Op.Create(6, Kind.Confirm, Props(title = "Second?")),
+            Op.Place(5, 6, null),
+        )
+        val page = renderer.start!!.children.single()
+        val actions = page.children.filter { it.kind == Kind.Action }
+        var first: Boolean? = null
+        var second: Boolean? = null
+        rule.runOnUiThread {
+            renderer.perform(actions[0]) { first = it }
+            renderer.perform(actions[1]) { second = it }
+        }
+        assertEquals(false, first)
+        assertNull(second)
+        rule.runOnUiThread { renderer.answer(yes = true) }
+        assertEquals(true, second)
+        assertTrue(sent(Event.Activated(5)))
+        assertTrue(!sent(Event.Activated(3)))
+    }
+
+    @Test
+    fun collapsedSplitPushesDetailAndSaysLeftAfterGoingBack() {
+        launch(
+            Op.Create(1, Kind.Split),
+            page(2, "List"),
+            Op.Create(3, Kind.Empty, Props(title = "Nothing open")),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Place(1, 3, 2),
+        )
+        rule.onNode(hasText("List")).assertExists()
+        rule.onNode(hasText("Nothing open")).assertDoesNotExist()
+        apply(
+            Op.Remove(3),
+            page(4, "Detail"),
+            Op.Place(1, 4, 2),
+        )
+        rule.waitForIdle()
+        rule.onNode(hasText("Detail")).assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        await(Event.Left(4))
+        rule.onNode(hasText("List")).assertExists()
+    }
+
+    private companion object {
+        const val TIMEOUT = 5_000L
+    }
+}

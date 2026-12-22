@@ -21,7 +21,10 @@ internal fun Screen(renderer: Renderer) {
             when (start.kind) {
                 Kind.Tabs -> Tabs(start, renderer)
                 Kind.Stack -> Stack(start, renderer)
-                else -> error("an app starts on tabs or on a stack")
+                Kind.Pages -> Pages(start, renderer)
+                Kind.Split -> Split(start, renderer)
+                Kind.Page -> Page(start, renderer, onBack = null)
+                else -> error("an app starts on tabs, a stack, pages or a split")
             }
         }
     }
@@ -50,6 +53,11 @@ private fun Tabs(tabs: Node, renderer: Renderer) {
                     onClick = { select(index) },
                     icon = { stack.props.symbol?.let { SymbolIcon(it) } },
                     label = { Text(stack.props.title) },
+                    badge = if (stack.props.badge > 0) {
+                        { CountBadge(stack.props.badge) }
+                    } else {
+                        null
+                    },
                 )
             }
         },
@@ -61,8 +69,13 @@ private fun Tabs(tabs: Node, renderer: Renderer) {
 
 /** `Stack`: pages on top of each other, with the system's predictive back between them. */
 @Composable
-private fun Stack(stack: Node, renderer: Renderer) {
-    val pages = stack.children.filterNot(Node::left)
+private fun Stack(stack: Node, renderer: Renderer) =
+    PageStack(stack.children.filterNot(Node::left), renderer)
+
+/** The stack of pages that both `Stack` and a collapsed `Split` show. */
+@Composable
+internal fun PageStack(pages: List<Node>, renderer: Renderer) {
+    if (pages.isEmpty()) return
     val first = pages.first()
     NavDisplay(
         backStack = pages,
@@ -73,7 +86,7 @@ private fun Stack(stack: Node, renderer: Renderer) {
                 Page(page, renderer, onBack = if (page === first) null else ({ page.left = true }))
                 // A page that was left goes when its transition ends, and only then does the core hear of it.
                 DisposableEffect(page) {
-                    onDispose { if (page.left) renderer.send(Event.Left(page.id)) }
+                    onDispose { if (page.left) renderer.leave(page) }
                 }
             }
         },

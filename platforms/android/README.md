@@ -26,9 +26,14 @@ is what will say whether it works.
 | `Tree` | The app as it is now, as state that Compose observes |
 | `Renderer` | Keeps the app while the device turns, and does what an action asks |
 | `FerruxActivity` | The theme, and the first composable |
-| `Screen` | Tabs and stacks |
-| `Page` | Pages, sheets, and the lists inside them |
-| `Items`, `Actions` | One composable for each kind of item |
+| `Screen` | Tabs, stacks, and the stack a collapsed split shares |
+| `Pages`, `Split` | Sibling pages with tabs and a pager, and the adaptive split |
+| `Page` | One page, its bar, and its sheets |
+| `Content` | What a page holds: sections, grids, carousels and pull to refresh |
+| `Items`, `Rows`, `Collections` | One composable for each kind of item; rows, grid cells and carousels |
+| `Pictures` | The one place a row's picture is loaded |
+| `Feedback`, `Notice` | Badges and progress; the page's snackbar |
+| `Actions` | Actions, menus, confirmations and tooltips |
 | `Custom` | The item that holds an app's own drawing, and how it is read aloud |
 | `custom/Crossing`, `custom/Drawing` | What an app's own drawings and their bindings are made of |
 
@@ -45,7 +50,16 @@ Beside the library there are two more things, each for who needs it:
 - **Siblings are linked, not indexed**, as in the protocol. Placing a row costs the same in a list
   of ten and in one of ten thousand. A list whose order changed is then copied once per batch, for
   Compose to read.
-- **Lists are lazy**, and keyed by node.
+- **Lists are lazy**, and keyed by node. Every page lays its groups out in one lazy grid, so no
+  lazy list is nested in another of the same direction; a stand-in alone in its page fills it in
+  one scrollable line.
+- **A grid's columns follow the width and the text size.** A carousel is Material's uncontained
+  carousel, with cards as wide as a grid cell and keys that stay with their cells.
+- **Row actions slide out beside their row**, by the width of the actions; another row opening or
+  the list scrolling closes them.
+- **A page has one notice host**, a Material snackbar above the keyboard and the floating button;
+  a sheet's page has its own. Its time comes from the system's recommended accessibility timeout
+  and runs only while the app is resumed.
 - **A batch is applied in one go on the main thread**, so no frame shows half of it.
 - **`Left` is sent when a transition has ended.** A predictive back abandoned half way says nothing.
 - **A field is never written to while the input method is composing**, and a write older than the
@@ -69,6 +83,16 @@ The page says what it means, and the place decides the rest:
 | `DatePicker` | In a section | Its value, which opens Material's dialog |
 | `Empty`, `Failed`, `Loading` | Alone on a page | The whole page |
 | | Beside other content | An item |
+| `Grid` | On a page | A lazy grid; beside sections, its cells share the page's grid |
+| `Carousel` | On a page | An uncontained carousel along one line, cards as wide as a grid cell |
+| `Pages` | | A primary scrollable tab row under the page bar and a horizontal pager; a swipe is reported once it settles |
+| `Split` | Wide | A list-detail scaffold |
+| | Collapsed | A stack |
+| `Progress` | In a section | A linear bar, its title and percentage spoken together |
+| `Notice` | On a page | A snackbar above the keyboard and the floating button |
+| `Badge` | On a row or a tab | The count; zero shows nothing |
+| `Tip` | On an action | Material's tooltip, which already gives TalkBack its help |
+| `Refresh` | On a collection | A pull-to-refresh box; one pull asks every refreshable collection on the page |
 
 Colours are the user's own from Android 12 on, and Material's before.
 
@@ -94,13 +118,15 @@ to keep the names of native methods, as the default Android rules do.
 - `android:theme="@style/Ferrux"`, so that the window has the right background before the first page.
 - Pictures as drawables, with the name they have in Rust. Nothing in Kotlin mentions them, so
   resource shrinking has to be told to keep them.
-- The word for "Back" in its own languages, as the string `ferrux_back`. The other words that the
-  renderer says come from Android and from Material, already translated.
+- The words the system does not lend, in its own languages: `ferrux_back`, `ferrux_remove`,
+  `ferrux_dismiss` and `ferrux_actions`. The other words that the renderer says come from Android
+  and from Material, already translated.
 
 ## Versions
 
 `libs.versions.toml` holds the newest stable versions that build against SDK 37.0. Compose 1.13 asks
-for 37.1.
+for 37.1. Material Adaptive Layout 1.3.0 is the newest stable release of that library; it is built
+against Compose 1.9 and asks for compile SDK 37.0.
 
 The icons are [Material Symbols](https://github.com/google/material-design-icons), under the Apache
 License 2.0.

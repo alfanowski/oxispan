@@ -25,22 +25,22 @@ is built.
 | `App` | The application | `UIWindow` | `ComponentActivity` | |
 | `Tabs` | Top-level destinations | `UITabBarController` | `NavigationSuiteScaffold` | |
 | `Stack` | Pages on top of each other | `UINavigationController` | `NavDisplay` | |
-| `Page` | One screen of content | `UICollectionViewController` or the filling view | `Scaffold`, `LazyColumn` | |
-| `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow` | |
-| `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold` | |
+| `Page` | One screen of content | `UICollectionViewController` or the filling view | `Scaffold`, `LazyColumn`, `LazyVerticalGrid` | |
+| `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryScrollableTabRow` | |
+| `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold`, `NavDisplay` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
 ### Content
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
-| `Section` | Items that belong together | A collection view section | Grouped lazy items | |
-| `List` | A keyed collection of rows | A diffable data source | Keyed lazy items | |
-| `Grid` | Keyed items side by side; a cell is a picture with a title, and may open | A compositional grid section | `LazyVerticalGrid`, `LazyHorizontalGrid` | |
-| `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalCenteredHeroCarousel`, `LazyRow` | |
-| `Row` | One item | `UICollectionViewListCell` | `ListItem` | |
+| `Section` | Items that belong together | A collection view section | `LazyColumn`, `LazyVerticalGrid` | |
+| `List` | A keyed collection of rows | A diffable data source | `LazyColumn`, `LazyVerticalGrid` | |
+| `Grid` | Keyed items side by side; a cell is a picture with a title, and may open | A compositional grid section | `LazyVerticalGrid` | |
+| `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalUncontainedCarousel` | |
+| `Row` | One item | `UICollectionViewListCell` | `ListItem`, `anchoredDraggable` | |
 | `Text` | A paragraph | `UILabel` | `Text` | |
-| `Image` | A picture | `UIImageView` | `Image` | |
+| `Image` | A picture | `UIImageView` | `AsyncImage` | |
 
 ### Input
 
@@ -130,8 +130,8 @@ in `Info.plist`.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Loading` | On its way | `UIActivityIndicatorView` | `LoadingIndicator` | |
-| `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator`, `CircularProgressIndicator` | |
-| `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Ferrux | `Snackbar` | |
+| `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator` | |
+| `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Ferrux | `SnackbarHost`, `Snackbar` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 | `Failed` | Could not be had | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 

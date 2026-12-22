@@ -1,6 +1,7 @@
 package dev.ferrux
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
@@ -11,9 +12,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -39,6 +37,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,8 +47,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -59,26 +56,47 @@ private val FloatingButtonSpace = PaddingValues(bottom = 88.dp)
 /** `Page`, on the whole screen. Its primary action floats, the others are in the bar. */
 @Composable
 internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
+    PageScaffold(page, renderer, onBack) { padding ->
+        Content(page, renderer, padding = padding)
+    }
+}
+
+/**
+ * One page's chrome: its bar, its optional tabs under the bar, its primary action, notice and
+ * sheets. A page alone is this without tabs; `Pages` adds its tabs and puts the pager inside.
+ */
+@Composable
+internal fun PageScaffold(
+    page: Node,
+    renderer: Renderer,
+    onBack: (() -> Unit)?,
+    tabs: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
     val (primary, others) = page.offers()
     val search = page.child(Kind.Search)
     val scrolling = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrolling.nestedScrollConnection),
         topBar = {
-            PageBar(
-                page = page,
-                search = search,
-                onBack = onBack,
-                actions = { BarActions(others, renderer) },
-                scrollBehavior = scrolling,
-            )
+            Column {
+                PageBar(
+                    page = page,
+                    search = search,
+                    onBack = onBack,
+                    actions = { BarActions(others, renderer) },
+                    scrollBehavior = scrolling,
+                )
+                tabs()
+            }
         },
         floatingActionButton = { primary?.let { FloatingAction(it, renderer) } },
+        snackbarHost = { key(page.id) { NoticeHost(page, renderer) } },
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
     ) { insets ->
-        Content(page, renderer, padding = if (primary == null) insets else insets + FloatingButtonSpace)
+        content(if (primary == null) insets else insets + FloatingButtonSpace)
     }
-    Sheets(page, renderer)
+    key(page.id) { Sheets(page, renderer) }
 }
 
 /** `Page`, inside a sheet: as tall as what it holds, with its primary action beside the title. */
@@ -86,19 +104,22 @@ internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
 private fun SheetPage(page: Node, renderer: Renderer) {
     val (primary, others) = page.offers()
     val search = page.child(Kind.Search)
-    Column(Modifier.imePadding()) {
-        PageBar(
-            page = page,
-            search = search,
-            onBack = null,
-            actions = {
-                BarActions(others, renderer)
-                primary?.let { ActionButton(it, renderer, Modifier.padding(horizontal = 8.dp)) }
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        )
-        Content(page, renderer, Modifier.weight(1f, fill = false))
+    Box(Modifier.imePadding()) {
+        Column(Modifier.fillMaxWidth()) {
+            PageBar(
+                page = page,
+                search = search,
+                onBack = null,
+                actions = {
+                    BarActions(others, renderer)
+                    primary?.let { ActionButton(it, renderer, Modifier.padding(horizontal = 8.dp)) }
+                },
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            )
+            Content(page, renderer, Modifier.weight(1f, fill = false))
+        }
+        NoticeHost(page, renderer, Modifier.align(Alignment.BottomCenter))
     }
     Sheets(page, renderer)
 }
@@ -178,55 +199,6 @@ private fun Node.offers(): Pair<Node?, List<Node>> {
     return primary to offers.filter { it !== primary }
 }
 
-@Composable
-private fun Content(
-    page: Node,
-    renderer: Renderer,
-    modifier: Modifier = Modifier,
-    padding: PaddingValues = PaddingValues(),
-) {
-    LazyColumn(modifier, contentPadding = padding) {
-        val groups = page.children.filter { it.kind == Kind.Section || it.kind == Kind.List }
-        for (group in groups) grouped(group, isAlone = groups.size == 1, renderer)
-    }
-}
-
-/** `Section` and `List`: the items of [group], each under its own key, between its title and its detail. */
-private fun LazyListScope.grouped(group: Node, isAlone: Boolean, renderer: Renderer) {
-    val (title, detail) = group.props.title to group.props.detail
-    if (title.isNotEmpty()) {
-        item(key = "title ${group.id}", contentType = "title") { GroupTitle(title, Modifier.animateItem()) }
-    }
-    items(group.children, key = Node::id, contentType = Node::kind) { node ->
-        // What stands in for the only list of a page has the page to itself.
-        val place = if (isAlone && node.isStandIn) Modifier.fillParentMaxSize() else Modifier.animateItem()
-        Item(node, renderer, place)
-    }
-    if (detail != null) {
-        item(key = "detail ${group.id}", contentType = "detail") { GroupDetail(detail, Modifier.animateItem()) }
-    }
-}
-
-@Composable
-private fun GroupTitle(title: String, modifier: Modifier) = Text(
-    title,
-    modifier.padding(start = 16.dp, top = 24.dp, end = 16.dp, bottom = 8.dp).semantics { heading() },
-    color = MaterialTheme.colorScheme.primary,
-    style = MaterialTheme.typography.titleSmall,
-)
-
-@Composable
-private fun GroupDetail(detail: String, modifier: Modifier) = Text(
-    detail,
-    modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    style = MaterialTheme.typography.bodySmall,
-)
-
-/** Whether it takes the place of a list's rows. */
-private val Node.isStandIn: Boolean
-    get() = kind == Kind.Loading || kind == Kind.Empty || kind == Kind.Failed
-
 /** The sheet over [page], if any. When another takes its place, the first leaves before the second comes. */
 @Composable
 private fun Sheets(page: Node, renderer: Renderer) {
@@ -258,10 +230,7 @@ private fun Sheet(sheet: Node, isLeaving: Boolean, renderer: Renderer, onGone: (
     ModalBottomSheet(
         // Called when the user has dismissed it and it is out of sight.
         onDismissRequest = {
-            if (!isLeaving && !sheet.left) {
-                sheet.left = true
-                renderer.send(Event.Left(sheet.id))
-            }
+            if (!isLeaving && !sheet.left) renderer.leave(sheet)
         },
         sheetState = state,
     ) {
