@@ -64,7 +64,7 @@ public enum Spoken: Sendable {
 }
 
 /// What a component shows.
-public protocol Component: Datum, Equatable {
+public protocol Component: Datum {
     associatedtype Event: Report
     static var name: String { get }
     static var spoken: Spoken { get }
@@ -94,7 +94,7 @@ public enum WireValue: Equatable, Sendable {
 }
 
 /// Something that can cross.
-public protocol Datum: Sendable {
+public protocol Datum: Equatable, Sendable {
     /// What `value` holds, if it has this shape.
     static func read(_ value: WireValue) -> Self?
     static func readAll(_ value: WireValue) -> [Self]?

@@ -249,7 +249,8 @@ pub mod jni {
     ///
     /// # Safety
     ///
-    /// As for [`start`], and nobody writes the buffer meanwhile.
+    /// `env` belongs to this thread, `buffer` is a `DoubleBuffer` alive for
+    /// the whole call, and nobody writes the buffer meanwhile.
     #[must_use]
     pub unsafe fn input<'a>(env: Env, buffer: Input, count: Index) -> &'a [f64] {
         let count = index(count) as usize;
@@ -264,7 +265,8 @@ pub mod jni {
     ///
     /// # Safety
     ///
-    /// As for [`start`], and nobody else uses the buffer meanwhile.
+    /// `env` belongs to this thread, `buffer` is a `DoubleBuffer` alive for
+    /// the whole call, and nobody else uses the buffer meanwhile.
     #[must_use]
     pub unsafe fn output<'a>(env: Env, buffer: Output, count: Index) -> &'a mut [f64] {
         let count = index(count) as usize;
