@@ -1,8 +1,11 @@
 //! Pure functions, called by native code on its own frame clock.
 //!
+//! They are called only after the renderer has found that its bindings have
+//! the fingerprint of this library: nothing here can tell a wrong parameter.
+//!
 //! Each gets a C function of its own, `ferrux_<Component>_<function>`, and on
 //! Android a JNI one besides. The two differ only in how numbers arrive, which
-//! is what [`c`] and [`jni`] say.
+//! is what `c` and `jni` say.
 
 use ferrux::custom::Passed;
 
@@ -174,24 +177,27 @@ pub mod c {
 ///
 /// The buffer itself crosses, not its address, so that it cannot be collected
 /// during the call and its size can be checked. A wrong one is a mistake in
-/// the generated Kotlin, and stops the app with a message.
+/// the generated Kotlin, and stops the app.
+///
+/// Of the `jni` crate this uses the table of functions, not `Env`. That one
+/// enters an attachment and catches panics once for each call, and asks for a
+/// pending exception before each function: more calls into the virtual machine
+/// than the geometry itself needs, on every frame, for functions that never
+/// throw. It also reads the size of a `ByteBuffer` only.
+#[cfg(target_os = "android")]
 pub mod jni {
-    use std::ffi::c_void;
+    use ::jni::sys;
 
-    /// `jobject`.
-    pub type Object = *mut c_void;
-    /// `JNIEnv *`: a pointer to a pointer to a table of functions.
-    pub type Env = *mut *const *const c_void;
-    /// `jint`.
-    pub type Index = i32;
+    /// Any object.
+    pub type Object = sys::jobject;
+    /// What the virtual machine hands to each call.
+    pub type Env = *mut sys::JNIEnv;
+    /// A count, or a position.
+    pub type Index = sys::jint;
     /// Numbers to read.
     pub type Input = Object;
     /// Numbers to write.
     pub type Output = Object;
-
-    // Positions in the table, from the JNI specification.
-    const GET_DIRECT_BUFFER_ADDRESS: usize = 230;
-    const GET_DIRECT_BUFFER_CAPACITY: usize = 231;
 
     /// The index, which Kotlin has no unsigned type to say in Java.
     ///
@@ -220,17 +226,13 @@ pub mod jni {
     /// `env` belongs to this thread, and `buffer` is a `DoubleBuffer` alive
     /// for the whole call.
     unsafe fn start(env: Env, buffer: Object, count: usize) -> *mut f64 {
-        type Address = unsafe extern "C" fn(Env, Object) -> *mut c_void;
-        type Capacity = unsafe extern "C" fn(Env, Object) -> i64;
-        // SAFETY: the table has these two functions at these positions since
-        // JNI 1.4, and the caller promises `env` and `buffer`.
+        // SAFETY: the caller promises `env` and `buffer`, and every Android has
+        // the functions of JNI 1.4.
         let (address, capacity) = unsafe {
-            let table = *env;
-            let address = *table.add(GET_DIRECT_BUFFER_ADDRESS);
-            let capacity = *table.add(GET_DIRECT_BUFFER_CAPACITY);
+            let table = &(**env).v1_4;
             (
-                std::mem::transmute::<*const c_void, Address>(address)(env, buffer),
-                std::mem::transmute::<*const c_void, Capacity>(capacity)(env, buffer),
+                (table.GetDirectBufferAddress)(env, buffer),
+                (table.GetDirectBufferCapacity)(env, buffer),
             )
         };
         let start = address.cast::<f64>();
