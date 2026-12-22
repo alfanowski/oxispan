@@ -103,6 +103,12 @@ private class Reader(private val bytes: ByteArray) {
         22 -> saying(text()) { copy(font = it) }
         23 -> saying(indexes()) { copy(chosen = it) }
         40 -> saying(texts()) { copy(tokens = it) }
+        70 -> saying(text()) { copy(address = it) }
+        71 -> saying(texts()) { copy(hosts = it) }
+        72 -> saying(flag()) { copy(persistent = it) }
+        73 -> saying(flag()) { copy(playing = it) }
+        74 -> saying(coordinate()) { copy(coordinate = it) }
+        75 -> saying(drawing()) { copy(drawing = it) }
         50 -> saying(request()) { copy(request = it) }
         90 -> saying(text()) { copy(component = it) }
         91 -> saying(value()) { copy(data = it) }
@@ -126,6 +132,12 @@ private class Reader(private val bytes: ByteArray) {
         22 -> saying("") { copy(font = it) }
         23 -> saying<List<Int>>(emptyList()) { copy(chosen = it) }
         40 -> saying<List<String>>(emptyList()) { copy(tokens = it) }
+        70 -> saying<String?>(null) { copy(address = it) }
+        71 -> saying<List<String>>(emptyList()) { copy(hosts = it) }
+        72 -> saying(false) { copy(persistent = it) }
+        73 -> saying(false) { copy(playing = it) }
+        74 -> saying<Coordinate?>(null) { copy(coordinate = it) }
+        75 -> saying<DrawingData?>(null) { copy(drawing = it) }
         50 -> saying(null) { copy(request = it) }
         else -> refuse("property $key cannot be cleared")
     }
@@ -248,6 +260,18 @@ private class Reader(private val bytes: ByteArray) {
     private fun indexes(): List<Int> = buildList { repeat(length()) { add(length()) } }
 
     private fun source(): Source = if (flag()) Source.Url(text()) else Source.Asset(text())
+
+    private fun coordinate(): Coordinate = try {
+        Coordinate(number(), number())
+    } catch (_: IllegalArgumentException) {
+        refuse("a place is off the earth")
+    }
+
+    private fun drawing(): DrawingData {
+        val length = length()
+        val start = take(length)
+        return DrawingData(bytes.copyOfRange(start, start + length), varint())
+    }
 
     private fun optionalText(): String? = if (flag()) text() else null
 
@@ -424,6 +448,14 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
 
     class Pasted(id: NodeId, private val text: String) : Event(14, id) {
         override fun Writer.content() = this.text(text)
+    }
+
+    class Navigated(id: NodeId, private val address: String) : Event(45, id) {
+        override fun Writer.content() = text(address)
+    }
+
+    class Played(id: NodeId, private val playing: Boolean) : Event(46, id) {
+        override fun Writer.content() = byte(if (playing) 1 else 0)
     }
 
     class Answered(id: NodeId, private val answer: AskAnswer) : Event(30, id) {

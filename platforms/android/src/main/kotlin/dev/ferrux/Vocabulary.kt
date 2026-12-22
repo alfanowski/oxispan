@@ -13,6 +13,7 @@ internal enum class Kind(private val tag: Int) {
     Loading(18), Empty(19), Failed(20), Elsewhere(21), Grid(22), Carousel(23), Pages(24), Split(25),
     Editor(26), Search(27), Stepper(28), RangeSlider(29), DateRange(30), Calendar(31),
     ColorPicker(32), FontPicker(33), Filters(34), Tokens(35), Progress(36), Notice(37), Paste(38),
+    Web(70), Video(71), Map(72), LinkPreview(73), Drawing(74), Pin(75),
     Ask(60), Custom(100),
 
     /** A component this renderer does not have: what is under its [Elsewhere] is shown instead. */
@@ -21,7 +22,7 @@ internal enum class Kind(private val tag: Int) {
     /** Whether Android has a composable for this word. The words it lacks for good show what their `Elsewhere` holds. */
     val hasAndroidComponent: Boolean
         get() = when (this) {
-            Stepper, Calendar, ColorPicker, FontPicker, Paste, Foreign -> false
+            Stepper, Calendar, ColorPicker, FontPicker, Paste, LinkPreview, Drawing, Foreign -> false
             else -> true
         }
 
@@ -44,7 +45,7 @@ internal enum class Role { Primary, Secondary, Destructive }
 
 internal enum class Purpose { Plain, Email, Password, OneTimeCode, Number, Search }
 
-internal enum class Symbol(@param:DrawableRes val icon: Int) {
+enum class Symbol(@param:DrawableRes val icon: Int) {
     Add(R.drawable.ferrux_add),
     Edit(R.drawable.ferrux_edit),
     Delete(R.drawable.ferrux_delete),
@@ -97,9 +98,18 @@ internal data class Rgb(val red: Int, val green: Int, val blue: Int) {
     }
 }
 
-internal sealed interface Source {
+/** Where a picture or a video comes from. */
+sealed interface Source {
     data class Asset(val name: String) : Source
     data class Url(val address: String) : Source
+}
+
+/** A drawing as opaque bytes, and the last edit the core had seen when it wrote it. */
+internal class DrawingData(val bytes: ByteArray, val revision: Long) {
+    override fun equals(other: Any?): Boolean =
+        this === other || other is DrawingData && revision == other.revision && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = 31 * bytes.contentHashCode() + revision.hashCode()
 }
 
 /** What a node says about itself. A field's text is not here: it belongs to [Typing]. */
@@ -129,6 +139,12 @@ internal data class Props(
     val font: String = "",
     val chosen: List<Int> = emptyList(),
     val tokens: List<String> = emptyList(),
+    val address: String? = null,
+    val hosts: List<String> = emptyList(),
+    val persistent: Boolean = false,
+    val playing: Boolean = false,
+    val coordinate: Coordinate? = null,
+    val drawing: DrawingData? = null,
     val request: AskRequest? = null,
     val component: String = "",
     val data: WireValue = WireValue.Many(emptyList()),
