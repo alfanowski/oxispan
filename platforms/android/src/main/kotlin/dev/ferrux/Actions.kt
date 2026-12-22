@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,21 +112,9 @@ internal fun FloatingAction(action: Node, renderer: Renderer) {
     val props = action.props
     val onClick = { renderer.perform(action) }
     AnimatedVisibility(props.enabled, enter = scaleIn(), exit = scaleOut()) {
-        if (props.on != null) {
-            ToggleFloatingActionButton(
-                checked = props.on == true,
-                onCheckedChange = { renderer.perform(action) },
-            ) {
-                when (val symbol = props.symbol) {
-                    null -> Text(props.title)
-                    else -> SymbolIcon(symbol, description = props.title)
-                }
-            }
-        } else {
-            when (val symbol = props.symbol) {
-                null -> ExtendedFloatingActionButton(onClick) { Text(props.title) }
-                else -> FloatingActionButton(onClick) { SymbolIcon(symbol, description = props.title) }
-            }
+        when (val symbol = props.symbol) {
+            null -> ExtendedFloatingActionButton(onClick) { Text(props.title) }
+            else -> FloatingActionButton(onClick) { SymbolIcon(symbol, description = props.title) }
         }
     }
 }

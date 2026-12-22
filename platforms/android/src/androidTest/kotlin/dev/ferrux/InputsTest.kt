@@ -187,7 +187,7 @@ class InputsTest {
     @Test
     fun toggleActionsTurnInThePageInTheBarAndInAMenu() {
         launch {
-            add(Op.Create(4, Kind.Action, Props(title = "Favourite", symbol = Symbol.Favorite, on = false)))
+            add(Op.Create(4, Kind.Action, Props(title = "Favourite", symbol = Symbol.Favorite, role = Role.Primary, on = false)))
             add(Op.Place(2, 4, null))
             add(Op.Create(5, Kind.Menu, Props(title = "More")))
             add(Op.Place(2, 5, null))
@@ -216,7 +216,7 @@ class InputsTest {
             add(Op.Place(3, 4, null))
             add(Op.Create(5, Kind.Confirm, Props(title = "Archive it?")))
             add(Op.Place(4, 5, null))
-            add(Op.Create(6, Kind.Action, Props(title = "Favourite", symbol = Symbol.Favorite, on = false)))
+            add(Op.Create(6, Kind.Action, Props(title = "Favourite", symbol = Symbol.Favorite, role = Role.Primary, on = false)))
             add(Op.Place(2, 6, null))
             add(Op.Create(7, Kind.Confirm, Props(title = "Favourite it?")))
             add(Op.Place(6, 7, null))

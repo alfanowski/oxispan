@@ -170,7 +170,7 @@ private fun SearchField(typing: Typing) {
 /** The action a page is for, if it has one, and the other things it offers to do. */
 private fun Node.offers(): Pair<Node?, List<Node>> {
     val offers = children.filter { it.kind == Kind.Action || it.kind == Kind.Menu }
-    val primary = offers.firstOrNull { it.props.role == Role.Primary }
+    val primary = offers.firstOrNull { it.props.role == Role.Primary && it.props.on == null }
     return primary to offers.filter { it !== primary }
 }
 
