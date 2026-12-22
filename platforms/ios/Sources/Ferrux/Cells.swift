@@ -144,6 +144,10 @@ class ItemCell: UICollectionViewListCell {
             content.secondaryTextProperties.color = .secondaryLabel
         }
         if let source = props.source {
+            let side = UIFontMetrics(forTextStyle: .body).scaledValue(for: 44, compatibleWith: traitCollection)
+            content.imageProperties.maximumSize = CGSize(width: side, height: side)
+            content.imageProperties.reservedLayoutSize = CGSize(width: side, height: side)
+            content.imageProperties.cornerRadius = 6
             content.image = (contentConfiguration as? UIListContentConfiguration)?.image
             contentConfiguration = content
             pictures.load(source) { [weak self] image in self?.pictureArrived(image) }
