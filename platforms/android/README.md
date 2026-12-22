@@ -74,9 +74,11 @@ Beside the library there are two more things, each for who needs it:
 - **Turning the device keeps the app running.** When Android ends the process, the app starts again
   from Rust, and the state saved by the views is let go: it was kept by node, and the nodes are new.
 - **A view word in a section has one height from the renderer**, and alone in a filled page it takes
-  the whole room edge to edge under the bars, without the lazy grid or pull to refresh. A view that
-  leaves composition pauses; one that comes back resumes where it was. `LinkPreview` and `Drawing`
-  are iOS words, so their `Elsewhere` child stands for them.
+  the whole room, inside the page's padding, without the lazy grid or pull to refresh: the web page
+  and the video stay clear of the bars, and the map fills the page and gives the padding to its
+  controls. A view that leaves composition or the foreground pauses; one that comes back resumes
+  where it was. `LinkPreview` and `Drawing` are iOS words, so their `Elsewhere` child stands for
+  them.
 
 ## How a component chooses its look
 
@@ -100,7 +102,7 @@ The page says what it means, and the place decides the rest:
 | `Split` | Wide | A list-detail scaffold |
 | | Collapsed | A stack |
 | `Progress` | In a section | A linear bar, its title and percentage spoken together |
-| `Web`, `Video`, `Map` | Alone filling a page | The whole page, edge to edge under the bars |
+| `Web`, `Video`, `Map` | Alone filling a page | The whole page, inside its padding |
 | | In a section | The page's width; `Web` and `Map` 4:3, `Video` 16:9 |
 | `LinkPreview`, `Drawing` | Anywhere | The child of their `Elsewhere` |
 | `Notice` | On a page | A snackbar above the keyboard and the floating button |
@@ -168,11 +170,12 @@ handles.
 ```
 
 Ferrux holds no key, and Google may charge for Maps SDK use. Without Play services or without the
-key the map shows a stated stand-in and logs why once. Pins are keyed by node; choosing one sends
-`Activated` every time, even when it was already chosen; the camera fits the places first and then
-belongs to the user, across turns too; screen readers reach each pin by its title. Pins are not
-clustered: Maps Compose clustering in `maps-compose-utils` draws markers through a second
-renderer.
+key the map shows the stand-in that says it is not available, from the module's string resource,
+and logs what is missing once. Pins are keyed by node; choosing one sends `Activated` every time,
+even when it was already chosen; the camera fits the places first with the margin in dp and then
+belongs to the user, across turns too. The Maps SDK gives its markers their titles for
+accessibility; TalkBack on the pins still has to be tried on a device. Pins are not clustered: Maps
+Compose clustering in `maps-compose-utils` draws markers through a second renderer.
 
 Their module projects are `platforms/android/video` and `platforms/android/map`, included by the
 app as projects beside the library. A `Video` without the `video` module, or a `Map` without the
@@ -244,8 +247,9 @@ there is no authorization code. The app's server still has to verify the token.
   resource shrinking has to be told to keep them.
 - The words the system does not lend, in its own languages: `ferrux_back`, `ferrux_remove`,
   `ferrux_dismiss`, `ferrux_actions`, `ferrux_refresh`, `ferrux_bad_address` and
-  `ferrux_page_failed`. The other words that the renderer says come from Android and from Material,
-  already translated.
+  `ferrux_page_failed`. The `video` and `map` modules carry `ferrux_video_unavailable` and
+  `ferrux_map_unavailable` for their stand-ins. The other words that the renderer says come from
+  Android and from Material, already translated.
 
 ## Versions
 
