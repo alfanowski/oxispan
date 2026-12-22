@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop};
+use ferrux_protocol::Kind;
 
 use crate::host::{Describe, Host, Mounted};
 
@@ -24,14 +24,7 @@ pub(crate) fn search(query: &Signal<String>) -> Search {
 impl Describe for Search {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Search);
-        node.edit(
-            &self.query,
-            |value, revision| Prop::Text { value, revision },
-            |event| match event {
-                Event::TextEdited { text, revision, .. } => Some((text.clone(), *revision)),
-                _ => None,
-            },
-        );
+        node.edit_text(&self.query);
         node
     }
 }

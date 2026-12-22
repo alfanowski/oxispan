@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop, Purpose};
+use ferrux_protocol::{Kind, Prop, Purpose};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
@@ -41,14 +41,7 @@ impl Describe for Field {
         let mut node = host.create(Kind::Field);
         node.bind(&self.title, Prop::Title);
         node.set(Prop::Purpose(self.purpose));
-        node.edit(
-            &self.text,
-            |value, revision| Prop::Text { value, revision },
-            |event| match event {
-                Event::TextEdited { text, revision, .. } => Some((text.clone(), *revision)),
-                _ => None,
-            },
-        );
+        node.edit_text(&self.text);
         node
     }
 }

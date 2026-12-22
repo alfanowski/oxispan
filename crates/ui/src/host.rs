@@ -192,6 +192,19 @@ impl Mounted {
         self.effects.clear();
     }
 
+    /// Keeps an editable text equal to `signal` under the protocol's
+    /// revision rule.
+    pub(crate) fn edit_text(&mut self, signal: &Signal<String>) {
+        self.edit(
+            signal,
+            |value, revision| Prop::Text { value, revision },
+            |event| match event {
+                Event::TextEdited { text, revision, .. } => Some((text.clone(), *revision)),
+                _ => None,
+            },
+        );
+    }
+
     /// Ties `effect` to the life of this node.
     pub(crate) fn keep(&mut self, effect: Effect) {
         self.effects.push(effect);
