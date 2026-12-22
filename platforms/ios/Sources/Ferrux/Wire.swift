@@ -1,14 +1,18 @@
 import Foundation
 
-typealias NodeId = UInt32
+package typealias NodeId = UInt32
 
 let wireVersion: UInt8 = 1
+
+/// The largest drawing the core accepts, in bytes.
+package let maxDrawingBytes = 1 << 20
 
 /// One change to the tree. See docs/spec/protocol.md.
 enum Op: Sendable {
     case create(NodeId, Kind)
     case set(NodeId, @Sendable (inout Props) -> Void)
     case write(NodeId, text: String, revision: UInt64)
+    case drawing(NodeId, data: Data, revision: UInt64)
     case place(parent: NodeId, child: NodeId, after: NodeId?)
     case remove(NodeId)
 }
@@ -33,6 +37,7 @@ struct Batch: Sendable {
 /// to recover from.
 enum WireError: Error {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow
+    case number, coordinate, tooLarge
 }
 
 private struct Reader {
@@ -89,9 +94,29 @@ private struct Reader {
         String(decoding: try take(try integer()), as: UTF8.self)
     }
 
+    mutating func texts() throws(WireError) -> [String] {
+        var texts: [String] = []
+        for _ in 0..<(try integer()) { texts.append(try text()) }
+        return texts
+    }
+
+    mutating func bytes(max: Int) throws(WireError) -> Data {
+        let count = try integer()
+        guard count <= max else { throw .tooLarge }
+        return Data(try take(count))
+    }
+
     mutating func number() throws(WireError) -> Double {
         let bits = UnsafeRawBufferPointer(try take(8)).loadUnaligned(as: UInt64.self)
-        return Double(bitPattern: UInt64(littleEndian: bits))
+        let number = Double(bitPattern: UInt64(littleEndian: bits))
+        guard number.isFinite else { throw .number }
+        return number
+    }
+
+    mutating func coordinate() throws(WireError) -> Coordinate {
+        guard let coordinate = Coordinate(latitude: try number(), longitude: try number())
+        else { throw .coordinate }
+        return coordinate
     }
 
     mutating func moment() throws(WireError) -> Moment {
@@ -125,10 +150,7 @@ private struct Reader {
         case 6: let purpose: Purpose = try tagged(); return .set(id) { $0.purpose = purpose }
         case 7: return .write(id, text: try text(), revision: try varint())
         case 8: let on = try flag(); return .set(id) { $0.on = on }
-        case 9:
-            var names: [String] = []
-            for _ in 0..<(try integer()) { names.append(try text()) }
-            return .set(id) { [names] in $0.options = names }
+        case 9: let names = try texts(); return .set(id) { $0.options = names }
         case 10: let index = try integer(); return .set(id) { $0.selected = index }
         case 11: let moment = try moment(); return .set(id) { $0.moment = moment }
         case 12:
@@ -141,6 +163,14 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 70: let address = try text(); return .set(id) { $0.address = address }
+        case 71: let hosts = try texts(); return .set(id) { $0.hosts = hosts }
+        case 72: let persistent = try flag(); return .set(id) { $0.persistent = persistent }
+        case 73: let playing = try flag(); return .set(id) { $0.playing = playing }
+        case 74: let coordinate = try coordinate(); return .set(id) { $0.coordinate = coordinate }
+        case 75:
+            let data = try bytes(max: maxDrawingBytes)
+            return .drawing(id, data: data, revision: try varint())
         default: throw .unknown("property", key)
         }
     }
@@ -154,13 +184,19 @@ private struct Reader {
         case 5: return { $0.opens = blank.opens }
         case 10: return { $0.selected = nil }
         case 13: return { $0.amount = blank.amount }
+        case 70: return { $0.address = nil }
+        case 71: return { $0.hosts = [] }
+        case 72: return { $0.persistent = false }
+        case 73: return { $0.playing = false }
+        case 74: return { $0.coordinate = nil }
+        case 75: return { $0.drawing = nil }
         default: throw .unknown("property to clear", key)
         }
     }
 }
 
 /// What the user did.
-enum Event {
+package enum Event {
     case activated(NodeId)
     case textEdited(NodeId, String, revision: UInt64)
     case toggled(NodeId, Bool)
@@ -168,6 +204,9 @@ enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case navigated(NodeId, String)
+    case played(NodeId, Bool)
+    case drawn(NodeId, Data, revision: UInt64)
 
     var bytes: [UInt8] {
         var out = Writer()
@@ -175,8 +214,7 @@ enum Event {
         case .activated(let id): out.start(0, id)
         case .textEdited(let id, let text, let revision):
             out.start(1, id)
-            out.varint(UInt64(text.utf8.count))
-            out.bytes += text.utf8
+            out.text(text)
             out.varint(revision)
         case .toggled(let id, let on):
             out.start(2, id)
@@ -196,6 +234,16 @@ enum Event {
         case .slid(let id, let amount):
             out.start(6, id)
             withUnsafeBytes(of: amount.bitPattern.littleEndian) { out.bytes += $0 }
+        case .navigated(let id, let address):
+            out.start(45, id)
+            out.text(address)
+        case .played(let id, let playing):
+            out.start(46, id)
+            out.bytes.append(playing ? 1 : 0)
+        case .drawn(let id, let drawing, let revision):
+            out.start(47, id)
+            out.data(drawing)
+            out.varint(revision)
         }
         return out.bytes
     }
@@ -216,5 +264,15 @@ private struct Writer {
             value >>= 7
         }
         bytes.append(UInt8(value))
+    }
+
+    mutating func text(_ text: String) {
+        varint(UInt64(text.utf8.count))
+        bytes += text.utf8
+    }
+
+    mutating func data(_ data: Data) {
+        varint(UInt64(data.count))
+        bytes += data
     }
 }

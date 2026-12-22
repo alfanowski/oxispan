@@ -3,12 +3,14 @@
 /// Siblings are linked, not kept in an array: the protocol names positions by
 /// sibling, so placing and removing cost the same in a list of any length.
 @MainActor
-final class Node {
-    let id: NodeId
-    let kind: Kind
-    var props = Props()
+package final class Node {
+    package let id: NodeId
+    package let kind: Kind
+    package var props = Props()
     /// How many times the user has edited this field.
-    var edits: UInt64 = 0
+    package var edits: UInt64 = 0
+    /// How many times the user has edited this drawing.
+    package var drawingRevision: UInt64 = 0
     /// The controller that shows this node, if it has one of its own.
     weak var owner: (any Owner)?
 
@@ -22,14 +24,14 @@ final class Node {
         self.kind = kind
     }
 
-    var children: some Sequence<Node> {
+    package var children: some Sequence<Node> {
         sequence(state: first) { next in
             defer { next = next?.next }
             return next
         }
     }
 
-    func child(_ kind: Kind) -> Node? { children.first { $0.kind == kind } }
+    package func child(_ kind: Kind) -> Node? { children.first { $0.kind == kind } }
 }
 
 /// What a batch changed under one owner.
@@ -76,6 +78,11 @@ final class Tree {
                 let field = node(id)
                 guard revision >= field.edits else { continue }
                 field.props.text = text
+                said.insert(id)
+            case .drawing(let id, let data, let revision):
+                let canvas = node(id)
+                guard revision >= canvas.drawingRevision else { continue }
+                canvas.props.drawing = data
                 said.insert(id)
             case .place(let parent, let child, let after):
                 let child = node(child)

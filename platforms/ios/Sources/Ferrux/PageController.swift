@@ -49,7 +49,7 @@ final class PageController: UICollectionViewController, Owner {
         if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
             arrangeContent(animated: view.window != nil, changed: changes.said)
         } else {
-            refresh(changes.said)
+            refresh(changes.said.union(changes.arranged))
         }
         reconcileSheet()
     }
@@ -198,6 +198,10 @@ final class PageController: UICollectionViewController, Owner {
         let plain = cells(ItemCell.self), toggle = cells(ToggleCell.self), choice = cells(ChoiceCell.self)
         let date = cells(DateCell.self), slider = cells(SliderCell.self), field = cells(FieldCell.self)
         let image = cells(ImageCell.self), menu = cells(MenuCell.self)
+        let optional = UICollectionView.CellRegistration<OptionalCell, Node> { [weak self] cell, _, node in
+            guard let self else { return }
+            cell.show(node, renderer: renderer)
+        }
         let standIn = UICollectionView.CellRegistration<UICollectionViewListCell, Node> { [weak self] cell, _, node in
             cell.contentConfiguration = self?.standIn(node)
         }
@@ -215,6 +219,7 @@ final class PageController: UICollectionViewController, Owner {
             case .field: cell(field)
             case .image: cell(image)
             case .menu: cell(menu)
+            case .web, .video, .map, .linkPreview, .drawing: cell(optional)
             case .loading, .empty, .failed: cell(standIn)
             default: cell(plain)
             }

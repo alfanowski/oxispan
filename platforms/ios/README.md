@@ -24,6 +24,7 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `Renderer` | Gives each screen its controller, and does what an action asks |
 | `TabsController`, `StackController`, `PageController` | One controller for each kind of screen |
 | `Cells` | One cell for each kind of item |
+| `Views` | The registry optional frameworks register their cell with |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
@@ -51,3 +52,41 @@ The page says what it means, and the place decides the rest:
 
 `tools/check-ios` uses the app as a person would: back swipes, abandoned ones too, typing, a
 sheet dragged away, every control in the settings.
+
+## Optional frameworks
+
+WebKit, AVKit, MapKit, LinkPresentation and PencilKit live in optional targets of the package.
+An app imports and registers only the ones its pages use; an app that does not use one never
+links it:
+
+```swift
+import Ferrux
+import FerruxWeb
+
+@main final class NotesApp: FerruxApp {
+    override init() {
+        WebViews.register()
+        super.init()
+    }
+}
+```
+
+Each target registers its cell in `Sources/Ferrux/Views.swift`. The other modules expose
+`VideoViews`, `MapViews`, `LinkPreviewViews` and `DrawingViews`.
+
+## Type-check
+
+```sh
+dir=$(mktemp -d)
+xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
+    -target arm64-apple-ios18.0-simulator -package-name Ferrux \
+    -emit-module -module-name Ferrux -emit-module-path "$dir/Ferrux.swiftmodule" \
+    -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
+for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing; do
+    xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
+        -target arm64-apple-ios18.0-simulator -package-name Ferrux \
+        -I "$dir" -I platforms/ios/Sources/CFerrux \
+        platforms/ios/Sources/$target/*.swift
+done
+rm -rf "$dir"
+```

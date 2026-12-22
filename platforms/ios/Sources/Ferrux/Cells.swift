@@ -280,3 +280,52 @@ final class ImageCell: FilledCell<UIImageView> {
         invalidateIntrinsicContentSize()
     }
 }
+
+
+/// A cell whose content comes from a framework an app links only when it uses
+/// it.
+final class OptionalCell: ItemCell {
+    private var content: (any ViewContent)?
+    private var contentKind: Kind?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func configure(_ props: Props, _ node: Node) {
+        if contentKind != node.kind {
+            content?.pause()
+            content?.view.removeFromSuperview()
+            content = Views.make(node.kind)
+            contentKind = node.kind
+            if let view = content?.view {
+                view.translatesAutoresizingMaskIntoConstraints = false
+                contentView.addSubview(view)
+                let bottom = view.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
+                // The cell measures itself with a height of its own for a moment.
+                bottom.priority = .required - 1
+                NSLayoutConstraint.activate([
+                    view.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+                    view.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+                    view.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
+                    bottom,
+                ])
+            }
+        }
+        guard let content else { return }
+        let id = node.id
+        content.show(props, node, send: { [weak self] event in
+            guard let self, self.node?.id == id else { return }
+            self.renderer?.send(event)
+        })
+        if window == nil { content.pause() } else { content.resume() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { content?.pause() } else { content?.resume() }
+    }
+}
