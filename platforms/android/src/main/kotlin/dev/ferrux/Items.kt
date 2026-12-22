@@ -559,7 +559,11 @@ private fun TokensItem(item: Node, renderer: Renderer, modifier: Modifier) {
                         },
                         label = { Text(token) },
                         trailingIcon = {
-                            Icon(painterResource(R.drawable.ferrux_close), null, Modifier.size(InputChipDefaults.IconSize))
+                            Icon(
+                                painterResource(R.drawable.ferrux_close),
+                                null,
+                                Modifier.size(InputChipDefaults.IconSize),
+                            )
                         },
                     )
                 }

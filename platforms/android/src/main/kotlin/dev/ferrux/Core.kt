@@ -25,7 +25,7 @@ internal interface Link {
 
 /**
  * The app's Rust side, on a thread of its own, from now until [stop]. It belongs to the main thread,
- * where [show] receives each batch. The library is loaded already.
+ * where [show] receives each batch.
  */
 internal class Core(show: (Batch) -> Unit) : Link {
     init {
