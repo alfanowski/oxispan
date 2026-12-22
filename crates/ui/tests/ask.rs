@@ -436,6 +436,73 @@ fn only_ios_actions_say_what_the_other_system_shows() {
 }
 
 #[test]
+fn every_only_ios_action_delivers_its_answer() {
+    let file = File {
+        path: "/tmp/ferrux/clip.mov".into(),
+        content_type: "video/quicktime".into(),
+        name: "clip.mov".into(),
+    };
+    let place = Place {
+        name: "Harbour".into(),
+        latitude: 45.0,
+        longitude: 9.0,
+    };
+    let define_seen = Rc::new(RefCell::new(Vec::new()));
+    let edit_seen = Rc::new(RefCell::new(Vec::new()));
+    let place_seen = Rc::new(RefCell::new(Vec::new()));
+    let look_seen = Rc::new(RefCell::new(Vec::new()));
+    let mut device = Device::page(
+        page("P")
+            .action(
+                define("Define", "word", {
+                    let seen = Rc::clone(&define_seen);
+                    move |outcome| seen.borrow_mut().push(outcome)
+                })
+                .nowhere_else(),
+            )
+            .action(
+                edit_video("Edit", file.clone(), {
+                    let seen = Rc::clone(&edit_seen);
+                    move |outcome| seen.borrow_mut().push(outcome)
+                })
+                .nowhere_else(),
+            )
+            .action(
+                show_place("Show", place.clone(), {
+                    let seen = Rc::clone(&place_seen);
+                    move |outcome| seen.borrow_mut().push(outcome)
+                })
+                .nowhere_else(),
+            )
+            .action(
+                look_around("Look", place, {
+                    let seen = Rc::clone(&look_seen);
+                    move |outcome| seen.borrow_mut().push(outcome)
+                })
+                .nowhere_else(),
+            ),
+    );
+    for title in ["Define", "Show", "Look"] {
+        let action = device.find(Kind::Action, title);
+        let ask = ask_node(&device, action);
+        device.send(&Event::Answered {
+            id: ask,
+            answer: Answer::Nothing,
+        });
+    }
+    let action = device.find(Kind::Action, "Edit");
+    let ask = ask_node(&device, action);
+    device.send(&Event::Answered {
+        id: ask,
+        answer: Answer::Files(vec![file.clone()]),
+    });
+    assert_eq!(define_seen.borrow().as_slice(), [Outcome::Done(())]);
+    assert_eq!(edit_seen.borrow().as_slice(), [Outcome::Done(vec![file])]);
+    assert_eq!(place_seen.borrow().as_slice(), [Outcome::Done(())]);
+    assert_eq!(look_seen.borrow().as_slice(), [Outcome::Done(())]);
+}
+
+#[test]
 fn a_place_comes_back_from_the_only_ios_location_action() {
     let seen = Rc::new(RefCell::new(Vec::new()));
     let mut device = Device::page(
