@@ -1,0 +1,36 @@
+name: New component
+description: Propose a word for the vocabulary.
+labels: [vocabulary]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A component is admitted only if both systems already have their own.
+        If one of them does not, it is a custom component: see `docs/spec/custom-components.md`.
+  - type: input
+    id: meaning
+    attributes:
+      label: What it means
+      description: One sentence, without saying what it looks like.
+    validations:
+      required: true
+  - type: input
+    id: ios
+    attributes:
+      label: The iOS component
+      placeholder: UIDatePicker
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: The Android component
+      placeholder: Material 3 DatePicker
+    validations:
+      required: true
+  - type: textarea
+    id: without
+    attributes:
+      label: Why the current vocabulary cannot say it
+    validations:
+      required: true

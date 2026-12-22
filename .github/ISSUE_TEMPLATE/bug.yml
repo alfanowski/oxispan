@@ -1,0 +1,26 @@
+name: Bug
+description: Something does not do what the documentation says.
+labels: [bug]
+body:
+  - type: textarea
+    id: happens
+    attributes:
+      label: What happens
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: The smallest description that shows it. If it can be shown with `ferrux-headless`, even better.
+      render: rust
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit and platform
+      placeholder: 1a2b3c4, iOS 26.2 on iPhone 17
+    validations:
+      required: true
