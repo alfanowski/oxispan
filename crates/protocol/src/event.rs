@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Color, Date, DecodeError, Moment, NodeId};
+use crate::{Answer, Color, Date, DecodeError, Moment, NodeId};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -113,6 +113,13 @@ pub enum Event {
         /// The text.
         text: String,
     },
+    /// A system screen that an [`Ask`](crate::Kind::Ask) opened has finished.
+    Answered {
+        /// The ask node.
+        id: NodeId,
+        /// What came back.
+        answer: Answer,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -130,6 +137,7 @@ const TOKENS_EDITED: u8 = 11;
 const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
+const ANSWERED: u8 = 30;
 
 impl Event {
     /// The node it happened to.
@@ -149,7 +157,8 @@ impl Event {
             | Self::TokensEdited { id, .. }
             | Self::ColorPicked { id, .. }
             | Self::FontPicked { id, .. }
-            | Self::Pasted { id, .. } => *id,
+            | Self::Pasted { id, .. }
+            | Self::Answered { id, .. } => *id,
         }
     }
 
@@ -232,6 +241,11 @@ impl Event {
                 out.id(*id);
                 out.text(text);
             }
+            Self::Answered { id, answer } => {
+                out.byte(ANSWERED);
+                out.id(*id);
+                answer.write(&mut out);
+            }
         }
         out.finish()
     }
@@ -297,6 +311,10 @@ impl Event {
             PASTED => Self::Pasted {
                 id: input.id()?,
                 text: input.text()?,
+            },
+            ANSWERED => Self::Answered {
+                id: input.id()?,
+                answer: Answer::read(&mut input)?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };

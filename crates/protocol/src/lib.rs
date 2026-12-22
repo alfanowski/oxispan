@@ -7,6 +7,7 @@
 //!
 //! The rules a renderer must follow are in `docs/spec/protocol.md`.
 
+mod ask;
 mod color;
 mod event;
 mod moment;
@@ -15,6 +16,9 @@ mod prop;
 mod vocabulary;
 mod wire;
 
+pub use ask::{
+    Answer, Contact, Credential, File, MAX_FILES, MAX_RECIPIENTS, Place, Refusal, Request,
+};
 pub use color::Color;
 pub use event::Event;
 pub use moment::{Date, Moment, Time};

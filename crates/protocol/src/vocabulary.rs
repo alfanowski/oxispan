@@ -117,6 +117,8 @@ vocabulary! {
         Notice = 37,
         /// What the user copied elsewhere, handed over with a tap.
         Paste = 38,
+        /// An action that asks the system for something.
+        Ask = 60,
     }
 }
 

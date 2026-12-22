@@ -60,6 +60,7 @@ impl Headless {
                         write!(f, " #{index}")?;
                     }
                 }
+                Prop::Request(request) => write!(f, " ask#{}", request.tag())?,
                 Prop::Opens(false)
                 | Prop::Enabled(true)
                 | Prop::Badge(0)

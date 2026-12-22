@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Date, Moment, Purpose, Role, Symbol};
+use crate::{Color, Date, Moment, Purpose, Request, Role, Symbol};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -82,6 +82,8 @@ pub enum Prop {
     Font(String),
     /// Which options, counting from 0 and in order.
     Chosen(Vec<u32>),
+    /// What an [`Ask`](crate::Kind::Ask) asks the system to show.
+    Request(Request),
 }
 
 /// Where a picture comes from.
@@ -145,6 +147,8 @@ pub enum PropKey {
     Font = 22,
     /// [`Prop::Chosen`].
     Chosen = 23,
+    /// [`Prop::Request`].
+    Request = 50,
 }
 
 impl PropKey {
@@ -180,6 +184,7 @@ impl PropKey {
             21 => Self::Color,
             22 => Self::Font,
             23 => Self::Chosen,
+            50 => Self::Request,
             _ => return None,
         })
     }
@@ -213,6 +218,7 @@ impl Prop {
             Self::Color(_) => PropKey::Color,
             Self::Font(_) => PropKey::Font,
             Self::Chosen(_) => PropKey::Chosen,
+            Self::Request(_) => PropKey::Request,
         }
     }
 }
