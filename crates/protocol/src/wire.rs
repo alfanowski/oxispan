@@ -3,8 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Color, Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, Value,
-    WIRE_VERSION,
+    Color, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role, Source, Symbol,
+    Time, Value, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -31,6 +31,8 @@ pub enum DecodeError {
     Number,
     /// A day or a time that does not exist.
     Moment,
+    /// A value outside what its meaning allows.
+    Value,
     /// Lists inside lists, deeper than any contract goes.
     Depth,
 }
@@ -48,6 +50,7 @@ impl fmt::Display for DecodeError {
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
+            Self::Value => f.write_str("a value is outside its meaning"),
             Self::Depth => f.write_str("a value is nested too deep"),
         }
     }
@@ -103,6 +106,23 @@ impl Writer {
         self.varint(u64::from(date.year()));
         self.byte(date.month());
         self.byte(date.day());
+    }
+
+    pub(crate) fn datetime(&mut self, datetime: DateTime) {
+        self.date(datetime.date());
+        self.time(datetime.time());
+    }
+
+    fn time(&mut self, time: Time) {
+        self.byte(time.hour());
+        self.byte(time.minute());
+    }
+
+    pub(crate) fn optional_text(&mut self, text: Option<&str>) {
+        self.flag(text.is_some());
+        if let Some(text) = text {
+            self.text(text);
+        }
     }
 
     pub(crate) fn color(&mut self, color: Color) {
@@ -191,6 +211,7 @@ impl Writer {
             Prop::Color(color) => self.color(*color),
             Prop::Chosen(indexes) => self.indexes(indexes),
             Prop::Tokens(tokens) => self.texts(tokens),
+            Prop::Request(request) => request.write(self),
             Prop::Component(name) => self.text(name),
             Prop::Data(value) => self.value(value),
         }
@@ -318,6 +339,16 @@ impl<'a> Reader<'a> {
         Date::new(year, self.byte()?, self.byte()?).ok_or(DecodeError::Moment)
     }
 
+    pub(crate) fn datetime(&mut self) -> Result<DateTime, DecodeError> {
+        let date = self.date()?;
+        let time = Time::new(self.byte()?, self.byte()?).ok_or(DecodeError::Moment)?;
+        Ok(DateTime::new(date, time))
+    }
+
+    pub(crate) fn optional_text(&mut self) -> Result<Option<String>, DecodeError> {
+        self.flag()?.then(|| self.text()).transpose()
+    }
+
     pub(crate) fn color(&mut self) -> Result<Color, DecodeError> {
         Ok(Color {
             red: self.byte()?,
@@ -397,6 +428,7 @@ impl<'a> Reader<'a> {
             PropKey::Font => Prop::Font(self.text()?),
             PropKey::Chosen => Prop::Chosen(self.indexes()?),
             PropKey::Tokens => Prop::Tokens(self.texts()?),
+            PropKey::Request => Prop::Request(Request::read(self)?),
             PropKey::Component => Prop::Component(self.text()?),
             PropKey::Data => Prop::Data(self.value(0)?),
         })

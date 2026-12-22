@@ -6,6 +6,7 @@ use ferrux_protocol::{Event, Kind, Prop};
 use super::search::{Search, search};
 use super::{Action, Collection, Menu, Notice, Section};
 use crate::dynamic::Dynamic;
+use crate::elsewhere::Native;
 use crate::host::{Describe, Host, Mounted};
 
 /// What a [`Page`] can hold.
@@ -19,6 +20,7 @@ pub trait PageAction: Describe {}
 
 impl PageAction for Action {}
 impl PageAction for Menu {}
+impl<T: PageAction> PageAction for Native<T> {}
 
 /// Adds a sheet to a page being mounted.
 type Present = dyn Fn(&mut Mounted);

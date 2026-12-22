@@ -33,6 +33,7 @@ struct Batch: Sendable {
 /// to recover from.
 enum WireError: Error {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow, number, depth
+    case invalidText, invalidNumber, invalidValue
 }
 
 private struct Reader {
@@ -86,12 +87,28 @@ private struct Reader {
     }
 
     mutating func text() throws(WireError) -> String {
-        String(decoding: try take(try integer()), as: UTF8.self)
+        let length = try integer()
+        guard let string = String(bytes: try take(length), encoding: .utf8) else { throw .invalidText }
+        return string
+    }
+
+    mutating func optionalText() throws(WireError) -> String? {
+        try flag() ? text() : nil
     }
 
     mutating func number() throws(WireError) -> Double {
         let bits = UnsafeRawBufferPointer(try take(8)).loadUnaligned(as: UInt64.self)
-        return Double(bitPattern: UInt64(littleEndian: bits))
+        let number = Double(bitPattern: UInt64(littleEndian: bits))
+        guard number.isFinite else { throw .invalidNumber }
+        return number
+    }
+
+    mutating func date() throws(WireError) -> (year: Int, month: Int, day: Int) {
+        (year: try integer(), month: Int(try byte()), day: Int(try byte()))
+    }
+
+    mutating func time() throws(WireError) -> (hour: Int, minute: Int) {
+        (hour: Int(try byte()), minute: Int(try byte()))
     }
 
     /// Many numbers at once: a line can have as many as the screen has pixels, and more.
@@ -127,8 +144,24 @@ private struct Reader {
     }
 
     mutating func moment() throws(WireError) -> Moment {
-        if try flag() { return .time(hour: Int(try byte()), minute: Int(try byte())) }
-        return .date(year: try integer(), month: Int(try byte()), day: Int(try byte()))
+        if try flag() {
+            let time = try time()
+            return .time(hour: time.hour, minute: time.minute)
+        }
+        let date = try date()
+        return .date(year: date.year, month: date.month, day: date.day)
+    }
+
+    mutating func askDateTime() throws(WireError) -> AskDateTime {
+        let date = try date()
+        let time = try time()
+        guard (1...12).contains(date.month), (1...31).contains(date.day),
+              (0...23).contains(time.hour), (0...59).contains(time.minute)
+        else { throw .invalidValue }
+        return AskDateTime(
+            day: Day(year: date.year, month: date.month, day: date.day),
+            time: Time(hour: time.hour, minute: time.minute)
+        )
     }
 
     mutating func day() throws(WireError) -> Day {
@@ -208,9 +241,92 @@ private struct Reader {
             var tokens: [String] = []
             for _ in 0..<(try integer()) { tokens.append(try text()) }
             return .set(id) { [tokens] in $0.tokens = tokens }
+        case 50:
+            let request = try askRequest()
+            return .set(id) { $0.request = request }
         case 90: let name = try text(); return .set(id) { $0.component = name }
         case 91: let data = try value(); return .set(id) { $0.data = data }
         default: throw .unknown("property", key)
+        }
+    }
+
+    private mutating func askFile() throws(WireError) -> AskFile {
+        AskFile(path: try text(), contentType: try text(), name: try text())
+    }
+
+    private mutating func askFiles() throws(WireError) -> [AskFile] {
+        var files: [AskFile] = []
+        for _ in 0..<(try integer()) { files.append(try askFile()) }
+        return files
+    }
+
+    private mutating func askTexts() throws(WireError) -> [String] {
+        var texts: [String] = []
+        for _ in 0..<(try integer()) { texts.append(try text()) }
+        return texts
+    }
+
+    private mutating func askContact() throws(WireError) -> AskContact {
+        AskContact(
+            identifier: try text(),
+            name: try text(),
+            phoneNumbers: try askTexts(),
+            addresses: try askTexts()
+        )
+    }
+
+    private mutating func askPlace() throws(WireError) -> AskPlace {
+        let name = try text()
+        let latitude = try number()
+        let longitude = try number()
+        guard let coordinate = Coordinate(latitude: latitude, longitude: longitude)
+        else { throw .invalidValue }
+        return AskPlace(name: name, coordinate: coordinate)
+    }
+
+    private mutating func askRequest() throws(WireError) -> AskRequest {
+        let tag = try byte()
+        switch tag {
+        case 0:
+            let text = try optionalText()
+            let address = try optionalText()
+            return .share(text: text, address: address, files: try askFiles())
+        case 1: return .browse(address: try text())
+        case 2:
+            let limit = try integer()
+            guard let limit = UInt32(exactly: limit), limit >= 1 else { throw .invalidValue }
+            return .pickMedia(limit: limit)
+        case 3: return .takePhoto
+        case 4: return .pickFile(multiple: try flag())
+        case 5: return .scan
+        case 6:
+            return .composeMail(
+                to: try askTexts(),
+                subject: try optionalText(),
+                body: try optionalText()
+            )
+        case 7:
+            return .composeMessage(to: try askTexts(), body: try optionalText())
+        case 8: return .pickContact
+        case 9: return .showContact(try askContact())
+        case 10:
+            let title = try text()
+            let start = try askDateTime()
+            let end = try askDateTime()
+            let notes = try optionalText()
+            guard (start.day.year, start.day.month, start.day.day, start.time.hour, start.time.minute)
+                < (end.day.year, end.day.month, end.day.day, end.time.hour, end.time.minute)
+            else { throw .invalidValue }
+            return .addEvent(title: title, start: start, end: end, notes: notes)
+        case 11: return .preview(files: try askFiles())
+        case 12: return .signIn(nonce: try text())
+        case 13: return .addPass(try askFile())
+        case 14: return .define(term: try text())
+        case 15: return .currentLocation
+        case 16: return .editVideo(try askFile())
+        case 17: return .showPlace(try askPlace())
+        case 18: return .lookAround(try askPlace())
+        default: throw .unknown("request", tag)
         }
     }
 
@@ -233,6 +349,7 @@ private struct Reader {
         case 22: return { $0.font = "" }
         case 23: return { $0.chosen = [] }
         case 40: return { $0.tokens = [] }
+        case 50: return { $0.request = nil }
         default: throw .unknown("property to clear", key)
         }
     }
@@ -255,6 +372,7 @@ enum Event {
     case colorPicked(NodeId, Color)
     case fontPicked(NodeId, String)
     case pasted(NodeId, String)
+    case answered(NodeId, AskAnswer)
     case reported(NodeId, UInt8, [WireValue])
 
     var bytes: [UInt8] {
@@ -310,6 +428,9 @@ enum Event {
         case .pasted(let id, let text):
             out.start(14, id)
             out.text(text)
+        case .answered(let id, let answer):
+            out.start(30, id)
+            out.askAnswer(answer)
         case .reported(let id, let event, let values):
             out.start(60, id)
             out.bytes.append(event)
@@ -336,13 +457,70 @@ private struct Writer {
         bytes.append(UInt8(value))
     }
 
-    mutating func number(_ value: Double) {
-        withUnsafeBytes(of: value.bitPattern.littleEndian) { bytes += $0 }
-    }
-
     mutating func text(_ text: String) {
         varint(UInt64(text.utf8.count))
         bytes += text.utf8
+    }
+
+    mutating func optionalText(_ text: String?) {
+        bytes.append(text == nil ? 0 : 1)
+        if let text { self.text(text) }
+    }
+
+    mutating func number(_ number: Double) {
+        withUnsafeBytes(of: number.bitPattern.littleEndian) { bytes += $0 }
+    }
+
+    mutating func texts(_ texts: [String]) {
+        varint(UInt64(texts.count))
+        for text in texts { self.text(text) }
+    }
+
+    mutating func askFile(_ file: AskFile) {
+        text(file.path)
+        text(file.contentType)
+        text(file.name)
+    }
+
+    mutating func askFiles(_ files: [AskFile]) {
+        varint(UInt64(files.count))
+        for file in files { askFile(file) }
+    }
+
+    mutating func askAnswer(_ answer: AskAnswer) {
+        switch answer {
+        case .nothing:
+            bytes.append(0)
+        case .files(let files):
+            bytes.append(1)
+            askFiles(files)
+        case .contact(let contact):
+            bytes.append(2)
+            text(contact.identifier)
+            text(contact.name)
+            texts(contact.phoneNumbers)
+            texts(contact.addresses)
+        case .place(let place):
+            bytes.append(3)
+            text(place.name)
+            number(place.coordinate.latitude)
+            number(place.coordinate.longitude)
+        case .credential(let credential):
+            bytes.append(4)
+            text(credential.identifier)
+            optionalText(credential.name)
+            optionalText(credential.email)
+            optionalText(credential.token)
+            optionalText(credential.code)
+        case .cancelled:
+            bytes.append(5)
+        case .refused(let refusal):
+            bytes.append(6)
+            bytes.append(refusal.rawValue)
+        case .file(let file):
+            bytes.append(7)
+            askFile(file)
+        }
     }
 
     mutating func day(_ day: Day) {

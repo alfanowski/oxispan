@@ -1,0 +1,25 @@
+#!/bin/sh
+# Type-checks the core Ferrux target, FerruxChart and every optional module.
+set -eu
+cd "$(dirname "$0")/.."
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+xcrun --sdk iphonesimulator swiftc -emit-module -emit-module-path "$tmp/Ferrux.swiftmodule" \
+    -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name Ferrux \
+    -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
+
+xcrun --sdk iphonesimulator swiftc -typecheck \
+    -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name FerruxChart \
+    -I platforms/ios/Sources/CFerrux -I platforms/ios/Sources/CFerruxChart -I "$tmp" \
+    platforms/ios/Sources/FerruxChart/*.swift
+
+for target in FerruxAskSafari FerruxAskPhotos FerruxAskVision \
+    FerruxAskMessages FerruxAskSignIn FerruxAskPasses FerruxAskLocation \
+    FerruxAskContacts FerruxAskEvents FerruxAskMap FerruxAskPreview; do
+    xcrun --sdk iphonesimulator swiftc -typecheck \
+        -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name "$target" \
+        -I platforms/ios/Sources/CFerrux -I "$tmp" \
+        "platforms/ios/Sources/$target/"*.swift
+done

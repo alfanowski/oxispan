@@ -1,8 +1,9 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
 use ferrux_protocol::{
-    Batch, Color, Date, DecodeError, Event, Kind, Moment, NodeId, Op, Prop, PropKey, Purpose, Role,
-    Source, Symbol, Time, Value, WIRE_VERSION,
+    Answer, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError, Event,
+    File, Kind, Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Refusal, Request, Role, Source,
+    Symbol, Time, Value, WIRE_VERSION,
 };
 
 fn moments() -> [Moment; 2] {
@@ -30,6 +31,128 @@ fn values() -> Vec<Value> {
         Value::Text("è".into()),
         Value::Numbers(vec![1.0, 1e300]),
         Value::List(vec![Value::List(Vec::new()), Value::Flag(false)]),
+    ]
+}
+
+fn file(name: &str) -> File {
+    File {
+        path: format!("/tmp/ferrux/{name}"),
+        content_type: "public.jpeg".into(),
+        name: name.into(),
+    }
+}
+
+fn place() -> Place {
+    Place {
+        name: "The harbour".into(),
+        coordinate: Coordinate::new(45.4642, 9.19).expect("a point on the earth"),
+    }
+}
+
+fn contact() -> Contact {
+    Contact {
+        identifier: "contact-1".into(),
+        name: "Ada Lovelace".into(),
+        phone_numbers: vec!["+1 555 0100".into()],
+        addresses: vec!["1 Main Street".into()],
+    }
+}
+
+fn credential() -> Credential {
+    Credential {
+        identifier: "user-1".into(),
+        name: Some("Ada".into()),
+        email: None,
+        token: Some("token".into()),
+        code: Some("code".into()),
+    }
+}
+
+fn at(day: u8, hour: u8) -> DateTime {
+    DateTime::new(
+        Date::new(2026, 12, day).expect("a day"),
+        Time::new(hour, 0).expect("a time"),
+    )
+}
+
+fn every_request() -> Vec<Request> {
+    vec![
+        Request::Share {
+            text: Some("Look at this".into()),
+            address: Some("https://example.com".into()),
+            files: vec![file("note.txt")],
+        },
+        Request::Share {
+            text: None,
+            address: None,
+            files: Vec::new(),
+        },
+        Request::Browse {
+            address: "https://example.com".into(),
+        },
+        Request::PickMedia { limit: 5 },
+        Request::TakePhoto,
+        Request::PickFile { multiple: true },
+        Request::PickFile { multiple: false },
+        Request::Scan,
+        Request::ComposeMail {
+            to: vec!["ada@example.com".into()],
+            subject: Some("Hello".into()),
+            body: Some("Body".into()),
+        },
+        Request::ComposeMessage {
+            to: vec!["+15550100".into()],
+            body: Some("Body".into()),
+        },
+        Request::PickContact,
+        Request::ShowContact { contact: contact() },
+        Request::AddEvent {
+            title: "Dinner".into(),
+            start: at(24, 19),
+            end: at(24, 21),
+            notes: Some("Bring bread".into()),
+        },
+        Request::Preview {
+            files: vec![file("a.png"), file("b.png")],
+        },
+        Request::SignIn {
+            nonce: "challenge".into(),
+        },
+        Request::AddPass {
+            file: file("pass.pkpass"),
+        },
+        Request::Define {
+            term: "serendipity".into(),
+        },
+        Request::CurrentLocation,
+        Request::EditVideo {
+            file: file("clip.mov"),
+        },
+        Request::ShowPlace { place: place() },
+        Request::LookAround { place: place() },
+    ]
+}
+
+fn every_answer() -> Vec<Answer> {
+    vec![
+        Answer::Nothing,
+        Answer::Files(vec![file("a.png"), file("b.png")]),
+        Answer::Files(Vec::new()),
+        Answer::File(file("only.png")),
+        Answer::Contact(contact()),
+        Answer::Place(place()),
+        Answer::Credential(credential()),
+        Answer::Credential(Credential {
+            identifier: "user-2".into(),
+            name: None,
+            email: Some("a@b.c".into()),
+            token: None,
+            code: None,
+        }),
+        Answer::Cancelled,
+        Answer::Refused(Refusal::Denied),
+        Answer::Refused(Refusal::Unavailable),
+        Answer::Refused(Refusal::Failed),
     ]
 }
 
@@ -83,6 +206,7 @@ fn every_prop() -> Vec<Prop> {
     props.extend(Symbol::ALL.iter().copied().map(Prop::Symbol));
     props.extend(Role::ALL.iter().copied().map(Prop::Role));
     props.extend(Purpose::ALL.iter().copied().map(Prop::Purpose));
+    props.extend(every_request().into_iter().map(Prop::Request));
     props
 }
 
@@ -164,6 +288,11 @@ fn every_event() -> Vec<Event> {
         },
     ];
     events.extend(moments().map(|moment| Event::Picked { id, moment }));
+    events.extend(
+        every_answer()
+            .into_iter()
+            .map(|answer| Event::Answered { id, answer }),
+    );
     events
 }
 
@@ -275,4 +404,64 @@ fn messages_cross_threads() {
     fn crosses<T: Send + Sync + 'static>() {}
     crosses::<Batch>();
     crosses::<Event>();
+}
+
+#[test]
+fn ask_payloads_are_closed_and_bounded() {
+    // A request tag outside the set is refused.
+    assert_eq!(
+        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 200]),
+        Err(DecodeError::UnknownTag {
+            what: "request",
+            tag: 200
+        })
+    );
+    // A tag outside either answer set is refused.
+    assert!(matches!(
+        Event::decode(&[WIRE_VERSION, 30, 7, 200]),
+        Err(DecodeError::UnknownTag {
+            what: "answer",
+            tag: 200
+        })
+    ));
+    assert!(matches!(
+        Event::decode(&[WIRE_VERSION, 30, 7, 6, 200]),
+        Err(DecodeError::UnknownTag {
+            what: "refusal",
+            tag: 200
+        })
+    ));
+    // A place off the earth is refused.
+    let mut place = vec![WIRE_VERSION, 30, 7, 3, 0];
+    place.extend_from_slice(&91.0_f64.to_le_bytes());
+    place.extend_from_slice(&0.0_f64.to_le_bytes());
+    assert_eq!(Event::decode(&place), Err(DecodeError::Value));
+    // Zero photos has no meaning.
+    assert_eq!(
+        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 2, 0]),
+        Err(DecodeError::Value)
+    );
+}
+
+#[test]
+fn long_texts_and_many_files_cross_the_wire() {
+    let text = "a".repeat(1 << 20);
+    let files: Vec<File> = (0..100).map(|i| file(&format!("{i}.txt"))).collect();
+    let batch = Batch {
+        sequence: 1,
+        ops: vec![Op::Set {
+            id: NodeId(1),
+            prop: Prop::Request(Request::Share {
+                text: Some(text),
+                address: None,
+                files: files.clone(),
+            }),
+        }],
+    };
+    assert_eq!(Batch::decode(&batch.encode()), Ok(batch));
+    let event = Event::Answered {
+        id: NodeId(1),
+        answer: Answer::Files(files),
+    };
+    assert_eq!(Event::decode(&event.encode()), Ok(event));
 }

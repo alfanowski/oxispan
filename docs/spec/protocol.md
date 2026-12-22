@@ -54,13 +54,15 @@ longest run of rows already in order stays, the others move.
 | `ColorPicked id color` | A colour was picked |
 | `FontPicked id family` | A typeface was picked |
 | `Pasted id text` | The user handed over copied text |
+| `Answered id answer` | A system screen opened by an `Ask` node finished |
 | `Reported id event values` | A [custom component](custom-components.md) has something to say |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
-completes; one that is abandoned sends nothing.
+completes; one that was abandoned sends nothing.
 
-An event can cross a removal on the way. The core drops events for nodes that are gone,
-and asks again whether an action is enabled before running it.
+An event can cross a removal on the way. The core drops events for nodes that are gone, and asks
+again whether an action is enabled before running it. An `Answered` event for a node that is gone
+is dropped with its files deleted (see [System](system.md#files)).
 
 A question asked by `Confirm` stays on the renderer's side. The action's `Activated`, or
 `Toggled` for a toggle action, is sent only after a yes.
@@ -126,8 +128,8 @@ on one pull and is refreshing while any of them is.
 
 A row's own actions are its `Action` children, in order. When the row changes, an action
 whose title, tip, enabled state and question are all fixed is written in place by
-difference; a different closure only replaces the listener. An action with a live value
-is mounted again, as are actions added or removed. Swiping a row shows its actions and
+difference; a different closure only replaces the listener. An action with a live value, or one
+that asks the system, is mounted again, as are actions added or removed. Swiping a row shows its actions and
 VoiceOver exposes them as custom actions. An action's `Activated` is sent after its
 `Confirm` is answered yes; a no leaves the row untouched. A destructive swipe action
 keeps the destructive role and tint, but never asks UIKit to remove the row by itself:
@@ -155,6 +157,56 @@ the app is active and no assistive technology is reading it, since those need lo
 interruption starts the whole time again. It can be dismissed by hand, by its action, or by the escape
 gesture; its action dismisses it after reporting `Activated`. When a notice goes away, by
 itself or by hand, it reports `Left`, and the core clears the signal.
+
+## Asking the system
+
+An `Ask` (`Kind` tag 60) is a child of the `Action` it belongs to. It carries a `Request`
+(`PropKey` tag 50), a tagged request with its data. The renderer presents the system's own
+screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
+
+| Request tag | Request | Data |
+| --- | --- | --- |
+| 0 | `Share` | optional text, optional address, files |
+| 1 | `Browse` | address |
+| 2 | `PickMedia` | limit, from 1 |
+| 3 | `TakePhoto` | — |
+| 4 | `PickFile` | multiple flag |
+| 5 | `Scan` | — |
+| 6 | `ComposeMail` | recipients, optional subject, optional body |
+| 7 | `ComposeMessage` | recipients, optional body |
+| 8 | `PickContact` | — |
+| 9 | `ShowContact` | contact |
+| 10 | `AddEvent` | title, start, end, optional notes |
+| 11 | `Preview` | files |
+| 12 | `SignIn` | nonce |
+| 13 | `AddPass` | file |
+| 14 | `Define` | term |
+| 15 | `CurrentLocation` | — |
+| 16 | `EditVideo` | file |
+| 17 | `ShowPlace` | place |
+| 18 | `LookAround` | place |
+
+| Answer tag | Answer | Data |
+| --- | --- | --- |
+| 0 | `Nothing` | — |
+| 1 | `Files` | files |
+| 2 | `Contact` | identifier, name, phone numbers, addresses |
+| 3 | `Place` | name, latitude, longitude |
+| 4 | `Credential` | identifier, optional name, optional email, optional token, optional code |
+| 5 | `Cancelled` | — |
+| 6 | `Refused` | refusal tag: 0 `Denied`, 1 `Unavailable`, 2 `Failed` |
+| 7 | `File` | one file |
+
+A file is three texts: path, content type, original name. A file answer is either one file or a
+list of files, and names its copies in Ferrux's temporary directory; its bytes never cross this
+wire. Messages carry no artificial length or count limits: the reader checks every length
+against the bytes that are left, so a message is bounded by its own size. An unknown tag, a
+place off the earth, a media limit of zero, an event whose end is not after its start, or a
+number that is not finite is a decode error, never guessed. `Event::decode` and `Batch::decode`
+are total over arbitrary bytes.
+
+The full request and answer model is in
+[`crates/protocol/src/ask.rs`](../../crates/protocol/src/ask.rs).
 
 ## Text
 
@@ -185,6 +237,8 @@ without a second transition.
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
 | Date | `0`, year, month, day; always Gregorian |
 | Time | `1`, hour, minute |
+| Moment | `0`, date; or `1`, time |
+| DateTime | Date, then time |
 | Colour | Red, green, blue bytes, in sRGB |
 | Text, index or day list | Count, then each item |
 | Kind, property key, symbol, role, purpose, op, event, value | One byte, a tag that never changes meaning |

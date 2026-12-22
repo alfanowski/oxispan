@@ -2,13 +2,13 @@ import UIKit
 
 // The numbers are those of crates/protocol/src/vocabulary.rs and prop.rs.
 
-enum Kind: UInt8 {
+public enum Kind: UInt8, Sendable {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
     case grid = 22, carousel = 23, pages = 24, split = 25
     case editor = 26, search = 27, stepper = 28, rangeSlider = 29, dateRange = 30, calendar = 31
     case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35
-    case progress = 36, notice = 37, paste = 38, custom = 100
+    case progress = 36, notice = 37, paste = 38, ask = 60, custom = 100
 
     /// Whether iOS has a native component for this word. A word it lacks shows
     /// the child of its `Elsewhere`, through the one rule in `Node.presented`.
@@ -71,10 +71,38 @@ enum Source: Equatable {
 }
 
 /// A day of the Gregorian calendar, as the protocol speaks of it.
-struct Day: Hashable, Sendable {
-    var year: Int
-    var month: Int
-    var day: Int
+public struct Day: Hashable, Sendable {
+    public var year: Int
+    public var month: Int
+    public var day: Int
+
+    public init(year: Int, month: Int, day: Int) {
+        (self.year, self.month, self.day) = (year, month, day)
+    }
+}
+
+/// A time of day, to the minute.
+public struct Time: Equatable, Sendable {
+    public var hour: Int
+    public var minute: Int
+
+    public init(hour: Int, minute: Int) {
+        (self.hour, self.minute) = (hour, minute)
+    }
+}
+
+/// A point on the Earth, in degrees.
+public struct Coordinate: Equatable, Sendable {
+    public let latitude: Double
+    public let longitude: Double
+
+    public init?(latitude: Double, longitude: Double) {
+        guard latitude.isFinite, longitude.isFinite,
+              (-90.0...90.0).contains(latitude),
+              (-180.0...180.0).contains(longitude)
+        else { return nil }
+        (self.latitude, self.longitude) = (latitude, longitude)
+    }
 }
 
 struct Span: Equatable, Sendable {
@@ -122,6 +150,7 @@ struct Props {
     var font = ""
     var chosen: [Int] = []
     var tokens: [String] = []
+    var request: AskRequest?
     var component = ""
     var data = WireValue.list([])
 

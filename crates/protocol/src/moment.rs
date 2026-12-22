@@ -77,3 +77,27 @@ pub enum Moment {
     /// A time of day.
     Time(Time),
 }
+
+/// A day and a time of day, with no time zone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DateTime {
+    date: Date,
+    time: Time,
+}
+
+impl DateTime {
+    /// The day and time, both already existing.
+    pub const fn new(date: Date, time: Time) -> Self {
+        Self { date, time }
+    }
+
+    /// The day.
+    pub const fn date(self) -> Date {
+        self.date
+    }
+
+    /// The time of day.
+    pub const fn time(self) -> Time {
+        self.time
+    }
+}

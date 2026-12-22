@@ -5,13 +5,18 @@ import UIKit
 final class Renderer: Owner {
     private let window: UIWindow
     private let tree = Tree()
+    private let registry: Registry
     private let drawings: [String: any Drawing.Type]
+    /// The ask screens open now, by the node that asked for them.
+    private var asks: [NodeId: AskSession] = [:]
     private var core: Core?
 
-    init(window: UIWindow, drawings: [any Drawing.Type]) {
+    init(window: UIWindow, modules: [any Module.Type], drawings: [any Drawing.Type]) {
         for drawing in drawings { drawing.checkOrigin() }
         self.window = window
+        registry = Registry(modules: modules)
         self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
+        AskFiles.reset()
         tree.root.owner = self
         core = Core { [weak self] batch in self?.tree.apply(batch) }
     }
@@ -60,26 +65,60 @@ final class Renderer: Owner {
         source: (any UIPopoverPresentationControllerSourceItem)?,
         completion: ((Bool) -> Void)? = nil
     ) {
-        let done = { [weak self, weak action] in
+        let ask = action.child(.ask)
+        // Its screen is open already.
+        if let ask, asks[ask.id] != nil { return completion?(false) ?? () }
+        let run = { [weak self, weak controller, weak action] in
             guard let self, let action else { return }
-            if action.kind == .action, action.props.on != nil {
+            if let ask {
+                open(ask, from: controller, source: source)
+            } else if action.kind == .action, action.props.on != nil {
                 toggle(action)
             } else {
                 send(.activated(action.id))
             }
             completion?(true)
         }
-        guard let question = action.child(.confirm) else { return done() }
+        guard let question = action.child(.confirm) else { return run() }
         let alert = UIAlertController(
             title: question.props.title,
             message: question.props.detail,
             preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in done() })
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in run() })
         alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { _ in completion?(false) })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
+    }
+
+    /// Shows the system screen that `ask` wants, and answers on its node.
+    private func open(
+        _ ask: Node,
+        from controller: UIViewController?,
+        source: (any UIPopoverPresentationControllerSourceItem)?
+    ) {
+        let id = ask.id
+        guard let request = ask.props.request, let controller, let screen = registry.screen(for: request) else {
+            return send(.answered(id, .refused(.unavailable)))
+        }
+        let session = AskSession(request, source: source) { [weak self] answer in
+            guard let self else {
+                AskFiles.discard(answer)
+                return
+            }
+            asks[id] = nil
+            send(.answered(id, answer))
+        }
+        asks[id] = session
+        screen(session, controller)
+    }
+
+    /// The system control for an asking action, when its handler requires
+    /// one of its own, such as the Apple sign-in button.
+    func askControl(for action: Node, run: @escaping @MainActor () -> Void) -> UIControl? {
+        guard let ask = action.child(.ask), let request = ask.props.request else { return nil }
+        return registry.control(for: request, run: run)
     }
 
     /// Flips a toggle action and tells the core.

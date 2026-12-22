@@ -61,6 +61,7 @@ impl Headless {
                     }
                 }
                 Prop::Tokens(tokens) => write!(f, " {tokens:?}")?,
+                Prop::Request(request) => write!(f, " ask#{}", request.tag())?,
                 Prop::Opens(false)
                 | Prop::Enabled(true)
                 | Prop::Badge(0)

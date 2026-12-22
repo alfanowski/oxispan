@@ -3,8 +3,9 @@
 A component is here because at least one system **already has its own**. If a renderer had to
 be told how to draw it, it is not part of the vocabulary.
 
-This page describes the components that the core implements. The
-[catalogue](../catalog/README.md) holds the 73 that make the goal, and where each native
+This page describes the components that the core implements, and the words for asking the
+system. The [catalogue](../catalog/README.md) holds the 73 that make the goal, and where each
+native
 component goes.
 
 ## Components
@@ -70,6 +71,59 @@ is built.
 | Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton` | |
 | `Menu` | Actions behind one control | `UIMenu` | `DropdownMenu` | |
 | `Confirm` | A question before something is done | `UIAlertController` | `AlertDialog` | |
+
+### Asking the system
+
+Nineteen words are one shape: `ask(title, request, then)` returns an ordinary `Action` whose
+child node asks the system for something; the system shows its own screen and one `Outcome`
+comes back. A request is a `Request<A>`, the wire request and the type of its answer; the
+answer's type follows from the request, and the action keeps `symbol`, `role`, `enabled` and
+`confirm`. The confirmation is asked before the request. No state of the open screen lives in
+the app. Each word is a short function; `share`, `compose_mail`, `compose_message` and
+`add_event` have a builder. Required things are parameters: `add_event(title, start, end)`
+takes its title and times, with `.notes(..)` optional; `preview(first, rest)` needs a first
+file; `share` starts from one `ShareItem`.
+
+| Word | Means | Answer | iOS |
+| --- | --- | --- | --- |
+| `share` | Hand text, an address or files to another app | nothing | `UIActivityViewController` |
+| `browse` | Open an address in the system browser | nothing | `SFSafariViewController` |
+| `pick_media` | Pick photos or videos, up to a limit | files | `PHPickerViewController` |
+| `take_photo` | Take one picture with the camera | file | `UIImagePickerController` |
+| `pick_file` | Pick one or more files | files | `UIDocumentPickerViewController` |
+| `scan` | Scan pages with the camera | files | `VNDocumentCameraViewController` |
+| `compose_mail` | Write an email | nothing | `MFMailComposeViewController` |
+| `compose_message` | Write a message | nothing | `MFMessageComposeViewController` |
+| `pick_contact` | Pick one person from contacts | contact | `CNContactPickerViewController` |
+| `show_contact` | Show one person's contact card | nothing | `CNContactViewController` |
+| `add_event` | Add an event with a title, start, end and optional notes | nothing | `EKEventEditViewController` |
+| `preview` | Preview one or more files | nothing | `QLPreviewController` |
+| `sign_in` | Sign in with the system identity provider and the app's nonce | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` |
+| `add_pass` | Add a pass to the system wallet | nothing | `PKAddPassesViewController` |
+| `define` | Look a word up in the system dictionary | nothing | `UIReferenceLibraryViewController` |
+| `current_location` | Ask where the user is now | place | `CLLocationManager` |
+| `edit_video` | Edit a video | file | `UIVideoEditorController` |
+| `show_place` | Show a place in the system map | nothing | `MKMapItemDetailViewController` |
+| `look_around` | Look around a place | nothing | `MKLookAroundViewController` |
+
+An answer is one of `Done(answer)`, `Cancelled` or `Refused(Denied | Unavailable | Failed)`.
+Its payloads are a closed set: nothing, one file, files, contact, place and credential. A
+success payload whose shape does not match the request is refused as `Failed`, never guessed.
+A contact carries the identifier, name, phone numbers and postal addresses; a credential
+carries the identifier, optional name, email, token and authorization code.
+
+`define`, `current_location`, `edit_video`, `show_place` and `look_around` are only on iOS, so
+their requests still go through `ask`, which returns `OnlyOn<Action>` for them; the page must
+say with `elsewhere` or `nowhere_else` what the other system shows. `sign_in` uses Apple's own
+button wherever the action appears, in the bar and in a section alike. Collaboration, shared
+albums, games, identity and music subscription are left out: they need objects of the app's
+own. `pay` is not offered: a payment needs a server round trip and a design of its own
+([decision 8](../decisions/0008-asking-the-system.md)).
+
+Files are copies in a directory of Ferrux's own inside the temporary directory, carried as
+paths with content type and original name, never as bytes in an event. [The system
+specification](system.md) says who owns and deletes them, and which usage descriptions must be
+in `Info.plist`.
 
 ### States
 

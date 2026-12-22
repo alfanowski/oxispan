@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Date, Moment, Purpose, Role, Symbol, Value};
+use crate::{Color, Date, Moment, Purpose, Request, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -84,6 +84,8 @@ pub enum Prop {
     Chosen(Vec<u32>),
     /// The short texts a token field holds, in order.
     Tokens(Vec<String>),
+    /// What an [`Ask`](crate::Kind::Ask) asks the system to show.
+    Request(Request),
     /// Which custom component this is: the name in its contract.
     Component(String),
     /// What a custom component shows, in the shape its contract gives.
@@ -153,6 +155,8 @@ pub enum PropKey {
     Chosen = 23,
     /// [`Prop::Tokens`].
     Tokens = 40,
+    /// [`Prop::Request`].
+    Request = 50,
     /// [`Prop::Component`].
     Component = 90,
     /// [`Prop::Data`].
@@ -193,6 +197,7 @@ impl PropKey {
             22 => Self::Font,
             23 => Self::Chosen,
             40 => Self::Tokens,
+            50 => Self::Request,
             90 => Self::Component,
             91 => Self::Data,
             _ => return None,
@@ -229,6 +234,7 @@ impl Prop {
             Self::Font(_) => PropKey::Font,
             Self::Chosen(_) => PropKey::Chosen,
             Self::Tokens(_) => PropKey::Tokens,
+            Self::Request(_) => PropKey::Request,
             Self::Component(_) => PropKey::Component,
             Self::Data(_) => PropKey::Data,
         }

@@ -99,3 +99,12 @@ impl<T, F: Fn() -> T + 'static> From<F> for Dynamic<T> {
         Self::Live(Rc::new(compute))
     }
 }
+
+/// Whether two optional things are both missing, or both there and `alike`.
+pub(crate) fn same<T>(one: Option<&T>, other: Option<&T>, alike: impl Fn(&T, &T) -> bool) -> bool {
+    match (one, other) {
+        (Some(one), Some(other)) => alike(one, other),
+        (None, None) => true,
+        _ => false,
+    }
+}

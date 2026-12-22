@@ -130,6 +130,13 @@ class ItemCell: UICollectionViewListCell {
         content.text = props.title
         content.secondaryText = props.detail
         if node.kind == .action {
+            if let renderer, let control = renderer.askControl(for: node, run: { [weak self] in
+                guard let self, let node = self.node, let renderer = self.renderer, let controller = node.controller else { return }
+                renderer.perform(node, from: controller, source: nil)
+            }) {
+                show(props.title, with: control)
+                return
+            }
             content.textProperties.color =
                 !props.enabled ? .tertiaryLabel : props.role == .destructive ? .systemRed : .tintColor
             accessibilityTraits.insert(.button)

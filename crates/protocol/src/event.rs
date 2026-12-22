@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Color, Date, DecodeError, Moment, NodeId, Value};
+use crate::{Answer, Color, Date, DecodeError, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -113,6 +113,13 @@ pub enum Event {
         /// The text.
         text: String,
     },
+    /// A system screen that an [`Ask`](crate::Kind::Ask) opened has finished.
+    Answered {
+        /// The ask node.
+        id: NodeId,
+        /// What came back.
+        answer: Answer,
+    },
     /// A custom component has something to say.
     Reported {
         /// The component.
@@ -139,6 +146,7 @@ const TOKENS_EDITED: u8 = 11;
 const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
+const ANSWERED: u8 = 30;
 const REPORTED: u8 = 60;
 
 impl Event {
@@ -160,6 +168,7 @@ impl Event {
             | Self::ColorPicked { id, .. }
             | Self::FontPicked { id, .. }
             | Self::Pasted { id, .. }
+            | Self::Answered { id, .. }
             | Self::Reported { id, .. } => *id,
         }
     }
@@ -243,6 +252,11 @@ impl Event {
                 out.id(*id);
                 out.text(text);
             }
+            Self::Answered { id, answer } => {
+                out.byte(ANSWERED);
+                out.id(*id);
+                answer.write(&mut out);
+            }
             Self::Reported { id, event, values } => {
                 out.byte(REPORTED);
                 out.id(*id);
@@ -314,6 +328,10 @@ impl Event {
             PASTED => Self::Pasted {
                 id: input.id()?,
                 text: input.text()?,
+            },
+            ANSWERED => Self::Answered {
+                id: input.id()?,
+                answer: Answer::read(&mut input)?,
             },
             REPORTED => Self::Reported {
                 id: input.id()?,

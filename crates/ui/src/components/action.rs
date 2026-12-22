@@ -4,7 +4,8 @@ use ferrux_core::{Signal, untracked};
 use ferrux_protocol::{Event, Kind, Prop, PropKey, Role, Symbol};
 
 use super::Confirm;
-use crate::dynamic::Dynamic;
+use crate::dynamic::{Dynamic, same};
+use crate::elsewhere::OnlyOn;
 use crate::host::{Describe, Host, Mounted};
 
 /// What an action does when it is done.
@@ -25,6 +26,7 @@ pub struct Action {
     tip: Option<Dynamic<String>>,
     enabled: Dynamic<bool>,
     confirm: Option<Confirm>,
+    request: Option<Rc<dyn Describe>>,
     behavior: Behavior,
 }
 
@@ -51,6 +53,7 @@ impl Action {
             tip: None,
             enabled: Dynamic::Fixed(true),
             confirm: None,
+            request: None,
             behavior,
         }
     }
@@ -91,7 +94,14 @@ impl Action {
         self
     }
 
-    /// Whether both actions say the same, fixed, words.
+    /// Adds the child node that asks the system for something.
+    pub(crate) fn asking(mut self, request: impl Describe + 'static) -> Self {
+        self.request = Some(Rc::new(request));
+        self
+    }
+
+    /// Whether both actions say the same, fixed, words. One that asks the
+    /// system never does: what it asks for may have changed.
     pub(crate) fn says_same(&self, other: &Self) -> bool {
         matches!(
             (&self.behavior, &other.behavior),
@@ -99,19 +109,15 @@ impl Action {
         ) && self.title.same(&other.title)
             && self.symbol == other.symbol
             && self.role == other.role
-            && self.tip.as_ref().map_or(other.tip.is_none(), |tip| {
-                other.tip.as_ref().is_some_and(|other| tip.same(other))
-            })
+            && same(self.tip.as_ref(), other.tip.as_ref(), Dynamic::same)
             && self.enabled.same(&other.enabled)
-            && self
-                .confirm
-                .as_ref()
-                .map_or(other.confirm.is_none(), |confirm| {
-                    other
-                        .confirm
-                        .as_ref()
-                        .is_some_and(|other| confirm.says_same(other))
-                })
+            && same(
+                self.confirm.as_ref(),
+                other.confirm.as_ref(),
+                Confirm::says_same,
+            )
+            && self.request.is_none()
+            && other.request.is_none()
     }
 
     /// Listens again, replacing whoever listened before.
@@ -146,6 +152,28 @@ impl Action {
     }
 }
 
+impl OnlyOn<Action> {
+    /// The idea its icon stands for.
+    pub fn symbol(self, symbol: Symbol) -> Self {
+        self.map(|action| action.symbol(symbol))
+    }
+
+    /// How much it matters, and what it risks.
+    pub fn role(self, role: Role) -> Self {
+        self.map(|action| action.role(role))
+    }
+
+    /// The question to ask first.
+    pub fn confirm(self, confirm: Confirm) -> Self {
+        self.map(|action| action.confirm(confirm))
+    }
+
+    /// Whether it can be done now.
+    pub fn enabled(self, enabled: impl Into<Dynamic<bool>>) -> Self {
+        self.map(|action| action.enabled(enabled))
+    }
+}
+
 impl Describe for Action {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Action);
@@ -161,6 +189,9 @@ impl Describe for Action {
         node.bind(&self.enabled, Prop::Enabled);
         if let Some(confirm) = &self.confirm {
             node.append(confirm.mount(host));
+        }
+        if let Some(request) = &self.request {
+            node.append(request.mount(host));
         }
         node
     }
