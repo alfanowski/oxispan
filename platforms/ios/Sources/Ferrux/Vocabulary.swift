@@ -5,6 +5,7 @@ import UIKit
 enum Kind: UInt8 {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
+    case ask = 60
 }
 
 enum Role: UInt8 {
@@ -75,4 +76,5 @@ struct Props {
     var step: Double?
     var amount = 0.0
     var source: Source?
+    var request: AskRequest?
 }

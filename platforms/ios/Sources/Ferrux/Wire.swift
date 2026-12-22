@@ -33,6 +33,7 @@ struct Batch: Sendable {
 /// to recover from.
 enum WireError: Error {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow
+    case limit, invalidText, invalidNumber, invalidValue
 }
 
 private struct Reader {
@@ -85,13 +86,34 @@ private struct Reader {
         return UnsafeBufferPointer(rebasing: bytes[position..<position + count])
     }
 
-    mutating func text() throws(WireError) -> String {
-        String(decoding: try take(try integer()), as: UTF8.self)
+    mutating func text(limit: Int = Int.max) throws(WireError) -> String {
+        let length = try integer()
+        guard length <= limit else { throw .limit }
+        guard let string = String(bytes: try take(length), encoding: .utf8) else { throw .invalidText }
+        return string
+    }
+
+    mutating func optionalText(limit: Int) throws(WireError) -> String? {
+        try flag() ? text(limit: limit) : nil
+    }
+
+    mutating func count(limit: Int) throws(WireError) -> Int {
+        let value = try integer()
+        guard value <= limit else { throw .limit }
+        return value
+    }
+
+    mutating func texts(limit: Int, item: Int) throws(WireError) -> [String] {
+        var texts: [String] = []
+        for _ in 0..<(try count(limit: limit)) { texts.append(try text(limit: item)) }
+        return texts
     }
 
     mutating func number() throws(WireError) -> Double {
         let bits = UnsafeRawBufferPointer(try take(8)).loadUnaligned(as: UInt64.self)
-        return Double(bitPattern: UInt64(littleEndian: bits))
+        let number = Double(bitPattern: UInt64(littleEndian: bits))
+        guard number.isFinite else { throw .invalidNumber }
+        return number
     }
 
     mutating func moment() throws(WireError) -> Moment {
@@ -141,7 +163,91 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 50:
+            let request = try askRequest()
+            return .set(id) { $0.request = request }
         default: throw .unknown("property", key)
+        }
+    }
+
+    private mutating func askFile() throws(WireError) -> AskFile {
+        AskFile(
+            path: try text(limit: AskBounds.path),
+            contentType: try text(limit: AskBounds.type),
+            name: try text(limit: AskBounds.short)
+        )
+    }
+
+    private mutating func askFiles() throws(WireError) -> [AskFile] {
+        var files: [AskFile] = []
+        for _ in 0..<(try count(limit: AskBounds.files)) { files.append(try askFile()) }
+        return files
+    }
+
+    private mutating func askContact() throws(WireError) -> AskContact {
+        AskContact(
+            identifier: try text(limit: AskBounds.short),
+            name: try text(limit: AskBounds.short)
+        )
+    }
+
+    private mutating func askPlace() throws(WireError) -> AskPlace {
+        let place = AskPlace(
+            name: try text(limit: AskBounds.short),
+            latitude: try number(),
+            longitude: try number()
+        )
+        guard (-90.0...90.0).contains(place.latitude),
+              (-180.0...180.0).contains(place.longitude)
+        else { throw .invalidValue }
+        return place
+    }
+
+    private mutating func askRequest() throws(WireError) -> AskRequest {
+        let tag = try byte()
+        switch tag {
+        case 0:
+            let text = try optionalText(limit: AskBounds.text)
+            let address = try optionalText(limit: AskBounds.short)
+            return .share(text: text, address: address, files: try askFiles())
+        case 1: return .browse(address: try text(limit: AskBounds.short))
+        case 2:
+            let limit = try integer()
+            guard (1...AskBounds.files).contains(limit) else { throw .invalidValue }
+            return .pickMedia(limit: UInt32(limit))
+        case 3: return .takePhoto
+        case 4: return .pickFile(multiple: try flag())
+        case 5: return .scan
+        case 6:
+            return .composeMail(
+                to: try texts(limit: AskBounds.recipients, item: AskBounds.short),
+                subject: try optionalText(limit: AskBounds.short),
+                body: try optionalText(limit: AskBounds.text)
+            )
+        case 7:
+            return .composeMessage(
+                to: try texts(limit: AskBounds.recipients, item: AskBounds.short),
+                body: try optionalText(limit: AskBounds.text)
+            )
+        case 8: return .pickContact
+        case 9: return .showContact(try askContact())
+        case 10: return .addEvent
+        case 11: return .preview(files: try askFiles())
+        case 12: return .signIn
+        case 13:
+            let merchant = try text(limit: AskBounds.short)
+            let label = try text(limit: AskBounds.short)
+            let amount = try number()
+            let currency = try text(limit: AskBounds.short)
+            guard amount >= 0 else { throw .invalidValue }
+            return .pay(merchant: merchant, label: label, amount: amount, currency: currency)
+        case 14: return .addPass(try askFile())
+        case 15: return .define(term: try text(limit: AskBounds.short))
+        case 16: return .currentLocation
+        case 17: return .editVideo(try askFile())
+        case 18: return .showPlace(try askPlace())
+        case 19: return .lookAround(try askPlace())
+        default: throw .unknown("request", tag)
         }
     }
 
@@ -154,6 +260,7 @@ private struct Reader {
         case 5: return { $0.opens = blank.opens }
         case 10: return { $0.selected = nil }
         case 13: return { $0.amount = blank.amount }
+        case 50: return { $0.request = nil }
         default: throw .unknown("property to clear", key)
         }
     }
@@ -168,6 +275,7 @@ enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case answered(NodeId, AskAnswer)
 
     var bytes: [UInt8] {
         var out = Writer()
@@ -195,7 +303,10 @@ enum Event {
             out.bytes += [1, UInt8(hour), UInt8(minute)]
         case .slid(let id, let amount):
             out.start(6, id)
-            withUnsafeBytes(of: amount.bitPattern.littleEndian) { out.bytes += $0 }
+            out.number(amount)
+        case .answered(let id, let answer):
+            out.start(30, id)
+            out.askAnswer(answer)
         }
         return out.bytes
     }
@@ -216,5 +327,60 @@ private struct Writer {
             value >>= 7
         }
         bytes.append(UInt8(value))
+    }
+
+    mutating func text(_ text: String) {
+        varint(UInt64(text.utf8.count))
+        bytes += text.utf8
+    }
+
+    mutating func optionalText(_ text: String?) {
+        bytes.append(text == nil ? 0 : 1)
+        if let text { self.text(text) }
+    }
+
+    mutating func number(_ number: Double) {
+        withUnsafeBytes(of: number.bitPattern.littleEndian) { bytes += $0 }
+    }
+
+    mutating func askFile(_ file: AskFile) {
+        text(file.path)
+        text(file.contentType)
+        text(file.name)
+    }
+
+    mutating func askFiles(_ files: [AskFile]) {
+        varint(UInt64(files.count))
+        for file in files { askFile(file) }
+    }
+
+    mutating func askAnswer(_ answer: AskAnswer) {
+        switch answer {
+        case .nothing:
+            bytes.append(0)
+        case .files(let files):
+            bytes.append(1)
+            askFiles(files)
+        case .contact(let contact):
+            bytes.append(2)
+            text(contact.identifier)
+            text(contact.name)
+        case .place(let place):
+            bytes.append(3)
+            text(place.name)
+            number(place.latitude)
+            number(place.longitude)
+        case .credential(let credential):
+            bytes.append(4)
+            text(credential.identifier)
+            optionalText(credential.name)
+            optionalText(credential.email)
+            optionalText(credential.token)
+        case .cancelled:
+            bytes.append(5)
+        case .refused(let refusal):
+            bytes.append(6)
+            bytes.append(refusal.rawValue)
+        }
     }
 }

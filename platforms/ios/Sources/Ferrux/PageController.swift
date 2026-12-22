@@ -77,6 +77,14 @@ final class PageController: UICollectionViewController, Owner {
     private func barItem(_ node: Node) -> UIBarButtonItem {
         let (props, item) = (node.props, UIBarButtonItem())
         let source = { [weak item] in item }
+        if let control = renderer.askControl(for: node, run: { [weak self, weak item] in
+            guard let self, let item else { return }
+            renderer.perform(node, from: self, source: item)
+        }) {
+            item.customView = control
+            item.accessibilityLabel = props.title
+            return item
+        }
         item.title = props.title
         item.image = props.symbol?.image
         item.isEnabled = props.enabled
