@@ -24,6 +24,7 @@ confirmed or corrected when its component is built.
 | `Tabs` | Top-level destinations | `UITabBarController` | `NavigationBar` | |
 | `Stack` | Pages on top of each other | `UINavigationController` | Navigation | |
 | `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn` | |
+| `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
 ### Content

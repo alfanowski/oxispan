@@ -3,8 +3,8 @@
 mod device;
 
 use device::Device;
-use ferrux::{Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, row};
-use ferrux_protocol::{Event, Kind, Op, Prop};
+use ferrux::{Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, pages, row};
+use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Tile {
@@ -128,6 +128,33 @@ fn a_carousel_is_the_same_collection_along_one_line() {
     device.turn();
     assert!(device.has(Kind::Failed, "Couldn't load"));
     assert!(!device.has(Kind::Row, "Tile 1"));
+}
+
+#[test]
+fn pages_follow_their_signal_and_announce_a_swipe() {
+    let current = Signal::new(0_usize);
+    let mut device = Device::launch(
+        &pages(&current)
+            .page("First", page("One"))
+            .page("Second", page("Two")),
+    );
+    let id = device.find(Kind::Pages, "");
+    assert_eq!(device.screen.titles(id), ["One", "Two"]);
+    assert_eq!(
+        device.prop(id, PropKey::Options),
+        Some(&Prop::Options(vec!["First".into(), "Second".into()]))
+    );
+    assert_eq!(device.prop(id, PropKey::Selected), Some(&Prop::Selected(0)));
+
+    assert_eq!(device.send(&Event::Selected { id, index: 1 }), []);
+    assert_eq!(current.get(), 1);
+
+    current.set(0);
+    let selected = Prop::Selected(0);
+    assert_eq!(device.turn(), [Op::Set { id, prop: selected }]);
+
+    device.send(&Event::Selected { id, index: 9 });
+    assert_eq!(current.get(), 0, "there is no tenth page");
 }
 
 #[test]

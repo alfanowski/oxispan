@@ -29,6 +29,7 @@ final class Renderer: Owner {
         case .tabs: TabsController(node, renderer: self)
         case .stack: StackController(node, renderer: self)
         case .page: PageController(node, renderer: self)
+        case .pages: PagesController(node, renderer: self)
         default: fatalError("Ferrux: a \(node.kind) is not a screen")
         }
     }

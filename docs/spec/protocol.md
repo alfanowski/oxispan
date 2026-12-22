@@ -42,7 +42,7 @@ longest run of rows already in order stays, the others move.
 | `Activated id` | A row or an action was activated |
 | `TextEdited id text revision` | A field's text changed under the user's hands |
 | `Toggled id on` | A toggle was switched |
-| `Selected id index` | An option was chosen, or a tab opened |
+| `Selected id index` | An option was chosen, a tab opened, or a page swipe settled |
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go |
 | `Left id` | The user left a page or a sheet |
@@ -58,6 +58,10 @@ nodes, matched by key; only rows whose item changed are described again, and the
 count the renderer takes from the width; a `Carousel` shows the same cells along one line
 and scrolls across it. When empty, failed or loading, the collection holds the stand-in
 instead of its rows, and `Grid` and `Carousel` keep its cells inside a grid or a line.
+
+`Pages` holds one `Page` child per page. Its `Options` are the page titles, in order, and
+its `Selected` is the page on the screen. A swipe reports `Selected` only once it has
+settled; a cancelled swipe reports nothing.
 
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
