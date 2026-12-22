@@ -76,10 +76,10 @@ screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
 | 7 | `ComposeMessage` | recipients, optional body |
 | 8 | `PickContact` | — |
 | 9 | `ShowContact` | contact |
-| 10 | `AddEvent` | — |
+| 10 | `AddEvent` | title, start, end, optional notes |
 | 11 | `Preview` | files |
-| 12 | `SignIn` | — |
-| 13 | `Pay` | merchant, label, amount, currency |
+| 12 | `SignIn` | nonce |
+| 13 | — | retired: `pay` removed, tag never reused |
 | 14 | `AddPass` | file |
 | 15 | `Define` | term |
 | 16 | `CurrentLocation` | — |
@@ -91,18 +91,20 @@ screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
 | --- | --- | --- |
 | 0 | `Nothing` | — |
 | 1 | `Files` | files |
-| 2 | `Contact` | identifier, name |
+| 2 | `Contact` | identifier, name, phone numbers, addresses |
 | 3 | `Place` | name, latitude, longitude |
-| 4 | `Credential` | identifier, optional name, optional email, optional token |
+| 4 | `Credential` | identifier, optional name, optional email, optional token, optional code |
 | 5 | `Cancelled` | — |
 | 6 | `Refused` | refusal tag: 0 `Denied`, 1 `Unavailable`, 2 `Failed` |
+| 7 | `File` | one file |
 
-A file is three texts: path, content type, original name. A file answer is a list of files up to
-32, and names its copies in Ferrux's temporary directory; its bytes never cross this wire.
-Requests and answers are decoded whole and bounded: at most 32 files or recipients, 64 KiB of
-text, 4 KiB for a path, 1 KiB for a short name, 255 bytes for a content type, 8 KiB for a token.
-An unknown tag, a list over its bound, an out-of-range coordinate or a negative amount is a
-decode error, never guessed. `Event::decode` and `Batch::decode` are total over arbitrary bytes.
+A file is three texts: path, content type, original name. A file answer is either one file or a
+list of files, and names its copies in Ferrux's temporary directory; its bytes never cross this
+wire. Messages carry no artificial length or count limits: the reader checks every length
+against the bytes that are left, so a message is bounded by its own size. An unknown tag, a
+place off the earth, a media limit of zero, an event whose end is not after its start, or a
+number that is not finite is a decode error, never guessed. `Event::decode` and `Batch::decode`
+are total over arbitrary bytes.
 
 The full request and answer model is in
 [`crates/protocol/src/ask.rs`](../../crates/protocol/src/ask.rs).
@@ -133,8 +135,10 @@ without a second transition.
 | Text | Length in bytes, then UTF-8 |
 | Boolean | One byte, `0` or `1` |
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
-| Date | `0`, year, month, day |
-| Time | `1`, hour, minute |
+| Date | Year, month, day |
+| Time | Hour, minute |
+| Moment | `0`, date; or `1`, time |
+| DateTime | Date, then time |
 | Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |

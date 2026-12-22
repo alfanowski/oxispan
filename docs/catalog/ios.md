@@ -24,20 +24,20 @@ Every view and view controller in the public headers of 18 system frameworks, fr
 | `Confirm` | Core | `UIAlertController` |
 | `Loading` | Core | `UIActivityIndicatorView` |
 | `Empty` | Core | `UIContentUnavailableView` |
-| Browser | To write | `SFSafariViewController` |
+| Browser | Core | `SFSafariViewController` |
 | Calendar | To write | `UICalendarView` |
-| Camera | To write | `UIImagePickerController` |
+| Camera | Core | `UIImagePickerController` |
 | Collaboration | To write | `UICloudSharingController` |
 | Color picker | To write | `UIColorWell`, `UIColorPickerViewController` |
-| Compose mail | To write | `MFMailComposeViewController` |
-| Compose message | To write | `MFMessageComposeViewController` |
-| Contact | To write | `CNContactViewController` |
-| Contact picker | To write | `CNContactPickerViewController` |
-| Dictionary | To write | `UIReferenceLibraryViewController` |
+| Compose mail | Core | `MFMailComposeViewController` |
+| Compose message | Core | `MFMessageComposeViewController` |
+| Contact | Core | `CNContactViewController` |
+| Contact picker | Core | `CNContactPickerViewController` |
+| Dictionary | Core | `UIReferenceLibraryViewController` |
 | Drawing | To write | `PKCanvasView` |
 | Editor | To write | `UITextView`, `UITextFormattingViewController` |
-| Event | To write | `EKEventViewController`, `EKEventEditViewController` |
-| File picker | To write | `UIDocumentPickerViewController`, `UIDocumentBrowserViewController`, `UIDocumentViewController` |
+| Event | Core | `EKEventViewController`, `EKEventEditViewController` |
+| File picker | Core | `UIDocumentPickerViewController`, `UIDocumentBrowserViewController`, `UIDocumentViewController` |
 | Font picker | To write | `UIFontPickerViewController` |
 | Games | To write | `GKFriendRequestComposeViewController`, `GKGameCenterViewController`, `GKAchievementViewController`, `GKLeaderboardViewController`, `GKGameSessionSharingViewController`, `GKMatchmakerViewController`, `GKTurnBasedMatchmakerViewController` |
 | Grid | To write | `UICollectionView`, `UICollectionViewController`, `UICollectionViewCell`, `UICollectionReusableView` |
@@ -45,25 +45,25 @@ Every view and view controller in the public headers of 18 system frameworks, fr
 | Link preview | To write | `LPLinkView` |
 | Location button | To write | `CLLocationButton` |
 | Map | To write | `MKMapView`, `MKAnnotationView`, `MKMarkerAnnotationView`, `MKPinAnnotationView`, `MKUserLocationView`, `MKOverlayView`, `MKOverlayPathView`, `MKCircleView`, `MKPolygonView`, `MKPolylineView`, `MKCompassButton`, `MKPitchControl`, `MKScaleView`, `MKUserTrackingButton`, `MKZoomControl` |
-| Media picker | To write | `PHPickerViewController` |
+| Media picker | Core | `PHPickerViewController` |
 | Music subscription | To write | `SKCloudServiceSetupViewController` |
 | Pages | To write | `UIPageControl`, `UIPageViewController` |
 | Paste | To write | `UIPasteControl` |
 | Pay | To write | `PKPaymentButton`, `PKPaymentAuthorizationViewController`, `PKPayLaterView` |
-| Place | To write | `MKMapItemDetailViewController` |
-| Preview | To write | `QLPreviewController` |
+| Place | Core | `MKMapItemDetailViewController` |
+| Preview | Core | `QLPreviewController` |
 | Progress | To write | `UIProgressView` |
 | Refresh | To write | `UIRefreshControl` |
-| Scanner | To write | `VNDocumentCameraViewController` |
+| Scanner | Core | `VNDocumentCameraViewController` |
 | Search | To write | `UISearchBar`, `UISearchTextField`, `UISearchController`, `UISearchContainerViewController` |
 | Shared album | To write | `PHSharedAlbumCreationViewController`, `PHSharedAlbumCustomizationViewController`, `PHSharedAlbumPostingViewController` |
-| Sign in | To write | `ASAuthorizationAppleIDButton` |
+| Sign in | Core | `ASAuthorizationAppleIDButton` |
 | Split | To write | `UISplitViewController`, `UIArrangementViewController` |
 | Stepper | To write | `UIStepper` |
-| Street view | To write | `MKLookAroundViewController` |
+| Street view | Core | `MKLookAroundViewController` |
 | Video | To write | `AVPlayerViewController`, `AVPictureInPictureVideoCallViewController` |
-| Video editor | To write | `UIVideoEditorController` |
-| Wallet | To write | `PKAddPassButton`, `PKAddPassesViewController`, `PKAddPaymentPassViewController`, `PKAddSecureElementPassViewController`, `PKShareSecureElementPassViewController` |
+| Video editor | Core | `UIVideoEditorController` |
+| Wallet | Core | `PKAddPassButton`, `PKAddPassesViewController`, `PKAddPaymentPassViewController`, `PKAddSecureElementPassViewController`, `PKShareSecureElementPassViewController` |
 | Web | To write | `WKWebView` |
 | Layout or material, the renderer's own |  | `UIStackView`, `UIVisualEffectView`, `UIBackgroundExtensionView`, `UIControl`, `UIStandardTextCursorView` |
 | Keyboards and extensions, not in an app's page |  | `UIInputView`, `UIInputViewController`, `UIDocumentPickerExtensionViewController`, `MFComposeAssistantViewController`, `UIEventAttributionView` |
