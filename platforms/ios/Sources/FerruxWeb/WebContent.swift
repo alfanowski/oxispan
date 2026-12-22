@@ -100,6 +100,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         hideFailure()
         reported = target
         pendingAddressLoad = true
+        rule.loadAddress()
         webView.load(URLRequest(url: target))
     }
 
@@ -140,6 +141,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
         // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
         if error.domain == "WebKitErrorDomain", error.code == 102 { return }
+        pendingAddressLoad = false
+        rule.settle()
         showFailure()
     }
 
@@ -181,6 +184,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         guard let url = webView.url else { return }
         if pendingAddressLoad {
             pendingAddressLoad = false
+            rule.settle()
             reported = url
             return
         }

@@ -158,7 +158,7 @@ final class NavigationRuleTests: XCTestCase {
             ),
         ]
         for c in cases {
-            let rule = WebNavigationRule(
+            var rule = WebNavigationRule(
                 address: c.address.flatMap { URL(string: $0) },
                 hosts: c.hosts
             )
@@ -168,6 +168,94 @@ final class NavigationRuleTests: XCTestCase {
                 isLink: c.isLink
             )
             XCTAssertEqual(decision, c.expected, c.name)
+        }
+    }
+
+    func testAddressRedirects() {
+        enum Step {
+            case begin
+            case settle
+            case decide(String, isLink: Bool, WebDecision)
+        }
+
+        let cases: [(
+            name: String,
+            address: String,
+            hosts: [String],
+            steps: [Step]
+        )] = [
+            (
+                "a redirect of the address joins the host it ends on",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .decide("https://www.example.com/", isLink: false, .allow),
+                    .settle,
+                    .decide("https://www.example.com/next", isLink: true, .allow),
+                ]
+            ),
+            (
+                "a redirect chain stays inside",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .decide("https://example.net/", isLink: false, .allow),
+                    .decide("https://www.example.com/", isLink: false, .allow),
+                    .settle,
+                    .decide("https://www.example.com/page", isLink: false, .allow),
+                ]
+            ),
+            (
+                "a redirect to another scheme is cancelled",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .decide("ftp://example.com/file", isLink: false, .cancel),
+                ]
+            ),
+            (
+                "an outside link followed during the address load opens in the browser",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .decide("https://other.example/", isLink: true, .openInBrowser),
+                ]
+            ),
+            (
+                "an outside script after the address load is cancelled",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .settle,
+                    .decide("https://other.example/", isLink: false, .cancel),
+                ]
+            ),
+        ]
+        for c in cases {
+            var rule = WebNavigationRule(
+                address: URL(string: c.address),
+                hosts: c.hosts
+            )
+            for step in c.steps {
+                switch step {
+                case .begin:
+                    rule.loadAddress()
+                case .settle:
+                    rule.settle()
+                case .decide(let url, let isLink, let expected):
+                    let decision = rule.decide(
+                        url: URL(string: url),
+                        frame: .main,
+                        isLink: isLink
+                    )
+                    XCTAssertEqual(decision, expected, c.name)
+                }
+            }
         }
     }
 }

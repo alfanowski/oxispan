@@ -91,7 +91,9 @@ without them is unfinished.
 A `Map` holds keyed pins, each with a validated `Coordinate`, a title and a symbol; choosing one
 reports it, every time it is chosen. A `Web` keeps the host of its address and any additional
 hosts (`keep_inside`) inside; an outside link opens in the browser only when it is http(s) and
-the user followed it. `persistent` keeps its cookies and data across pages. A `Video` reports
+the user followed it. A redirect of the app's own address stays inside wherever it leads, and
+the host where it ends joins the inside ones. `persistent` keeps its cookies and data across
+pages. A `Video` reports
 when the user starts or stops it; a `Drawing` reports a finished stroke, and one that would make
 the drawing larger than the limit is undone and said so to the user.
 

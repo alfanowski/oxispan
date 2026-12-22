@@ -130,8 +130,10 @@ the main frame when it is inside and follows the same outside rule otherwise.
 
 A redirect is asked again on its destination with the navigation type of the navigation it came
 from. A redirect from a link the user followed to an outside host opens in the browser; a
-redirect from a script, form, history or reload to an outside host is cancelled. Inside
-redirects are allowed.
+redirect from a script, form, history or reload to an outside host is cancelled. While the
+app's own address is loading, its main frame may follow any http(s) redirect wherever it leads,
+and the host where it ends joins the inside ones; afterwards that host stays inside like the
+others. Inside redirects are allowed.
 
 When a page cannot load, or its web process ends, the renderer shows the system's unavailable
 state with a way to try again; after `webViewWebContentProcessDidTerminate` it reloads. What the
