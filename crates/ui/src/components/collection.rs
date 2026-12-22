@@ -6,7 +6,7 @@ use ferrux_protocol::Kind;
 
 use super::{Empty, Failed, Load, Row};
 use crate::host::{Describe, Host, Mount, Mounted};
-use crate::keyed::{Keyed, Refresh, keyed, refresh};
+use crate::keyed::{Keyed, Refresh, keyed};
 
 /// A keyed collection that has not said yet what it shows instead of its
 /// items: see [`otherwise`](Self::otherwise).
@@ -76,7 +76,10 @@ where
     /// Lets the user pull the collection to ask for it again while
     /// `refreshing` is under way. `ask` runs on every pull.
     pub fn refresh(mut self, refreshing: &Signal<bool>, ask: impl Fn() + 'static) -> Self {
-        self.refresh = Some(refresh(refreshing, ask));
+        self.refresh = Some(Refresh {
+            signal: refreshing.clone(),
+            ask: Rc::new(ask),
+        });
         self
     }
 

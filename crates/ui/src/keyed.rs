@@ -20,27 +20,10 @@ pub(crate) struct Keyed<T, K> {
 }
 
 /// A collection that can be asked for again, and whether that is under way.
+#[derive(Clone)]
 pub(crate) struct Refresh {
     pub(crate) signal: Signal<bool>,
     pub(crate) ask: Rc<dyn Fn()>,
-}
-
-impl Clone for Refresh {
-    fn clone(&self) -> Self {
-        Self {
-            signal: self.signal.clone(),
-            ask: Rc::clone(&self.ask),
-        }
-    }
-}
-
-/// Builds a refresh from the signal that says whether it is under way and
-/// what to do when the user asks for more.
-pub(crate) fn refresh(refreshing: &Signal<bool>, ask: impl Fn() + 'static) -> Refresh {
-    Refresh {
-        signal: refreshing.clone(),
-        ask: Rc::new(ask),
-    }
 }
 
 impl<T, K> Clone for Keyed<T, K> {
