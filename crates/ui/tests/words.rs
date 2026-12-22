@@ -4,8 +4,8 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Load, Role, Row, Signal, Symbol, action, carousel, confirm, empty, failed, grid, list, page,
-    pages, progress, row, section, split, stack, tabs,
+    Load, Role, Row, Signal, Symbol, action, carousel, confirm, empty, failed, grid, list, notice,
+    page, pages, progress, row, section, split, stack, tabs,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -433,6 +433,36 @@ fn a_tip_follows_its_text_and_clears_when_taken_away() {
     edit(&tiles, |tiles| tiles[0].open = false);
     let prop = Prop::Tip("Changes the note".into());
     assert_eq!(device.turn(), [Op::Set { id, prop }]);
+}
+
+#[test]
+fn a_notice_follows_its_subject_and_leaves_when_it_goes() {
+    let subject = Signal::new(None::<u32>);
+    let undone = Signal::new(0_u32);
+    let writes = undone.clone();
+    let mut device = Device::page(page("P").notice(&subject, move |number| {
+        let number = *number;
+        let undone = writes.clone();
+        notice(format!("Deleted {number}"))
+            .action(action("Undo", move || undone.update(|count| *count += 1)))
+    }));
+    assert!(!device.has(Kind::Notice, "Deleted 2"));
+
+    subject.set(Some(2));
+    device.turn();
+    let id = device.find(Kind::Notice, "Deleted 2");
+    let action_id = device.find(Kind::Action, "Undo");
+    assert_eq!(device.send(&Event::Activated { id: action_id }), []);
+    assert_eq!(undone.get(), 1);
+
+    let ops = device.send(&Event::Left { id });
+    assert_eq!(subject.get(), None);
+    assert!(matches!(&ops[..], [Op::Remove { .. }]), "{ops:?}");
+    assert!(!device.has(Kind::Notice, "Deleted 2"));
+
+    subject.set(Some(3));
+    device.turn();
+    device.find(Kind::Notice, "Deleted 3");
 }
 
 #[test]

@@ -45,7 +45,7 @@ longest run of rows already in order stays, the others move.
 | `Selected id index` | An option was chosen, a tab opened, or a page swipe settled |
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go |
-| `Left id` | The user left a page or a sheet |
+| `Left id` | The user left a page, a sheet, a collapsed split's detail, or a notice went away by itself |
 | `Refreshed id` | The user pulled a collection to ask for it again |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
@@ -98,6 +98,14 @@ a single `Set`.
 `Tip` is what is worth knowing about an action, for whoever has not used it. It travels
 as text and a renderer offers it as help: on iOS a tooltip interaction and an accessibility
 hint, without taking ownership of the app's data store.
+
+## Notices
+
+A `Page` holds a `Notice` child while its `Option` signal has a value. The notice says its
+event as `Title` and has at most one `Action` child, such as Undo. A renderer shows it in
+passing, announces it to VoiceOver and keeps it above the keyboard. When it goes away by
+itself it reports `Left`, and the core clears the signal; tapping its action reports
+`Activated` for that action.
 
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.

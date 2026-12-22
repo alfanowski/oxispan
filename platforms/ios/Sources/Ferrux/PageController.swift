@@ -13,6 +13,7 @@ final class PageController: UICollectionViewController, Owner {
     /// The sheet the user has dismissed, until the core removes it.
     private var left: NodeId?
     private var refreshControl: UIRefreshControl?
+    private var noticeController: NoticeController?
 
     init(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
@@ -37,13 +38,16 @@ final class PageController: UICollectionViewController, Owner {
         control.addAction(UIAction { [weak self] _ in self?.pullToRefresh() }, for: .valueChanged)
         collectionView.refreshControl = control
         refreshControl = control
+        view.keyboardLayoutGuide.followsUndockedKeyboard = true
         syncRefresh()
+        reconcileNotice()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         reconcileSheet()
         syncRefresh()
+        reconcileNotice()
     }
 
     func update(_ changes: Changes) {
@@ -60,6 +64,38 @@ final class PageController: UICollectionViewController, Owner {
         }
         reconcileSheet()
         syncRefresh()
+        reconcileNotice()
+    }
+
+    /// The notice on this page, if its subject has a value.
+    private func reconcileNotice() {
+        guard isViewLoaded else { return }
+        let wanted = Array(node.children).last { $0.kind == .notice }
+        guard wanted?.id != noticeController?.node.id else { return }
+        if let noticeController {
+            noticeController.stop()
+            noticeController.willMove(toParent: nil)
+            noticeController.view.removeFromSuperview()
+            noticeController.removeFromParent()
+            self.noticeController = nil
+        }
+        guard let wanted else { return }
+        let controller = NoticeController(wanted, renderer: renderer) { [weak self] id in
+            self?.renderer.send(.left(id))
+        }
+        addChild(controller)
+        controller.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(controller.view)
+        NSLayoutConstraint.activate([
+            controller.view.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            controller.view.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            controller.view.bottomAnchor.constraint(
+                equalTo: view.keyboardLayoutGuide.topAnchor,
+                constant: -12
+            ),
+        ])
+        controller.didMove(toParent: self)
+        noticeController = controller
     }
 
     /// The collection on this page that can be refreshed.
@@ -140,8 +176,15 @@ final class PageController: UICollectionViewController, Owner {
 
     /// Whether `id` moves items around, or adds or takes away a header or a footer.
     private func needsArranging(_ id: NodeId, _ changes: Changes) -> Bool {
-        if changes.arranged.contains(id) { return id == node.id || sections.contains { $0.id == id } }
+        if changes.arranged.contains(id) {
+            if id == node.id { return contentSections(of: node).map(\.id) != sections.map(\.id) }
+            return sections.contains { $0.id == id }
+        }
         return sections.contains { $0.id == id && labels[id] != Labels($0) }
+    }
+
+    private func contentSections(of page: Node) -> [Node] {
+        page.children.filter { [.section, .list, .grid, .carousel].contains($0.kind) }
     }
 
     private func standIn(among ids: Set<NodeId>) -> Bool {
@@ -150,7 +193,7 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     private func arrangeContent(animated: Bool, changed: Set<NodeId> = []) {
-        sections = node.children.filter { [.section, .list, .grid, .carousel].contains($0.kind) }
+        sections = contentSections(of: node)
 
         // A list with nothing to show takes the whole page, if it is alone in it.
         if sections.count == 1, let alone = sections[0].children.first(where: \.isStandIn) {

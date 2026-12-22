@@ -64,6 +64,7 @@ confirmed or corrected when its component is built.
 | --- | --- | --- | --- |
 | `Loading` | On its way | `UIActivityIndicatorView` | `CircularProgressIndicator` | |
 | `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator`, `CircularProgressIndicator` | |
+| `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Ferrux | `Snackbar` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 | `Failed` | Could not be had | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 
@@ -104,6 +105,8 @@ A badge of zero shows nothing, as if it were not there.
   A destructive action with a `Confirm` asks first and puts the row back when the answer
   is no.
 - A `grid` or a `carousel` cell is a picture with a title, and may open.
+- A `notice` follows an `Option` signal on a page like a sheet does, and says `Left` when it
+  goes away by itself.
 
 ## When something is missing
 

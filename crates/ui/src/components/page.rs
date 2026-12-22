@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
-use super::{Action, Carousel, Grid, List, Menu, Section};
+use super::{Action, Carousel, Grid, List, Menu, Notice, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -30,6 +30,7 @@ pub struct Page {
     title: Dynamic<String>,
     parts: Vec<Rc<dyn Describe>>,
     sheets: Vec<Rc<Present>>,
+    notices: Vec<Rc<Present>>,
 }
 
 /// A page called `title`.
@@ -38,6 +39,7 @@ pub fn page(title: impl Into<Dynamic<String>>) -> Page {
         title: title.into(),
         parts: Vec::new(),
         sheets: Vec::new(),
+        notices: Vec::new(),
     }
 }
 
@@ -85,6 +87,34 @@ impl Page {
         }));
         self
     }
+
+    /// Shows a notice while `subject` has a value, described from it. When
+    /// the notice goes away, the value goes.
+    #[must_use]
+    pub fn notice<T>(
+        mut self,
+        subject: &Signal<Option<T>>,
+        notice: impl Fn(&T) -> Notice + 'static,
+    ) -> Self
+    where
+        T: Clone + PartialEq + 'static,
+    {
+        let (subject, notice) = (subject.clone(), Rc::new(notice));
+        self.notices.push(Rc::new(move |node| {
+            let (dismissed, notice) = (subject.clone(), Rc::clone(&notice));
+            node.append_optional(&subject, move |host, value| {
+                let notice = notice(value).mount(host);
+                let dismissed = dismissed.clone();
+                notice.listen(move |event| {
+                    if matches!(event, Event::Left { .. }) {
+                        dismissed.set(None);
+                    }
+                });
+                notice
+            });
+        }));
+        self
+    }
 }
 
 impl Describe for Page {
@@ -96,6 +126,9 @@ impl Describe for Page {
         }
         for present in &self.sheets {
             present(&mut node);
+        }
+        for notice in &self.notices {
+            notice(&mut node);
         }
         node
     }
