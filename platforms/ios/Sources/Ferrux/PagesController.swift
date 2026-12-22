@@ -1,12 +1,13 @@
 import UIKit
 
-/// `Pages`: sibling pages in one place, with its page control.
+/// `Pages`: sibling pages in one place, each with its navigation bar, and a
+/// page control below the content.
 final class PagesController: UIViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate, Owner {
     private let node: Node
     private unowned let renderer: Renderer
     private let pager = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal)
     private let dots = UIPageControl()
-    private var pages: [(node: Node, controller: PageController)] = []
+    private var pages: [(node: Node, controller: UINavigationController)] = []
     /// The page the pager shows now, which may be one the core has not heard of yet.
     private var shown = 0
 
@@ -14,15 +15,19 @@ final class PagesController: UIViewController, UIPageViewControllerDataSource, U
         (self.node, self.renderer) = (node, renderer)
         super.init(nibName: nil, bundle: nil)
         node.owner = self
-        pages = node.children.compactMap {
-            $0.kind == .page ? ($0, PageController($0, renderer: renderer)) : nil
-        }
+        pages = node.children.compactMap { $0.kind == .page ? make($0) : nil }
         pager.dataSource = self
         pager.delegate = self
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    private func make(_ page: Node) -> (node: Node, controller: UINavigationController) {
+        let nav = UINavigationController(rootViewController: PageController(page, renderer: renderer))
+        nav.navigationBar.prefersLargeTitles = true
+        return (page, nav)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -37,7 +42,7 @@ final class PagesController: UIViewController, UIPageViewControllerDataSource, U
             pager.view.topAnchor.constraint(equalTo: view.topAnchor),
             pager.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             pager.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            pager.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            pager.view.bottomAnchor.constraint(equalTo: dots.topAnchor, constant: -4),
             dots.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             dots.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
         ])
@@ -72,7 +77,7 @@ final class PagesController: UIViewController, UIPageViewControllerDataSource, U
         let old = Dictionary(uniqueKeysWithValues: pages.map { ($0.node.id, $0.controller) })
         pages = node.children.compactMap { child in
             guard child.kind == .page else { return nil }
-            return (child, old[child.id] ?? PageController(child, renderer: renderer))
+            return (child, old[child.id] ?? make(child).controller)
         }
         dots.numberOfPages = pages.count
         let wanted = selected
@@ -102,16 +107,8 @@ final class PagesController: UIViewController, UIPageViewControllerDataSource, U
         present(index, animated: true) { [weak self] in
             guard let self else { return }
             node.props.selected = index
-            announce(index)
             renderer.send(.selected(node.id, index))
         }
-    }
-
-    private func announce(_ index: Int) {
-        let titles = node.props.options
-        let name = titles.indices.contains(index) ? titles[index] : pages[index].node.props.title
-        guard !name.isEmpty else { return }
-        UIAccessibility.post(notification: .announcement, argument: "\(name), \(index + 1) / \(pages.count)")
     }
 
     private func index(of controller: UIViewController) -> Int? {
@@ -148,7 +145,6 @@ final class PagesController: UIViewController, UIPageViewControllerDataSource, U
         shown = index
         dots.currentPage = index
         node.props.selected = index
-        announce(index)
         renderer.send(.selected(node.id, index))
     }
 }

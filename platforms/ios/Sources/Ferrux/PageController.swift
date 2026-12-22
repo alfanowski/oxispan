@@ -94,22 +94,23 @@ final class PageController: UICollectionViewController, Owner {
         noticeController = controller
     }
 
-    /// The collection on this page that can be refreshed.
-    private var refreshTarget: Node? {
-        let refreshable = sections.filter { $0.props.refreshing != nil }
-        return refreshable.first { $0.props.refreshing == true } ?? refreshable.first
+    /// The collections on this page that can be refreshed.
+    private var refreshable: [Node] {
+        sections.filter { $0.props.refreshing != nil }
     }
 
     private func pullToRefresh() {
-        guard let target = refreshTarget else { return }
-        renderer.send(.refreshed(target.id))
+        for target in refreshable {
+            renderer.send(.refreshed(target.id))
+        }
     }
 
     /// The core owns the spinner: it ends when `Refreshing` says so, whether
-    /// the pull was reported or the refresh began from the core.
+    /// the pull was reported or the refresh began from the core. A page with
+    /// several refreshable collections is refreshing while any of them is.
     private func syncRefresh() {
         guard isViewLoaded else { return }
-        guard let target = refreshTarget else {
+        guard !refreshable.isEmpty else {
             if let control = collectionView.refreshControl {
                 control.endRefreshing()
                 collectionView.refreshControl = nil
@@ -124,7 +125,7 @@ final class PageController: UICollectionViewController, Owner {
             refreshControl = control
         }
         guard let control = refreshControl else { return }
-        if target.props.refreshing == true {
+        if refreshable.contains(where: { $0.props.refreshing == true }) {
             if !control.isRefreshing { control.beginRefreshing() }
         } else if control.isRefreshing {
             control.endRefreshing()
@@ -160,21 +161,6 @@ final class PageController: UICollectionViewController, Owner {
         item.accessibilityHint = props.tip
         if node.kind == .menu {
             item.menu = UIMenu(children: renderer.elements(of: node, in: self, source: source))
-        } else if let tip = props.tip {
-            let button = UIButton(configuration: .plain())
-            button.configuration?.title = props.title
-            button.configuration?.image = props.symbol?.image
-            button.configuration?.imagePadding = 4
-            button.isEnabled = props.enabled
-            button.tintColor = props.role == .destructive ? .systemRed : nil
-            button.accessibilityLabel = props.title
-            button.accessibilityHint = tip
-            button.addInteraction(UIToolTipInteraction(defaultToolTip: tip))
-            button.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                renderer.perform(node, from: self, source: nil)
-            }, for: .touchUpInside)
-            item.customView = button
         } else {
             item.primaryAction = renderer.element(for: node, in: self, source: source) as? UIAction
         }
@@ -264,7 +250,7 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     private func standIn(_ node: Node) -> UIContentUnavailableConfiguration {
-        standInConfiguration(node, renderer: renderer, controller: self)
+        renderer.standInConfiguration(node, controller: self)
     }
 
     private func layout(ofSection index: Int, in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection? {
@@ -286,14 +272,15 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     /// The actions of the row at `path`, as swipe actions that restore it when
-    /// a destructive one is declined.
+    /// a destructive one is declined. UIKit removes a `.destructive` row by
+    /// itself when its completion is true, whether the core removed it or not,
+    /// so every action is `.normal` and the core alone removes rows.
     private func swipeConfiguration(at path: IndexPath) -> UISwipeActionsConfiguration? {
         guard let id = items.itemIdentifier(for: path), let row = renderer.node(id) else { return nil }
         let nodes = row.children.filter { $0.kind == .action && $0.props.enabled }
         guard !nodes.isEmpty else { return nil }
         let actions = nodes.map { action -> UIContextualAction in
-            let style: UIContextualAction.Style = action.props.role == .destructive ? .destructive : .normal
-            let contextual = UIContextualAction(style: style, title: action.props.title) {
+            let contextual = UIContextualAction(style: .normal, title: action.props.title) {
                 [weak self] _, _, done in
                 guard let self else {
                     done(false)
@@ -302,15 +289,18 @@ final class PageController: UICollectionViewController, Owner {
                 renderer.perform(action, from: self, source: nil, completion: done)
             }
             contextual.image = action.props.symbol?.image
+            if action.props.role == .destructive { contextual.backgroundColor = .systemRed }
             return contextual
         }
         return UISwipeActionsConfiguration(actions: actions)
     }
 
-    /// A grid whose column count follows the width.
+    /// A grid whose column count follows the width and the text size.
     private func gridLayout(in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
         let width = environment.container.effectiveContentSize.width
-        let columns = max(2, Int(width / 160))
+        let minimumWidth = UIFontMetrics(forTextStyle: .body)
+            .scaledValue(for: 160, compatibleWith: environment.traitCollection)
+        let columns = max(1, Int(width / minimumWidth))
         let size = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1),
             heightDimension: .estimated(140)
@@ -477,29 +467,6 @@ final class SheetController: UINavigationController, UIAdaptivePresentationContr
 
     /// Only after a dismissal by hand, and only once it is over.
     func presentationControllerDidDismiss(_: UIPresentationController) { onLeave() }
-}
-
-/// What a page shows when it has no content: a stand-in, perhaps with an action.
-@MainActor
-func standInConfiguration(
-    _ node: Node,
-    renderer: Renderer,
-    controller: UIViewController
-) -> UIContentUnavailableConfiguration {
-    guard node.kind != .loading else { return .loading() }
-    var content = UIContentUnavailableConfiguration.empty()
-    content.text = node.props.title
-    content.secondaryText = node.props.detail
-    if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
-    if let action = node.child(.action) {
-        content.button = .borderless()
-        content.button.title = action.props.title
-        content.button.image = action.props.symbol?.image
-        content.button.imagePadding = 6
-        content.buttonProperties.isEnabled = action.props.enabled
-        content.buttonProperties.primaryAction = renderer.element(for: action, in: controller) { nil } as? UIAction
-    }
-    return content
 }
 
 /// What a section shows around its items.

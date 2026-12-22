@@ -11,107 +11,69 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
     private var detail: UIViewController?
     /// The detail page the user went back from, until the core removes it.
     private var left: NodeId?
-    private var reconciling = false
+    /// The detail page whose column is being hidden by the user.
+    private var leaving: NodeId?
 
     init(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
         super.init(style: .doubleColumn)
         node.owner = self
         delegate = self
-        preferredDisplayMode = .oneBesideSecondary
         primary.delegate = self
+        preferredDisplayMode = .oneBesideSecondary
         setViewController(primary, for: .primary)
-        reconcile(animated: false)
+        setViewController(secondary, for: .secondary)
+        reconcile()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        reconcile(animated: false)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        reconcile(animated: false)
-    }
-
-    override func viewWillTransition(
-        to size: CGSize,
-        with coordinator: any UIViewControllerTransitionCoordinator
-    ) {
-        super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
-            self?.reconcile(animated: false)
-        }
-    }
-
     func update(_ changes: Changes) {
         if changes.arranged.contains(node.id) {
-            reconcile(animated: viewIfLoaded?.window != nil)
+            reconcile()
         }
     }
 
-    private func reconcile(animated: Bool) {
-        guard !reconciling else { return }
-        reconciling = true
-        defer { reconciling = false }
+    /// The open detail page, unless the user went back from it already.
+    private var openDetail: Node? {
+        guard let detailNode, detailNode.kind == .page, left != detailNode.id else { return nil }
+        return detailNode
+    }
 
+    private func reconcile() {
         let children = Array(node.children)
-        if let firstNode = children.first, firstNode.kind == .page {
-            if firstPage?.node !== firstNode {
-                firstPage = PageController(firstNode, renderer: renderer)
+        if let first = children.first, first.kind == .page {
+            if firstPage?.node !== first {
+                let page = PageController(first, renderer: renderer)
+                firstPage = page
+                primary.setViewControllers([page], animated: false)
             }
-        } else {
+        } else if firstPage != nil {
             firstPage = nil
+            primary.setViewControllers([], animated: false)
         }
 
         let nextDetail = children.dropFirst().first
         if left != nil, nextDetail?.id != left { left = nil }
-        if let nextDetail {
-            if detailNode?.id != nextDetail.id || detailNode?.kind != nextDetail.kind {
-                detailNode = nextDetail
-                detail = nextDetail.kind == .page
-                    ? PageController(nextDetail, renderer: renderer)
-                    : EmptyController(nextDetail, renderer: renderer)
+        if detailNode?.id != nextDetail?.id || detailNode?.kind != nextDetail?.kind {
+            detailNode = nextDetail
+            detail = nextDetail.map {
+                $0.kind == .page
+                    ? PageController($0, renderer: renderer)
+                    : EmptyController($0, renderer: renderer)
             }
-        } else {
-            detailNode = nil
-            detail = nil
         }
-
-        if isCollapsed {
-            if viewController(for:.secondary) != nil {
-                setViewController(nil, for: .secondary)
-            }
-            if viewController(for:.primary) !== primary {
-                setViewController(primary, for: .primary)
-            }
-            var detailPage: PageController?
-            if let detailNode, detailNode.kind == .page, left != detailNode.id {
-                detailPage = detail as? PageController
-            }
-            var stack: [UIViewController] = firstPage.map { [$0] } ?? []
-            if let detailPage { stack.append(detailPage) }
-            if !same(primary.viewControllers, stack) {
-                primary.setViewControllers(stack, animated: animated && viewIfLoaded?.window != nil)
-            }
+        let stack = detail.map { [$0] } ?? []
+        if !same(secondary.viewControllers, stack) {
+            secondary.setViewControllers(stack, animated: false)
+        }
+        // The split view handles collapse itself: showing the secondary column
+        // pushes it over the primary when collapsed, and does nothing expanded.
+        if openDetail == nil {
+            hide(.secondary)
         } else {
-            if viewController(for:.primary) !== primary {
-                setViewController(primary, for: .primary)
-            }
-            let firstStack: [UIViewController] = firstPage.map { [$0] } ?? []
-            if !same(primary.viewControllers, firstStack) {
-                primary.setViewControllers(firstStack, animated: false)
-            }
-            if viewController(for:.secondary) !== secondary {
-                setViewController(secondary, for: .secondary)
-            }
-            let detailStack = detail.map { [$0] } ?? []
-            if !same(secondary.viewControllers, detailStack) {
-                secondary.setViewControllers(detailStack, animated: false)
-            }
+            show(.secondary)
         }
     }
 
@@ -119,28 +81,61 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
         first.count == second.count && zip(first, second).allSatisfy { $0 === $1 }
     }
 
-    func splitViewControllerDidCollapse(_: UISplitViewController) {
-        reconcile(animated: false)
+    /// Collapsed, an open detail page is on top; with nothing open, the first
+    /// page is.
+    func splitViewController(
+        _: UISplitViewController,
+        topColumnForCollapsingToProposedTopColumn _: UISplitViewController.Column
+    ) -> UISplitViewController.Column {
+        openDetail == nil ? .primary : .secondary
     }
 
-    func splitViewControllerDidExpand(_: UISplitViewController) {
-        reconcile(animated: false)
+    /// The user went back from the detail page in the collapsed stack: report
+    /// it only after the transition has completed, and not when it is called
+    /// off.
+    func splitViewController(_: UISplitViewController, willHide column: UISplitViewController.Column) {
+        guard column == .secondary, isCollapsed, let detail = openDetail else { return }
+        let id = detail.id
+        leaving = id
+        let coordinator = transitionCoordinator ?? primary.transitionCoordinator
+        coordinator?.animate(alongsideTransition: nil) { [weak self] context in
+            guard !context.isCancelled, let self, self.leaving == id else { return }
+            self.leave(id)
+        }
     }
 
-    /// When the user goes back by hand while collapsed, the open value goes.
+    func splitViewController(_: UISplitViewController, willShow column: UISplitViewController.Column) {
+        if column == .secondary { leaving = nil }
+    }
+
+    /// The collapsed navigation controller ends every transition here,
+    /// including a cancelled swipe; the detail is gone only when it went
+    /// through.
     func navigationController(
         _ navigationController: UINavigationController,
         didShow _: UIViewController,
         animated _: Bool
     ) {
         guard navigationController === primary, isCollapsed,
-              let detailNode, detailNode.kind == .page,
-              let page = detail as? PageController, page.node === detailNode,
-              !navigationController.viewControllers.contains(where: { $0 === page }),
-              left != detailNode.id
+              let detailNode, detailNode.kind == .page, left != detailNode.id,
+              let detail
         else { return }
-        left = detailNode.id
-        renderer.send(.left(detailNode.id))
+        let stillShown = detail.viewIfLoaded?.window != nil
+            || navigationController.viewControllers.contains { controller in
+                controller === detail || controller === secondary
+                    || (controller as? UINavigationController)?.viewControllers.contains {
+                        $0 === detail
+                    } == true
+            }
+        guard !stillShown else { return }
+        leave(detailNode.id)
+    }
+
+    private func leave(_ id: NodeId) {
+        guard openDetail?.id == id, left != id else { return }
+        leaving = nil
+        left = id
+        renderer.send(.left(id))
     }
 }
 
@@ -169,6 +164,6 @@ private final class EmptyController: UIViewController, Owner {
 
     private func refresh() {
         guard isViewLoaded else { return }
-        contentUnavailableConfiguration = standInConfiguration(node, renderer: renderer, controller: self)
+        contentUnavailableConfiguration = renderer.standInConfiguration(node, controller: self)
     }
 }
