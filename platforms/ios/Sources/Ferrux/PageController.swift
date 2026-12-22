@@ -1,10 +1,13 @@
 import UIKit
 
-/// `Page`: one screen of content, as a collection view of the nodes under it.
-final class PageController: UICollectionViewController, Owner {
+/// `Page`: one screen of content, as a collection view of the nodes under it,
+/// or a single view that takes the whole page.
+final class PageController: UIViewController, UICollectionViewDelegate, Owner {
     let node: Node
     private unowned let renderer: Renderer
     private var items: UICollectionViewDiffableDataSource<NodeId, NodeId>!
+    private var list: UICollectionView!
+    private var contentHost: ContentHost?
     private var sections: [Node] = []
     /// Which sections have a header and a footer on the screen.
     private var labels: [NodeId: Labels] = [:]
@@ -15,7 +18,7 @@ final class PageController: UICollectionViewController, Owner {
 
     init(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
-        super.init(collectionViewLayout: UICollectionViewLayout())
+        super.init(nibName: nil, bundle: nil)
         node.owner = self
         navigationItem.title = node.props.title
         arrangeActions()
@@ -24,14 +27,67 @@ final class PageController: UICollectionViewController, Owner {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The view word that fills this page, if there is one.
+    private var fullContent: Node? {
+        node.children.first {
+            switch $0.kind {
+            case .web, .video, .map, .drawing: true
+            default: false
+            }
+        }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        collectionView.keyboardDismissMode = .interactive
-        collectionView.collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] index, environment in
+        if fullContent != nil {
+            let host = ContentHost(frame: .zero)
+            host.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(host)
+            NSLayoutConstraint.activate([
+                host.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                host.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                host.topAnchor.constraint(equalTo: view.topAnchor),
+                host.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+            contentHost = host
+            showFullContent()
+            return
+        }
+        let layout = UICollectionViewCompositionalLayout { [weak self] index, environment in
             self?.layout(ofSection: index, in: environment)
         }
+        let collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collection.backgroundColor = .systemGroupedBackground
+        collection.keyboardDismissMode = .interactive
+        collection.delegate = self
+        collection.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(collection)
+        NSLayoutConstraint.activate([
+            collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collection.topAnchor.constraint(equalTo: view.topAnchor),
+            collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        list = collection
         registerCells()
         arrangeContent(animated: false)
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard fullContent != nil else { return }
+        showFullContent()
+        if contentHost?.window != nil { fullContent?.content?.resume() }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        fullContent?.content?.pause()
+    }
+
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        dropOffscreenContent()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -46,12 +102,50 @@ final class PageController: UICollectionViewController, Owner {
         let touched = changes.said.union(changes.arranged)
         if touched.contains(where: isInBar) { arrangeActions() }
         guard isViewLoaded else { return }
-        if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
+        if let content = fullContent {
+            if changes.arranged.contains(content.id)
+                || touched.contains(where: { isUnder($0, content) })
+            {
+                showFullContent()
+            }
+        } else if touched.contains(where: { needsArranging($0, changes) })
+            || standIn(among: touched)
+        {
             arrangeContent(animated: view.window != nil, changed: changes.said)
         } else {
             refresh(changes.said.union(changes.arranged))
         }
         reconcileSheet()
+    }
+
+    private func showFullContent() {
+        guard let content = fullContent else { return }
+        contentHost?.show(content.revealedContent(), boxed: false)
+    }
+
+    /// Whether `id` is `root` or under it.
+    private func isUnder(_ id: NodeId, _ root: Node) -> Bool {
+        var current = renderer.node(id)
+        while let candidate = current {
+            if candidate === root { return true }
+            current = candidate.parent
+        }
+        return false
+    }
+
+    private func dropOffscreenContent() {
+        func drop(_ current: Node) {
+            for child in current.children { drop(child) }
+            guard let content = current.content, content.view.window == nil else { return }
+            content.pause()
+            if let host = content.view.superview as? ContentHost {
+                host.clear()
+            } else {
+                content.view.removeFromSuperview()
+            }
+            current.content = nil
+        }
+        drop(node)
     }
 
     // MARK: Actions
@@ -134,7 +228,7 @@ final class PageController: UICollectionViewController, Owner {
                 (UICollectionView.elementKindSectionHeader, section.props.title),
                 (UICollectionView.elementKindSectionFooter, section.props.detail),
             ] {
-                let view = collectionView.supplementaryView(forElementKind: kind, at: IndexPath(item: 0, section: index))
+                let view = list.supplementaryView(forElementKind: kind, at: IndexPath(item: 0, section: index))
                 guard let cell = view as? UICollectionViewListCell,
                       var content = cell.contentConfiguration as? UIListContentConfiguration, content.text != text
                 else { continue }
@@ -206,7 +300,7 @@ final class PageController: UICollectionViewController, Owner {
             cell.contentConfiguration = self?.standIn(node)
         }
 
-        items = UICollectionViewDiffableDataSource(collectionView: collectionView) { [weak self] view, path, id in
+        items = UICollectionViewDiffableDataSource(collectionView: list) { [weak self] view, path, id in
             guard let node = self?.renderer.node(id) else { return UICollectionViewListCell() }
             @MainActor func cell<Cell>(_ registration: UICollectionView.CellRegistration<Cell, Node>) -> UICollectionViewCell {
                 view.dequeueConfiguredReusableCell(using: registration, for: path, item: node)
@@ -244,16 +338,16 @@ final class PageController: UICollectionViewController, Owner {
 
     // MARK: Touches
 
-    override func collectionView(_: UICollectionView, shouldSelectItemAt path: IndexPath) -> Bool {
+    func collectionView(_: UICollectionView, shouldSelectItemAt path: IndexPath) -> Bool {
         guard let node = items.itemIdentifier(for: path).flatMap(renderer.node) else { return false }
         return node.kind == .row ? node.props.opens : node.kind == .action && node.props.enabled
     }
 
-    override func collectionView(_ view: UICollectionView, shouldHighlightItemAt path: IndexPath) -> Bool {
+    func collectionView(_ view: UICollectionView, shouldHighlightItemAt path: IndexPath) -> Bool {
         collectionView(view, shouldSelectItemAt: path)
     }
 
-    override func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
+    func collectionView(_ view: UICollectionView, didSelectItemAt path: IndexPath) {
         guard let node = items.itemIdentifier(for: path).flatMap(renderer.node) else { return }
         renderer.perform(node, from: self, source: view.cellForItem(at: path))
         // A row stays selected while its page opens: UIKit clears it on the way back.

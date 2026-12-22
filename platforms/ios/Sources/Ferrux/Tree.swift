@@ -13,6 +13,9 @@ package final class Node {
     package var drawingRevision: UInt64 = 0
     /// The controller that shows this node, if it has one of its own.
     weak var owner: (any Owner)?
+    /// The view this node owns, for the words an optional target draws.
+    var content: (any ViewContent)?
+    weak var renderer: Renderer?
 
     fileprivate(set) unowned var parent: Node?
     fileprivate unowned var first: Node?
@@ -32,6 +35,8 @@ package final class Node {
     }
 
     package func child(_ kind: Kind) -> Node? { children.first { $0.kind == kind } }
+
+    package func send(_ event: Event) { renderer?.send(event) }
 }
 
 /// What a batch changed under one owner.
@@ -52,6 +57,7 @@ protocol Owner: AnyObject {
 @MainActor
 final class Tree {
     let root = Node(id: 0, kind: .app)
+    weak var renderer: Renderer?
     private var nodes: [NodeId: Node]
     private var sequence: UInt64 = 0
 
@@ -69,7 +75,9 @@ final class Tree {
         for op in batch.ops {
             switch op {
             case .create(let id, let kind):
-                nodes[id] = Node(id: id, kind: kind)
+                let node = Node(id: id, kind: kind)
+                node.renderer = renderer
+                nodes[id] = node
             case .set(let id, let change):
                 change(&node(id).props)
                 said.insert(id)

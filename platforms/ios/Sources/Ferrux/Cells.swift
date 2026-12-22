@@ -288,37 +288,14 @@ final class ImageCell: FilledCell<UIImageView> {
 
 
 /// A cell whose content comes from a framework an app links only when it uses
-/// it.
-final class OptionalCell: ItemCell {
-    private var content: (any ViewContent)?
-    private var contentKind: Kind?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+/// it. The content belongs to the node; the cell only hosts its view.
+final class OptionalCell: FilledCell<ContentHost> {
+    override func configure(_: Props, _ node: Node) {
+        content.show(node.revealedContent(), boxed: true)
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func configure(_ props: Props, _ node: Node) {
-        if contentKind != node.kind {
-            content?.pause()
-            content?.view.removeFromSuperview()
-            content = Views.make(node.kind)
-            contentKind = node.kind
-            if let view = content?.view { embed(view, in: contentView) }
-        }
-        guard let content else { return }
-        let id = node.id
-        content.show(props, node, send: { [weak self] event in
-            guard let self, self.node?.id == id else { return }
-            self.renderer?.send(event)
-        })
-        if window == nil { content.pause() } else { content.resume() }
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window == nil { content?.pause() } else { content?.resume() }
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        content.clear()
     }
 }

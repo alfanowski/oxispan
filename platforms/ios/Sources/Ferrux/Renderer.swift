@@ -9,6 +9,7 @@ final class Renderer: Owner {
 
     init(window: UIWindow) {
         self.window = window
+        tree.renderer = self
         tree.root.owner = self
         core = Core { [weak self] batch in self?.tree.apply(batch) }
     }
@@ -73,6 +74,15 @@ final class Renderer: Owner {
 }
 
 /// The few words that are the renderer's own, translated by the system.
-enum Words {
-    static let cancel = Bundle(for: UIApplication.self).localizedString(forKey: "Cancel", value: "Cancel", table: nil)
+package enum Words {
+    package static let cancel = localized("Cancel")
+    package static let ok = localized("OK")
+    package static let tryAgain = localized("Try Again")
+    package static let pageUnavailable = localized("Couldn't Load Page")
+    package static let drawingTooLarge = localized("Drawing Too Large")
+    package static let drawingTooLargeDetail = localized("The last stroke was not saved.")
+
+    private static func localized(_ value: String) -> String {
+        Bundle(for: UIApplication.self).localizedString(forKey: value, value: value, table: nil)
+    }
 }

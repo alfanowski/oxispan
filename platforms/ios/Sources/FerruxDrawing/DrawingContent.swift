@@ -6,57 +6,36 @@ import Ferrux
 public enum DrawingViews {
     /// Call once, before the app starts.
     @MainActor public static func register() {
-        Views.register(.drawing) { DrawingContent() }
+        Views.register(.drawing) { DrawingContent(node: $0) }
     }
 }
 
 @MainActor
-private final class DrawingContent: UIView, ViewContent, PKCanvasViewDelegate {
-    var view: UIView { self }
+private final class DrawingContent: NSObject, ViewContent, PKCanvasViewDelegate {
+    let view: UIView
+    var ratio: CGFloat? { 1 }
 
-    private let canvas = PKCanvasView()
     private weak var node: Node?
-    private var nodeId: NodeId?
-    private var send: EventSink?
+    private let canvas = PKCanvasView()
     private var shownData: Data?
     private var usingTool = false
     private var applying = false
-    private var paused = false
+    private var paused = true
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(node: Node) {
+        self.node = node
+        view = canvas
+        super.init()
         canvas.delegate = self
         canvas.drawingPolicy = .anyInput
         canvas.backgroundColor = .systemBackground
-        canvas.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(canvas)
-        NSLayoutConstraint.activate([
-            canvas.leadingAnchor.constraint(equalTo: leadingAnchor),
-            canvas.trailingAnchor.constraint(equalTo: trailingAnchor),
-            canvas.topAnchor.constraint(equalTo: topAnchor),
-            canvas.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-        let ratio = heightAnchor.constraint(equalTo: widthAnchor)
-        ratio.priority = .required - 1
-        ratio.isActive = true
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    func show(_ props: Props, _ node: Node, send: @escaping EventSink) {
-        self.send = send
-        self.node = node
-        if nodeId != node.id {
-            nodeId = node.id
-            shownData = nil
-            usingTool = false
-            applying = true
-            canvas.drawing = PKDrawing()
-            applying = false
-        }
-        canvas.accessibilityLabel = props.title
-        guard !usingTool, let data = props.drawing, data != shownData else { return }
+    func show() {
+        guard let node else { return }
+        canvas.accessibilityLabel = node.props.title
+        let data = node.props.drawing ?? Data()
+        guard !usingTool, data != shownData else { return }
         let drawing: PKDrawing
         if data.isEmpty {
             drawing = PKDrawing()
@@ -73,13 +52,11 @@ private final class DrawingContent: UIView, ViewContent, PKCanvasViewDelegate {
 
     func pause() {
         paused = true
-        canvas.isHidden = true
         usingTool = false
     }
 
     func resume() {
         paused = false
-        canvas.isHidden = false
     }
 
     func canvasViewDidBeginUsingTool(_: PKCanvasView) {
@@ -97,12 +74,35 @@ private final class DrawingContent: UIView, ViewContent, PKCanvasViewDelegate {
     }
 
     private func sendIfChanged() {
-        guard !paused, let node, node.id == nodeId, let send else { return }
+        guard !paused, let node else { return }
         let data = canvas.drawing.dataRepresentation()
-        guard data.count <= maxDrawingBytes, data != shownData else { return }
+        guard data != shownData else { return }
+        guard data.count <= maxDrawingBytes else {
+            rejectStroke()
+            return
+        }
         shownData = data
         node.drawingRevision += 1
         node.props.drawing = data
-        send(.drawn(node.id, data, revision: node.drawingRevision))
+        node.send(.drawn(node.id, data, revision: node.drawingRevision))
+    }
+
+    /// A drawing over the wire's limit cannot be sent; undo the stroke and
+    /// say so, instead of showing what the app will never hear of.
+    private func rejectStroke() {
+        applying = true
+        canvas.drawing = shownData.flatMap { try? PKDrawing(data: $0) } ?? PKDrawing()
+        applying = false
+        guard let node else { return }
+        var top = node.controller
+        while let presented = top?.presentedViewController { top = presented }
+        guard let top, !(top is UIAlertController) else { return }
+        let alert = UIAlertController(
+            title: Words.drawingTooLarge,
+            message: Words.drawingTooLargeDetail,
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: Words.ok, style: .default))
+        top.present(alert, animated: true)
     }
 }

@@ -21,6 +21,10 @@ let package = Package(
             dependencies: ["Ferrux"],
             linkerSettings: [.linkedFramework("WebKit")]
         ),
+        .testTarget(
+            name: "FerruxWebTests",
+            dependencies: ["FerruxWeb"]
+        ),
         .target(
             name: "FerruxVideo",
             dependencies: ["Ferrux"],
