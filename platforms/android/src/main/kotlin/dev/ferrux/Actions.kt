@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AppBarRow
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -44,8 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 
 /** The icon for [symbol]. Without a [description], what is beside it already says it. */
 @Composable
@@ -62,23 +61,32 @@ internal fun <T : Any> slot(value: T?, content: @Composable (T) -> Unit): (@Comp
     return { content(value) }
 }
 
-/** Material's tooltip for an action, and its help for TalkBack, which already hears the title. */
+/**
+ * Material's tooltip for an action. [content] gets the layout modifier to keep: one that has a
+ * tooltip hands it to the tooltip box, which already gives TalkBack the tooltip on its own.
+ */
 @Composable
-internal fun Tipped(tip: String?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Tipped(tip: String?, modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
     if (tip.isNullOrEmpty()) {
-        if (modifier == Modifier) content() else Box(modifier) { content() }
+        content(modifier)
         return
     }
-    val tipContent: @Composable () -> Unit = {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-            tooltip = { PlainTooltip { Text(tip) } },
-            state = rememberTooltipState(),
-            modifier = Modifier.semantics(mergeDescendants = true) { stateDescription = tip },
-        ) { content() }
-    }
-    if (modifier == Modifier) tipContent() else Box(modifier) { tipContent() }
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(tip) } },
+        state = rememberTooltipState(),
+        modifier = modifier,
+    ) { content(Modifier) }
 }
+
+/** The colour of a text button, red when its action is destructive. */
+@Composable
+internal fun Role.textButtonColors(): ButtonColors =
+    if (this == Role.Destructive) {
+        ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+    } else {
+        ButtonDefaults.textButtonColors()
+    }
 
 @Composable
 private fun ActionLabel(props: Props) {
@@ -98,23 +106,24 @@ internal fun ActionButton(action: Node, renderer: Renderer, modifier: Modifier =
     val onCheckedChange: (Boolean) -> Unit = { onClick() }
     val on = props.on
     val enabled = props.enabled
-    Tipped(props.tip, modifier) {
+    Tipped(props.tip, modifier) { place ->
         when (props.role) {
             Role.Primary -> if (on == null) {
-                Button(onClick, enabled = enabled, content = content)
+                Button(onClick, place, enabled = enabled, content = content)
             } else {
-                ToggleButton(on, onCheckedChange, enabled = enabled, content = content)
+                ToggleButton(on, onCheckedChange, place, enabled = enabled, content = content)
             }
             Role.Secondary -> if (on == null) {
-                FilledTonalButton(onClick, enabled = enabled, content = content)
+                FilledTonalButton(onClick, place, enabled = enabled, content = content)
             } else {
-                FilledTonalToggleButton(on, onCheckedChange, enabled = enabled, content = content)
+                FilledTonalToggleButton(on, onCheckedChange, place, enabled = enabled, content = content)
             }
             Role.Destructive -> {
                 val error = MaterialTheme.colorScheme.error
                 if (on == null) {
                     OutlinedButton(
                         onClick,
+                        place,
                         enabled = enabled,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = error),
                         content = content,
@@ -123,6 +132,7 @@ internal fun ActionButton(action: Node, renderer: Renderer, modifier: Modifier =
                     OutlinedToggleButton(
                         on,
                         onCheckedChange,
+                        place,
                         enabled = enabled,
                         colors = ToggleButtonDefaults.colors(contentColor = error, checkedContentColor = error),
                         content = content,
@@ -139,10 +149,10 @@ internal fun FloatingAction(action: Node, renderer: Renderer) {
     val props = action.props
     val onClick = { renderer.perform(action) }
     AnimatedVisibility(props.enabled, enter = scaleIn(), exit = scaleOut()) {
-        Tipped(props.tip) {
+        Tipped(props.tip) { place ->
             when (val symbol = props.symbol) {
-                null -> ExtendedFloatingActionButton(onClick) { Text(props.title) }
-                else -> FloatingActionButton(onClick) { SymbolIcon(symbol, description = props.title) }
+                null -> ExtendedFloatingActionButton(onClick, place) { Text(props.title) }
+                else -> FloatingActionButton(onClick, place) { SymbolIcon(symbol, description = props.title) }
             }
         }
     }
@@ -150,9 +160,18 @@ internal fun FloatingAction(action: Node, renderer: Renderer) {
 
 /** The actions and the menus of a page, in its bar. Material allows three, and the rest go behind one more. */
 @Composable
+private fun BarIcon(props: Props, symbol: Symbol) {
+    val tint = if (props.enabled && props.role == Role.Destructive) {
+        MaterialTheme.colorScheme.error
+    } else {
+        LocalContentColor.current
+    }
+    Tipped(props.tip) { place -> SymbolIcon(symbol, place, tint = tint) }
+}
+
+@Composable
 internal fun BarActions(offers: List<Node>, renderer: Renderer) {
     if (offers.isEmpty()) return
-    val error = MaterialTheme.colorScheme.error
     AppBarRow(maxItemCount = 3) {
         for (offer in offers) {
             val props = offer.props
@@ -167,12 +186,7 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
                 toggle && symbol != null -> toggleableItem(
                     checked = props.on == true,
                     onCheckedChange = { _ -> renderer.perform(offer) },
-                    icon = {
-                        val isRed = props.enabled && props.role == Role.Destructive
-                        Tipped(props.tip) {
-                            SymbolIcon(symbol, tint = if (isRed) error else LocalContentColor.current)
-                        }
-                    },
+                    icon = { BarIcon(props, symbol) },
                     label = props.title,
                     enabled = props.enabled,
                 )
@@ -182,20 +196,15 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
                 )
                 symbol == null -> customItem(
                     appbarContent = {
-                        Tipped(props.tip) {
-                            TextButton(onClick, enabled = props.enabled) { Text(props.title) }
+                        Tipped(props.tip) { place ->
+                            TextButton(onClick, place, enabled = props.enabled) { Text(props.title) }
                         }
                     },
                     menuContent = { overflow -> MenuItems(listOf(offer), renderer, overflow::dismiss) },
                 )
                 else -> clickableItem(
                     onClick = onClick,
-                    icon = {
-                        val isRed = props.enabled && props.role == Role.Destructive
-                        Tipped(props.tip) {
-                            SymbolIcon(symbol, tint = if (isRed) error else LocalContentColor.current)
-                        }
-                    },
+                    icon = { BarIcon(props, symbol) },
                     label = props.title,
                     enabled = props.enabled,
                 )
@@ -209,8 +218,8 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
 private fun MenuButton(menu: Node, renderer: Renderer) {
     var isOpen by remember { mutableStateOf(false) }
     Box {
-        Tipped(menu.props.tip) {
-            IconButton(onClick = { isOpen = true }) {
+        Tipped(menu.props.tip) { place ->
+            IconButton(onClick = { isOpen = true }, modifier = place) {
                 SymbolIcon(menu.props.symbol ?: Symbol.More, description = menu.props.title)
             }
         }
@@ -237,13 +246,14 @@ internal fun MenuItems(actions: List<Node>, renderer: Renderer, onDismiss: () ->
         }
         val on = props.on
         val destructive = props.role == Role.Destructive
-        Tipped(props.tip) {
+        Tipped(props.tip) { place ->
             if (on != null) {
                 CheckableDropdownMenuItem(
                     checked = on,
                     onCheckedChange = { _ -> click() },
                     text = text,
                     shapes = MenuDefaults.itemShapes(),
+                    modifier = place,
                     leadingIcon = icon,
                     enabled = enabled,
                     colors = if (destructive) {
@@ -261,6 +271,7 @@ internal fun MenuItems(actions: List<Node>, renderer: Renderer, onDismiss: () ->
                 DropdownMenuItem(
                     text = text,
                     onClick = click,
+                    modifier = place,
                     leadingIcon = icon,
                     enabled = enabled,
                     colors = if (destructive) {
@@ -282,12 +293,11 @@ internal fun Question(renderer: Renderer) {
     AlertDialog(
         onDismissRequest = { renderer.answer(yes = false) },
         confirmButton = {
-            val colors = if (action.props.role == Role.Destructive) {
-                ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.textButtonColors()
-            }
-            TextButton({ renderer.answer(yes = true) }, enabled = action.props.enabled, colors = colors) {
+            TextButton(
+                onClick = { renderer.answer(yes = true) },
+                enabled = action.props.enabled,
+                colors = action.props.role.textButtonColors(),
+            ) {
                 Text(action.props.title)
             }
         },

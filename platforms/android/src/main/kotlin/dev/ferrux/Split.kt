@@ -19,12 +19,10 @@ import androidx.compose.ui.Modifier
 internal fun Split(split: Node, renderer: Renderer) {
     val children = split.children
     val first = children.firstOrNull { it.kind == Kind.Page } ?: return
-    val second = children.drop(1).firstOrNull()
-    val open = second?.takeIf { it.kind == Kind.Page && !it.left }
-    val beside = if (second?.kind == Kind.Page) open else second
+    val beside = children.drop(1).firstOrNull()?.takeIf { it.kind != Kind.Page || !it.left }
     val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     if (directive.maxHorizontalPartitions <= 1) {
-        PageStack(listOfNotNull(first, open), renderer)
+        PageStack(listOfNotNull(first, beside?.takeIf { it.kind == Kind.Page }), renderer)
         return
     }
     val both = remember {
@@ -36,11 +34,10 @@ internal fun Split(split: Node, renderer: Renderer) {
         listPane = { AnimatedPane { Page(first, renderer, onBack = null) } },
         detailPane = {
             AnimatedPane {
-                val node = open ?: beside
-                if (node != null) {
+                beside?.let { node ->
                     key(node.id) {
-                        if (open != null) {
-                            Page(open, renderer, onBack = null)
+                        if (node.kind == Kind.Page) {
+                            Page(node, renderer, onBack = null)
                         } else {
                             Item(node, renderer, Modifier.fillMaxSize())
                         }

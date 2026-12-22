@@ -54,6 +54,8 @@ internal class Renderer(
             act(action)
             after?.invoke(true)
         } else {
+            // A question that is replaced was answered no.
+            answer(yes = false)
             answered = after
             asking = action
         }
