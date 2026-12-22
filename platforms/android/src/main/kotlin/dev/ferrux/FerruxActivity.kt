@@ -33,13 +33,23 @@ open class FerruxActivity : ComponentActivity() {
     /** What draws the custom components: `Drawings.all`, from the app's bindings. */
     protected open val drawings: List<Drawing<*, *>> get() = emptyList()
 
-    private val renderer: Renderer by viewModels { viewModelFactory { initializer { Renderer(drawings) } } }
+    /** The optional screens this app links: its scan and sign-in modules. */
+    protected open val modules: List<Module> get() = emptyList()
+
+    private val renderer: Renderer by viewModels { viewModelFactory { initializer { Renderer(drawings, modules) } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         // Saved state is kept by node id. Without a previous instance the core starts anew, and so do its ids.
         super.onCreate(savedInstanceState.takeIf { lastNonConfigurationInstance != null })
+        AskFiles.reset(applicationContext)
+        renderer.attach(this)
         setContent { Theme { Screen(renderer) } }
+    }
+
+    override fun onDestroy() {
+        renderer.detach(this)
+        super.onDestroy()
     }
 }
 
