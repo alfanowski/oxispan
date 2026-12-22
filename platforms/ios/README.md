@@ -24,7 +24,7 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `Renderer` | Gives each screen its controller, and does what an action asks |
 | `TabsController`, `StackController`, `PageController` | One controller for each kind of screen |
 | `Cells` | One cell for each kind of item |
-| `Views` | The registry optional frameworks register their cell with |
+| `Views` | The registry optional frameworks register their content with, and the host of it |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
@@ -71,22 +71,12 @@ import FerruxWeb
 }
 ```
 
-Each target registers its cell in `Sources/Ferrux/Views.swift`. The other modules expose
-`VideoViews`, `MapViews`, `LinkPreviewViews` and `DrawingViews`.
+Each target registers its content in `Sources/Ferrux/Views.swift`. The other modules expose
+`VideoViews`, `MapViews`, `LinkPreviewViews` and `DrawingViews`. Each word's content belongs to
+its node, so a reused cell only hosts its view.
 
 ## Type-check
 
 ```sh
-dir=$(mktemp -d)
-xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
-    -target arm64-apple-ios18.0-simulator -package-name Ferrux \
-    -emit-module -module-name Ferrux -emit-module-path "$dir/Ferrux.swiftmodule" \
-    -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
-for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing; do
-    xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
-        -target arm64-apple-ios18.0-simulator -package-name Ferrux \
-        -I "$dir" -I platforms/ios/Sources/CFerrux \
-        platforms/ios/Sources/$target/*.swift
-done
-rm -rf "$dir"
+tools/typecheck-ios
 ```

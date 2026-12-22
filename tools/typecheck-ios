@@ -1,0 +1,29 @@
+#!/bin/sh
+# Type-checks every Swift target of the iOS package against the simulator SDK.
+set -eu
+cd "$(dirname "$0")/.."
+
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+platform=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
+frameworks=$platform/Developer/Library/Frameworks
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+
+check() {
+    xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
+        -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Ferrux "$@"
+}
+
+module() {
+    name=$1
+    shift
+    check -emit-module -module-name "$name" -emit-module-path "$dir/$name.swiftmodule" "$@"
+}
+
+module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
+for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing; do
+    module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
+        platforms/ios/Sources/"$target"/*.swift
+done
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    platforms/ios/Tests/FerruxWebTests/*.swift
