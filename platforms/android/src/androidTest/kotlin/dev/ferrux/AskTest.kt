@@ -5,6 +5,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -135,6 +137,21 @@ class AskTest {
             assertFalse(text.exists())
             assertEquals(1, events.size)
         }
+    }
+
+    @Test
+    fun aFileOutsideTheDirectoryIsCopiedWithItsNameAside() {
+        AskFiles.reset(rule.activity)
+        val cache = rule.activity.cacheDir
+        val source = File(cache, "note.txt").apply { writeText("note") }
+        val file = AskFile(source.absolutePath, "text/plain", "note.txt")
+        val copy = AskFiles.adopt(rule.activity, file)
+        assertNotEquals(source.canonicalPath, File(copy.path).canonicalPath)
+        assertEquals("note.txt", copy.name)
+        assertEquals("text/plain", copy.contentType)
+        assertEquals(File(cache, "ferrux").canonicalPath, File(copy.path).parentFile?.canonicalPath)
+        assertSame(copy, AskFiles.adopt(rule.activity, copy))
+        source.delete()
     }
 
     @Test
