@@ -237,8 +237,7 @@ private fun ToggleItem(toggle: Node, renderer: Renderer, modifier: Modifier) {
     val props = toggle.props
     ListItem(
         modifier.toggleable(props.on == true, role = Semantics.Switch) { on ->
-            toggle.props = toggle.props.copy(on = on)
-            renderer.send(Event.Toggled(toggle.id, on))
+            renderer.change(toggle, Event.Toggled(toggle.id, on)) { it.copy(on = on) }
         },
         trailingContent = { Switch(props.on == true, onCheckedChange = null) },
         colors = seeThrough(),
@@ -266,8 +265,7 @@ private fun ChoiceItem(choice: Node, renderer: Renderer, modifier: Modifier) {
                     onClick = {
                         isOpen = false
                         if (index != props.selected) {
-                            choice.props = choice.props.copy(selected = index)
-                            renderer.send(Event.Selected(choice.id, index))
+                            renderer.change(choice, Event.Selected(choice.id, index)) { it.copy(selected = index) }
                         }
                     },
                     trailingIcon = slot(Symbol.Done.takeIf { index == props.selected }) { SymbolIcon(it) },
@@ -296,8 +294,7 @@ private fun DateItem(picker: Node, renderer: Renderer, modifier: Modifier) {
     val onPick = { picked: Moment ->
         isPicking = false
         if (picked != moment) {
-            picker.props = picker.props.copy(moment = picked)
-            renderer.send(Event.Picked(picker.id, picked))
+            renderer.change(picker, Event.Picked(picker.id, picked)) { it.copy(moment = picked) }
         }
     }
     when (moment) {
@@ -345,8 +342,7 @@ private fun DateRangeItem(picker: Node, renderer: Renderer, modifier: Modifier) 
     val onPick = { picked: Period ->
         isPicking = false
         if (picked != period) {
-            picker.props = picker.props.copy(period = picked)
-            renderer.send(Event.PeriodPicked(picker.id, picked.from, picked.to))
+            renderer.change(picker, Event.PeriodPicked(picker.id, picked.from, picked.to)) { it.copy(period = picked) }
         }
     }
     val state = rememberDateRangePickerState(
@@ -429,8 +425,7 @@ private fun SliderItem(slider: Node, renderer: Renderer, modifier: Modifier) {
             onValueChangeFinished = {
                 held.letGo {
                     val amount = props.nearest(it.toDouble())
-                    slider.props = slider.props.copy(amount = amount)
-                    renderer.send(Event.Slid(slider.id, amount))
+                    renderer.change(slider, Event.Slid(slider.id, amount)) { it.copy(amount = amount) }
                 }
             },
         )
@@ -463,8 +458,7 @@ private fun RangeSliderItem(slider: Node, renderer: Renderer, modifier: Modifier
                 held.letGo {
                     val from = props.nearest(it.start.toDouble())
                     val to = props.nearest(it.endInclusive.toDouble())
-                    slider.props = slider.props.copy(span = from..to)
-                    renderer.send(Event.Spanned(slider.id, from, to))
+                    renderer.change(slider, Event.Spanned(slider.id, from, to)) { it.copy(span = from..to) }
                 }
             },
         )
@@ -516,8 +510,7 @@ private fun FiltersItem(filter: Node, renderer: Renderer, modifier: Modifier) {
                         } else {
                             (props.chosen + index).sorted()
                         }
-                        filter.props = filter.props.copy(chosen = chosen)
-                        renderer.send(Event.Chosen(filter.id, chosen))
+                        renderer.change(filter, Event.Chosen(filter.id, chosen)) { it.copy(chosen = chosen) }
                     },
                     label = { Text(name) },
                 )
@@ -535,8 +528,7 @@ private fun TokensItem(item: Node, renderer: Renderer, modifier: Modifier) {
         val text = draft.text.toString().trim()
         if (text.isEmpty()) return
         val tokens = item.props.tokens + text
-        item.props = item.props.copy(tokens = tokens)
-        renderer.send(Event.TokensEdited(item.id, tokens))
+        renderer.change(item, Event.TokensEdited(item.id, tokens)) { it.copy(tokens = tokens) }
         draft.setTextAndPlaceCursorAtEnd("")
     }
     val remove = stringResource(R.string.ferrux_remove)
@@ -549,8 +541,7 @@ private fun TokensItem(item: Node, renderer: Renderer, modifier: Modifier) {
                 props.tokens.forEachIndexed { index, token ->
                     val take = {
                         val tokens = item.props.tokens.filterIndexed { at, _ -> at != index }
-                        item.props = item.props.copy(tokens = tokens)
-                        renderer.send(Event.TokensEdited(item.id, tokens))
+                        renderer.change(item, Event.TokensEdited(item.id, tokens)) { it.copy(tokens = tokens) }
                     }
                     InputChip(
                         selected = false,

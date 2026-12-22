@@ -52,11 +52,16 @@ internal class Renderer(
         if (action.kind == Kind.Action && action.props.on != null) toggle(action) else send(Event.Activated(action.id))
     }
 
+    /** The user changed [node]: show it now, and tell the core. */
+    fun change(node: Node, event: Event, change: (Props) -> Props) {
+        node.props = change(node.props)
+        send(event)
+    }
+
     /** Flips a toggle action and tells the core. One place, wherever the action is. */
     fun toggle(action: Node) {
         val on = action.props.on != true
-        action.props = action.props.copy(on = on)
-        send(Event.Toggled(action.id, on))
+        change(action, Event.Toggled(action.id, on)) { it.copy(on = on) }
     }
 
     override fun onCleared() = link.stop()
