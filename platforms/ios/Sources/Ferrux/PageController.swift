@@ -44,7 +44,7 @@ final class PageController: UICollectionViewController, Owner, PageScreen {
         if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
             arrangeContent(animated: view.window != nil, changed: changes.said)
         } else {
-            refresh(changes.said.union(changes.arranged))
+            refresh(changes.said)
         }
     }
 
