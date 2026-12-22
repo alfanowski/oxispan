@@ -119,12 +119,12 @@ mismatch is a build mistake and is refused.
 
 ## The boundary
 
-Designed, not implemented: today `Runtime` does the same for a caller in Rust. Three C functions are enough:
+Three functions are enough:
 
-| Function | Does |
-| --- | --- |
-| `launch` | Starts the core thread and registers the callback that receives batches |
-| `dispatch` | Hands over one event; returns at once |
-| `shutdown` | Stops the core thread |
+| Function | C | Kotlin | Does |
+| --- | --- | --- | --- |
+| start | `ferrux_start` | `Native.start` | Starts the core thread and registers the callback that receives batches |
+| dispatch | `ferrux_dispatch` | `Native.dispatch` | Hands over one event; returns at once |
+| stop | `ferrux_stop` | `Native.stop` | Stops the core thread, which then lets go of the callback |
 
 [Decision 6](../decisions/0006-byte-boundary.md) explains why this and not generated bindings.

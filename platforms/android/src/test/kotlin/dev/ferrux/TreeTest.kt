@@ -1,0 +1,74 @@
+package dev.ferrux
+
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class TreeTest {
+    private val sent = mutableListOf<Event>()
+    private val tree = Tree(sent::add)
+    private var sequence = 0L
+
+    private val children get() = tree.root.children.map(Node::id)
+
+    @Test
+    fun placesMovesAndRemoves() {
+        apply(create(1), create(2), create(3), place(1), place(2, after = 1), place(3))
+        assertEquals(listOf(3, 1, 2), children)
+        apply(place(3, after = 2), place(1, after = 3))
+        assertEquals(listOf(2, 3, 1), children)
+        apply(Op.Remove(3))
+        assertEquals(listOf(2, 1), children)
+    }
+
+    @Test
+    fun aNodeKeepsItsIdentityWhenItMovesOrChanges() {
+        apply(create(1), create(2), place(1), place(2, after = 1))
+        val node = tree.root.children.first()
+        apply(place(1, after = 2), Op.Set(1) { it.copy(title = "Packing") })
+        assertSame(node, tree.root.children.last())
+        assertEquals("Packing", node.props.title)
+    }
+
+    @Test
+    fun whatIsRemovedGoesWithAllItHolds() {
+        apply(create(1), create(2), place(1), Op.Place(1, 2, null))
+        val page = tree.root.children.single()
+        apply(Op.Remove(1))
+        // It can still be drawn while it leaves, but nobody can speak of it.
+        assertEquals(listOf(2), page.children.map(Node::id))
+        assertThrows(IllegalStateException::class.java) { apply(Op.Set(2) { it }) }
+    }
+
+    @Test
+    fun refusesABatchOutOfTurnAndASiblingFromElsewhere() {
+        assertThrows(IllegalStateException::class.java) { tree.apply(Batch(2, emptyList())) }
+        sequence = 1
+        assertThrows(IllegalStateException::class.java) { apply(create(1), place(1, after = 1)) }
+    }
+
+    @Test
+    fun aWriteThatHasNotSeenTheLastEditIsDropped() {
+        apply(Op.Create(1, Kind.Field), place(1), Op.Write(1, "Pack", 0))
+        val typing = checkNotNull(tree.root.children.single().typing)
+        assertEquals("Pack", typing.state.text.toString())
+        assertEquals(0, sent.size)
+
+        typing.state.setTextAndPlaceCursorAtEnd("Packing")
+        apply(Op.Write(1, "", 0))
+        assertEquals("Packing", typing.state.text.toString())
+        assertEquals(1, sent.size)
+
+        apply(Op.Write(1, "", 1))
+        assertEquals("", typing.state.text.toString())
+        assertEquals(1, sent.size)
+    }
+
+    private fun create(id: NodeId) = Op.Create(id, Kind.Row)
+
+    private fun place(id: NodeId, after: NodeId? = null) = Op.Place(0, id, after)
+
+    private fun apply(vararg ops: Op) = tree.apply(Batch(++sequence, ops.toList()))
+}

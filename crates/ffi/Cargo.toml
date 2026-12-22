@@ -1,6 +1,6 @@
 [package]
 name = "ferrux-ffi"
-description = "The C boundary between a Ferrux app and its renderer."
+description = "The boundary between a Ferrux app and its renderer."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,9 @@ publish.workspace = true
 [dependencies]
 ferrux-protocol.workspace = true
 ferrux-ui.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.5"
 
 [dev-dependencies]
 ferrux-headless.workspace = true

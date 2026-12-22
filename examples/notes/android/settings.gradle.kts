@@ -1,0 +1,22 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    versionCatalogs {
+        create("libs") { from(files("../../../platforms/android/libs.versions.toml")) }
+    }
+}
+
+rootProject.name = "notes"
+
+include(":ferrux")
+project(":ferrux").projectDir = file("../../../platforms/android")

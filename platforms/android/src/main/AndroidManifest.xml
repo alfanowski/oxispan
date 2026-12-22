@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For pictures that come from an address. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Predictive back, on the versions of Android that still have to be asked for it. -->
+    <application android:enableOnBackInvokedCallback="true" />
+</manifest>
