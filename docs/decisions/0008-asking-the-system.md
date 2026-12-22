@@ -30,15 +30,18 @@ limit of zero, or an event that ends before it starts.
 
 `sign_in` takes the nonce the app chose and returns the credential with its token and, when the
 system gives one, its authorization code. On iOS it uses Apple's own button wherever the action
-appears, in the bar and in a section alike; on Android it uses Credential Manager with Google,
-reads the app's server client id from manifest meta-data and leaves the authorization code
-absent because Google gives an ID token instead. `pick_contact` carries phone numbers and postal
-addresses; `show_contact` asks for contacts access before reading the card on iOS, while on
-Android it opens the system card without asking and `pick_contact` uses the Android 17 Contact
-Picker or, on older systems, the phone-row picker without `READ_CONTACTS`. `add_event` carries
-the title, start, end and notes instead of opening an empty editor. `take_photo` and `edit_video`
-answer with one `File`; only requests that can return several do. Android answers `Nothing` for
-screens that cannot report whether the user finished, never an invented `Cancelled`.
+appears, in the bar and in a section alike; on Android it uses Credential Manager with Google's
+button flow (`GetSignInWithGoogleOption`), reads the app's server client id from manifest
+meta-data, identifies the account by the unique id in the ID token's payload, and leaves the
+authorization code absent because Google gives an ID token instead; the app's server still has
+to verify that token. `pick_contact` carries phone numbers and postal addresses;
+`show_contact` asks for contacts access before reading the card on iOS, while on Android it
+opens the system card by the contact's lookup key without asking and `pick_contact` uses the
+Android 17 Contact Picker or, on older systems, the phone-row picker without `READ_CONTACTS`.
+`add_event` carries the title, start, end and notes instead of opening an empty editor.
+`take_photo` and `edit_video` answer with one `File`; only requests that can return several do.
+Android answers `Nothing` for screens that cannot report whether the user finished, never an
+invented `Cancelled`.
 
 **Payment is deliberately absent.** `pay` used to answer `Done` after the sheet authorized a
 payment, throwing the `PKPayment` away and telling the app to deliver the goods when no money
@@ -52,15 +55,19 @@ on iOS or the cache directory on Android and arrive as paths with content type a
 never as bytes in an event. A file the system already copied for us (`asCopy: true`) is moved,
 not copied again. JPEG encoding of a whole scan and file copies happen off the main thread. On
 Android names and sizes from another app's provider are untrusted and never build a path, and
-the library's own `FileProvider` exposes only that directory. The app owns a file from the moment
-it receives it. The core deletes files of answers it cannot deliver (wrong shape, removed page,
-gone runtime), and the renderer clears the directory at the next start. The full rules are in
-[the system specification](../spec/system.md).
+the library's own `FileProvider` exposes only that directory. For `share`, `preview` and
+`add_pass`, a file already in that directory is used as it is and any other file is copied into
+it off the main thread keeping its name aside; the receiving app sees the original name through
+the `FileProvider`'s display name parameter, never the unique name on disk. The app owns a file
+from the moment it receives it. The core deletes files of answers it cannot deliver (wrong
+shape, removed page, gone runtime), and the renderer clears the directory at the next start. The
+full rules are in [the system specification](../spec/system.md).
 
 Before presenting on iOS, the renderer checks the needed usage description in `Info.plist`; a
 missing one answers `Refused(Unavailable)` and logs the exact key instead of crashing. On Android
-the library adds no permission of its own; an app that declares `CAMERA` must hold it before
-`take_photo`, or the answer is `Refused(Denied)`. The renderer owns the open session by node,
+the library adds no permission of its own; when an app declares `CAMERA`, `take_photo` asks for
+it through the same session before opening the camera, and a no is `Refused(Denied)`. The
+renderer owns the open session by node,
 from the tap to the answer; a second tap meanwhile does nothing, and a dismissal of any kind is
 one `Cancelled` answer handled in one place for every screen, with no associated objects.
 Presenting on a controller that already presents answers `Refused(Unavailable)` rather than
@@ -74,13 +81,14 @@ a `Module` protocol and each app names its modules in `FerruxApp.modules`; the A
 has a `Module` interface and each app names its modules in one overridable `modules` line of
 `FerruxActivity`. Each renderer creates its own `Registry` from them; there is no global state
 and no `install()`. Each module is asked in turn whether it has a screen for a request and
-answers `nil` or null when it does not. On iOS UIKit is always linked, so the screens that need
-only UIKit live in the core target; every other framework family is an optional product. On
-Android the core library carries the screens that need neither Play services nor an extra
-permission, and ML Kit scanning and Google sign-in are optional Gradle modules. Without the
-product or module, its requests answer `Refused(Unavailable)`, and its framework is never
-linked. Collaboration, shared albums, games, identity and music subscription are left out
-because they need objects of the app's own.
+answers `nil` or null when it does not. The same registry holds the view words' composables on
+iOS and takes the same registrations on Android as the views arrive. On iOS UIKit is always
+linked, so the screens that need only UIKit live in the core target; every other framework
+family is an optional product. On Android the core library carries the screens that need neither
+Play services nor an extra permission, and ML Kit scanning and Google sign-in are optional
+Gradle modules. Without the product or module, its requests answer `Refused(Unavailable)`, and
+its framework is never linked. Collaboration, shared albums, games, identity and music
+subscription are left out because they need objects of the app's own.
 
 ## Costs
 

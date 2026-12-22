@@ -76,7 +76,10 @@ fresh unique name whose suffix comes only from the content type, never from the 
 or size. A failed copy deletes its partial file and any copies already made for the same answer.
 The library declares a `FileProvider` of its own, with authority `${applicationId}.ferrux.files`,
 exposing only `cacheDir/ferrux`; sharing, previewing, passes and the camera reach files through
-it. The Android renderer never trusts an incoming `Intent` or `Uri`.
+it, and the receiving app sees the original name through `FileProvider`'s display name parameter,
+never the unique name on disk. For `share`, `preview` and `add_pass`, a file already in the
+directory is used as it is; any other file is copied into it off the main thread, keeping its
+name aside, and then shown. The Android renderer never trusts an incoming `Intent` or `Uri`.
 
 Ownership is explicit:
 
@@ -127,10 +130,11 @@ On Android the library adds no permission of its own and never asks for `READ_CO
 postal addresses; its session URI is read once without `READ_CONTACTS`. On older systems it picks
 a phone row (`ACTION_PICK` on `Phone.CONTENT_URI`) and reads that row's name and number without a
 permission, adding the person's other numbers and addresses only when the app already holds
-`READ_CONTACTS`. `show_contact` opens the system contact card without asking for contacts
-access. An app that declares `CAMERA` in its manifest must hold it before `take_photo`; when it
-is declared and not granted, the answer is `Refused(Denied)`. An app that does not declare it
-needs no camera permission for the capture intent.
+`READ_CONTACTS`. A picked contact's identifier is always its lookup key, and `show_contact` opens
+the system contact card for that lookup key without asking for contacts access. An app that
+declares `CAMERA` in its manifest is asked for it through the same session before `take_photo`
+opens the camera; a no is `Refused(Denied)`. An app that does not declare it needs no camera
+permission for the capture intent.
 
 ## Android screens
 
@@ -142,20 +146,20 @@ once it has opened, never an invented `Cancelled`. An intent nobody handles is
 
 | Request | Android screen | What comes back |
 | --- | --- | --- |
-| `share` | `ACTION_SEND` or `ACTION_SEND_MULTIPLE` in a chooser, files through the `FileProvider` | `Nothing` once the chooser opens; `Failed` when there is nothing to share or a path is outside the directory |
+| `share` | `ACTION_SEND` or `ACTION_SEND_MULTIPLE` in a chooser, files through the `FileProvider` | `Nothing` once the chooser opens; `Failed` when there is nothing to share or a copy fails |
 | `browse` | `CustomTabsIntent`, `http` and `https` only | `Nothing`; a bad address is `Failed`, no browser `Unavailable` |
 | `pick_media` | the photo picker, single or multiple with the limit respected | `Files`, or `Cancelled` when nothing is picked |
-| `take_photo` | `TakePicture` into a new file in `ferrux` | `File` named `photo.jpg`, or `Cancelled`; `Denied` when a declared `CAMERA` permission is not held |
+| `take_photo` | `TakePicture` into a new file in `ferrux`, after asking for a declared `CAMERA` permission | `File` named `photo.jpg`, or `Cancelled`; `Denied` when the declared permission is refused |
 | `pick_file` | `OpenDocument` or `OpenMultipleDocuments` | `Files`, or `Cancelled` |
 | `scan` | optional `scan` module: ML Kit document scanner | `Files` named `scan-1.jpg` and up, or `Cancelled`; missing module or scanner is `Unavailable` |
 | `compose_mail` | `ACTION_SENDTO` with an encoded `mailto:` address, subject and body | `Nothing` |
 | `compose_message` | `ACTION_SENDTO` with encoded `smsto:` recipients and body | `Nothing` |
-| `pick_contact` | the API 37 Contact Picker, or a phone row picker on older systems | `Contact`, or `Cancelled` |
-| `show_contact` | `ACTION_VIEW` of the contact card | `Nothing` |
+| `pick_contact` | the API 37 Contact Picker, or a phone row picker on older systems | `Contact` whose identifier is the lookup key, or `Cancelled` |
+| `show_contact` | `ACTION_VIEW` of the contact card by lookup key | `Nothing` |
 | `add_event` | `ACTION_INSERT` on `CalendarContract.Events.CONTENT_URI` with title, start, end and notes | `Nothing`; the calendar app does not report whether it was saved |
-| `preview` | `ACTION_VIEW` of one file through the `FileProvider` | `Nothing`; more than one file is `Unavailable` because `ACTION_VIEW` shows one |
-| `sign_in` | optional `sign-in` module: Credential Manager with Google, the nonce passed through | `Credential` with Google's ID token in `token` and no authorization code (`code` is null); missing module or server client id is `Unavailable` |
-| `add_pass` | `ACTION_VIEW` of the pass through the `FileProvider`, with its own content type | `Nothing`; no wallet app is `Unavailable` |
+| `preview` | `ACTION_VIEW` of one file through the `FileProvider` | `Nothing`; more than one file is `Unavailable` because `ACTION_VIEW` shows one; `Failed` when there is no file or a copy fails |
+| `sign_in` | optional `sign-in` module: Credential Manager with Google's button flow (`GetSignInWithGoogleOption`), the nonce passed through | `Credential` whose identifier is the account's unique id from the ID token (`sub`), with Google's ID token in `token` and no authorization code (`code` is null); missing module or server client id is `Unavailable`; the app's server still has to verify the token |
+| `add_pass` | `ACTION_VIEW` of the pass through the `FileProvider`, with its own content type | `Nothing`; no wallet app is `Unavailable`; `Failed` when the pass cannot be copied |
 | `define`, `current_location`, `edit_video`, `show_place`, `look_around` | never shown on Android; the page shows their `Elsewhere` | `Refused(Unavailable)` if one reaches the wire |
 
 ## Optional products and modules
@@ -186,10 +190,11 @@ app includes the module it links and names it in one line of `FerruxActivity`:
 override val modules: List<Module> get() = listOf(AskScan, AskSignIn)
 ```
 
-The renderer creates its own `Registry`, each module registers its `AskHandler`, and a request
-whose module is not linked answers `Refused(Unavailable)`. An app without either module carries
-no Play services. `sign_in` reads the server client id from the app manifest's meta-data
-`dev.ferrux.server_client_id`; a missing key logs the key, never the request, and answers
-`Refused(Unavailable)`. Android has no special sign-in button requirement. `pay` is not offered
+The renderer creates its own `Registry`, each module registers its request handler and will
+register its view composables in the same registry, and a request whose module is not linked
+answers `Refused(Unavailable)`. An app without either module carries no Play services. `sign_in`
+reads the server client id from the app manifest's meta-data `dev.ferrux.server_client_id`; a
+missing key logs the key, never the request, and answers `Refused(Unavailable)`. Android has no
+special sign-in button requirement. `pay` is not offered
 on either system: a payment needs a server round trip and a design of its own
 ([decision 8](../decisions/0008-asking-the-system.md)).

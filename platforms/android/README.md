@@ -30,7 +30,7 @@ is what will say whether it works.
 | `Page` | Pages, sheets, and the lists inside them |
 | `Items`, `Actions` | One composable for each kind of item |
 | `Custom` | The item that holds an app's own drawing, and how it is read aloud |
-| `Ask`, `AskFiles`, `AskSystem`, `AskPeople`, `Registry` | The ask shape, its session, its files, the core system screens, and the one registration modules use |
+| `Ask`, `AskFiles`, `AskSystem`, `AskPeople`, `Registry` | The ask shape, its session, its files, the core system screens, and the one registration modules use for screens and view content |
 | `custom/Crossing`, `custom/Drawing` | What an app's own drawings and their bindings are made of |
 
 Beside the library there are two more things, each for who needs it:
@@ -97,13 +97,17 @@ permission: `share`, `browse` (Custom Tabs, `http` and `https` only), `pick_medi
 `pick_file`, `compose_mail`, `compose_message`, `pick_contact`, `show_contact`, `add_event`,
 `preview` and `add_pass`. Permissions the app did not declare are never requested: `pick_contact`
 uses the API 37 Contact Picker, or a phone row picker on older systems, without `READ_CONTACTS`,
-and `take_photo` refuses with `Denied` only when the app declares `CAMERA` and does not hold it.
-Requests only iOS has answer `Refused(Unavailable)`.
+returning the contact's lookup key as identifier, and `show_contact` opens the card for that
+lookup key. When the app declares `CAMERA`, `take_photo` asks for it through the session before
+opening the camera; a no is `Denied`. Requests only iOS has answer `Refused(Unavailable)`.
 
 Files are copied off the main thread into `cacheDir/ferrux`, emptied once per process before the
 core starts. The library's `FileProvider` has authority `${applicationId}.ferrux.files` and
-serves only that directory. Names and sizes from another app's provider are never used to build
-a path.
+serves only that directory; the receiving app sees the original name through `FileProvider`'s
+display name parameter, never the unique name on disk. For `share`, `preview` and `add_pass`, a
+file already in the directory is used as it is, and any other file is copied into it off the
+main thread keeping its name aside. Names and sizes from another app's provider are never used
+to build a path.
 
 Two optional modules can be linked by the app, and named in one line of `FerruxActivity`:
 
@@ -119,10 +123,12 @@ class MainActivity : FerruxActivity() {
 ```
 
 The module projects are `platforms/android/scan` and `platforms/android/sign-in`. A request whose
-module is not linked answers `Refused(Unavailable)`. `sign-in` reads the Google server client id
-from the app manifest's meta-data `dev.ferrux.server_client_id` and passes the app's nonce to
-Google; missing meta-data logs the key, never the request, and answers `Refused(Unavailable)`.
-Google's flow returns an ID token and no authorization code, so `code` is absent.
+module is not linked answers `Refused(Unavailable)`. `sign-in` uses Google's button flow
+(`GetSignInWithGoogleOption`), reads the Google server client id from the app manifest's
+meta-data `dev.ferrux.server_client_id` and passes the app's nonce to Google; missing meta-data
+logs the key, never the request, and answers `Refused(Unavailable)`. The credential's identifier
+is the account's unique id from the ID token's payload, Google's ID token is in `token`, and
+there is no authorization code. The app's server still has to verify the token.
 
 ## What an app brings
 

@@ -95,10 +95,10 @@ file; `share` starts from one `ShareItem`.
 | `compose_mail` | Write an email | nothing | `MFMailComposeViewController` | `ACTION_SENDTO` with an encoded `mailto:` address |
 | `compose_message` | Write a message | nothing | `MFMessageComposeViewController` | `ACTION_SENDTO` with encoded `smsto:` recipients |
 | `pick_contact` | Pick one person from contacts | contact | `CNContactPickerViewController` | The API 37 Contact Picker, or a phone row picker on older systems |
-| `show_contact` | Show one person's contact card | nothing | `CNContactViewController` | `ACTION_VIEW` of the contact card |
+| `show_contact` | Show one person's contact card | nothing | `CNContactViewController` | `ACTION_VIEW` of the contact card by lookup key |
 | `add_event` | Add an event with a title, start, end and optional notes | nothing | `EKEventEditViewController` | Calendar insert intent on `CalendarContract.Events` |
 | `preview` | Preview one or more files | nothing | `QLPreviewController` | `ACTION_VIEW` of one file |
-| `sign_in` | Sign in with the system identity provider and the app's nonce | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` | Credential Manager with Google, in the optional `sign-in` module |
+| `sign_in` | Sign in with the system identity provider and the app's nonce | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` | Credential Manager with Google's button flow, in the optional `sign-in` module |
 | `add_pass` | Add a pass to the system wallet | nothing | `PKAddPassesViewController` | `ACTION_VIEW` of the pass's own type |
 | `define` | Look a word up in the system dictionary | nothing | `UIReferenceLibraryViewController` | — |
 | `current_location` | Ask where the user is now | place | `CLLocationManager` | — |
@@ -110,8 +110,10 @@ An answer is one of `Done(answer)`, `Cancelled` or `Refused(Denied | Unavailable
 Its payloads are a closed set: nothing, one file, files, contact, place and credential. A
 success payload whose shape does not match the request is refused as `Failed`, never guessed.
 A contact carries the identifier, name, phone numbers and postal addresses; a credential
-carries the identifier, optional name, email, token and authorization code. On Android the code
-is absent for Google sign-in, which gives an ID token.
+carries the identifier, optional name, email, token and authorization code. On Android a
+contact's identifier is its lookup key; the code is absent for Google sign-in, which gives an ID
+token and identifies the account by its unique id, and the app's server still has to verify the
+token.
 
 `define`, `current_location`, `edit_video`, `show_place` and `look_around` are only on iOS, so
 their requests still go through `ask`, which returns `OnlyOn<Action>` for them; the page must
@@ -125,9 +127,11 @@ is not offered: a payment needs a server round trip and a design of its own
 
 Files are copies in a directory of Ferrux's own (`temporaryDirectory/ferrux` on iOS,
 `cacheDir/ferrux` on Android, served there by the library's `FileProvider`), carried as paths
-with content type and original name, never as bytes in an event. [The system
-specification](system.md) says who owns and deletes them, and which usage descriptions must be
-in `Info.plist`.
+with content type and original name, never as bytes in an event. On Android a file given to
+`share`, `preview` or `add_pass` from outside that directory is copied into it before it is
+shown, and the receiving app sees the original name through `FileProvider`'s display name
+parameter. [The system specification](system.md) says who owns and deletes them, and which
+usage descriptions must be in `Info.plist`.
 
 ### States
 
