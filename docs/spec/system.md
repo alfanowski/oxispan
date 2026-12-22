@@ -161,14 +161,17 @@ once it has opened, never an invented `Cancelled`. An intent nobody handles is
 ## Optional products and modules
 
 On iOS, linking PassKit, Contacts, EventKit, MapKit, CoreLocation, PhotosUI, VisionKit,
-MessageUI, AuthenticationServices or a similar framework affects App Store review and the app's
-privacy manifest. The `Ferrux` target therefore knows only the request and answer shapes, the
-`Registry`, the usage check and the file directory, plus the screens that need only UIKit, which
-is always linked. Each other system family is a separate optional Swift product whose type
-conforms to `Module` and registers its request handler into the renderer's `Registry`. An app
-names the modules it links in `FerruxApp.modules`. Each module is asked in turn for a request's
-screen and answers `nil` when it does not have one; a request whose family is not linked has no
-screen and answers `Refused(Unavailable)`. The products and an example are in
+MessageUI, AuthenticationServices, WebKit, AVKit, LinkPresentation, PencilKit or a similar
+framework affects App Store review and the app's privacy manifest. The `Ferrux` target therefore
+knows only the request and answer shapes, the `Registry`, the usage check and the file directory,
+plus the screens that need only UIKit, which is always linked. Each other framework family is a
+separate optional Swift product whose type conforms to `Module` and registers its request handler
+or view content into the renderer's `Registry`. An app names the modules it links in
+`FerruxApp.modules`; there is one registration for system screens and view words alike. Each
+module is asked in turn for a request's screen and answers `nil` when it does not have one; a
+request whose family is not linked has no screen and answers `Refused(Unavailable)`, and a view
+word whose module is not named stops with one sentence that says to link its module and name it
+in `FerruxApp.modules`. The products and an example are in
 [`platforms/ios/README.md`](../../platforms/ios/README.md#asking-the-system). `sign_in` uses
 Apple's own `ASAuthorizationAppleIDButton` wherever its action appears, in the bar and in a
 section alike; the button follows the appearance and is made again when that changes.

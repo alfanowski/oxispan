@@ -113,6 +113,29 @@ pub enum Event {
         /// The text.
         text: String,
     },
+    /// The user went to another address inside a web view's hosts.
+    Navigated {
+        /// The web view.
+        id: NodeId,
+        /// The address it went to.
+        address: String,
+    },
+    /// A video started or stopped playing.
+    Played {
+        /// The video.
+        id: NodeId,
+        /// Whether it is playing now.
+        playing: bool,
+    },
+    /// A stroke ended and the drawing changed.
+    Drawn {
+        /// The canvas.
+        id: NodeId,
+        /// The whole drawing, after the stroke.
+        drawing: Vec<u8>,
+        /// The canvas's edit count, from 1 and growing.
+        revision: u64,
+    },
     /// A system screen that an [`Ask`](crate::Kind::Ask) opened has finished.
     Answered {
         /// The ask node.
@@ -147,6 +170,9 @@ const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
 const ANSWERED: u8 = 30;
+const NAVIGATED: u8 = 45;
+const PLAYED: u8 = 46;
+const DRAWN: u8 = 47;
 const REPORTED: u8 = 60;
 
 impl Event {
@@ -169,6 +195,9 @@ impl Event {
             | Self::FontPicked { id, .. }
             | Self::Pasted { id, .. }
             | Self::Answered { id, .. }
+            | Self::Navigated { id, .. }
+            | Self::Played { id, .. }
+            | Self::Drawn { id, .. }
             | Self::Reported { id, .. } => *id,
         }
     }
@@ -178,88 +207,88 @@ impl Event {
         let mut out = Writer::new();
         match self {
             Self::Activated { id } => {
-                out.byte(ACTIVATED);
-                out.id(*id);
+                out.event(ACTIVATED, *id);
             }
             Self::TextEdited { id, text, revision } => {
-                out.byte(TEXT_EDITED);
-                out.id(*id);
+                out.event(TEXT_EDITED, *id);
                 out.text(text);
                 out.varint(*revision);
             }
             Self::Toggled { id, on } => {
-                out.byte(TOGGLED);
-                out.id(*id);
+                out.event(TOGGLED, *id);
                 out.flag(*on);
             }
             Self::Selected { id, index } => {
-                out.byte(SELECTED);
-                out.id(*id);
+                out.event(SELECTED, *id);
                 out.varint(u64::from(*index));
             }
             Self::Picked { id, moment } => {
-                out.byte(PICKED);
-                out.id(*id);
+                out.event(PICKED, *id);
                 out.moment(*moment);
             }
             Self::Slid { id, amount } => {
-                out.byte(SLID);
-                out.id(*id);
+                out.event(SLID, *id);
                 out.number(*amount);
             }
             Self::Left { id } => {
-                out.byte(LEFT);
-                out.id(*id);
+                out.event(LEFT, *id);
             }
             Self::Refreshed { id } => {
-                out.byte(REFRESHED);
-                out.id(*id);
+                out.event(REFRESHED, *id);
             }
             Self::Spanned { id, from, to } => {
-                out.byte(SPANNED);
-                out.id(*id);
+                out.event(SPANNED, *id);
                 out.number(*from);
                 out.number(*to);
             }
             Self::PeriodPicked { id, from, to } => {
-                out.byte(PERIOD_PICKED);
-                out.id(*id);
+                out.event(PERIOD_PICKED, *id);
                 out.date(*from);
                 out.date(*to);
             }
             Self::Chosen { id, indexes } => {
-                out.byte(CHOSEN);
-                out.id(*id);
+                out.event(CHOSEN, *id);
                 out.indexes(indexes);
             }
             Self::TokensEdited { id, tokens } => {
-                out.byte(TOKENS_EDITED);
-                out.id(*id);
+                out.event(TOKENS_EDITED, *id);
                 out.texts(tokens);
             }
             Self::ColorPicked { id, color } => {
-                out.byte(COLOR_PICKED);
-                out.id(*id);
+                out.event(COLOR_PICKED, *id);
                 out.color(*color);
             }
             Self::FontPicked { id, family } => {
-                out.byte(FONT_PICKED);
-                out.id(*id);
+                out.event(FONT_PICKED, *id);
                 out.text(family);
             }
             Self::Pasted { id, text } => {
-                out.byte(PASTED);
-                out.id(*id);
+                out.event(PASTED, *id);
                 out.text(text);
             }
+            Self::Navigated { id, address } => {
+                out.event(NAVIGATED, *id);
+                out.text(address);
+            }
+            Self::Played { id, playing } => {
+                out.event(PLAYED, *id);
+                out.flag(*playing);
+            }
+            Self::Drawn {
+                id,
+                drawing,
+                revision,
+            } => {
+                out.event(DRAWN, *id);
+                out.drawing(drawing);
+                out.varint(*revision);
+            }
             Self::Answered { id, answer } => {
-                out.byte(ANSWERED);
-                out.id(*id);
+                out.event(ANSWERED, *id);
                 answer.write(&mut out);
             }
             Self::Reported { id, event, values } => {
-                out.byte(REPORTED);
-                out.id(*id);
+                out.event(REPORTED, *id);
                 out.byte(*event);
                 out.values(values);
             }
@@ -328,6 +357,19 @@ impl Event {
             PASTED => Self::Pasted {
                 id: input.id()?,
                 text: input.text()?,
+            },
+            NAVIGATED => Self::Navigated {
+                id: input.id()?,
+                address: input.text()?,
+            },
+            PLAYED => Self::Played {
+                id: input.id()?,
+                playing: input.flag()?,
+            },
+            DRAWN => Self::Drawn {
+                id: input.id()?,
+                drawing: input.drawing()?,
+                revision: input.varint()?,
             },
             ANSWERED => Self::Answered {
                 id: input.id()?,

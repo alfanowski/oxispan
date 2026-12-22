@@ -2,74 +2,74 @@ import UIKit
 import os
 
 /// Why the system did not do what was asked. Tags match `Refusal` on the wire.
-public enum Refusal: UInt8, Sendable {
+package enum Refusal: UInt8, Sendable {
     case denied = 0
     case unavailable = 1
     case failed = 2
 }
 
 /// A file copy that crossed from the system to the app.
-public struct AskFile: Equatable, Sendable {
-    public let path: String
-    public let contentType: String
-    public let name: String
+package struct AskFile: Equatable, Sendable {
+    package let path: String
+    package let contentType: String
+    package let name: String
 
-    public init(path: String, contentType: String, name: String) {
+    package init(path: String, contentType: String, name: String) {
         (self.path, self.contentType, self.name) = (path, contentType, name)
     }
 
-    public var url: URL { URL(fileURLWithPath: path) }
+    package var url: URL { URL(fileURLWithPath: path) }
 }
 
 /// A person picked from contacts.
-public struct AskContact: Equatable, Sendable {
-    public let identifier: String
-    public let name: String
-    public let phoneNumbers: [String]
-    public let addresses: [String]
+package struct AskContact: Equatable, Sendable {
+    package let identifier: String
+    package let name: String
+    package let phoneNumbers: [String]
+    package let addresses: [String]
 
-    public init(identifier: String, name: String, phoneNumbers: [String], addresses: [String]) {
+    package init(identifier: String, name: String, phoneNumbers: [String], addresses: [String]) {
         (self.identifier, self.name) = (identifier, name)
         (self.phoneNumbers, self.addresses) = (phoneNumbers, addresses)
     }
 }
 
 /// A place on the earth.
-public struct AskPlace: Equatable, Sendable {
-    public let name: String
-    public let coordinate: Coordinate
+package struct AskPlace: Equatable, Sendable {
+    package let name: String
+    package let coordinate: Coordinate
 
-    public init(name: String, coordinate: Coordinate) {
+    package init(name: String, coordinate: Coordinate) {
         (self.name, self.coordinate) = (name, coordinate)
     }
 }
 
 /// A day and a time of day, with no time zone.
-public struct AskDateTime: Equatable, Sendable {
-    public let day: Day
-    public let time: Time
+package struct AskDateTime: Equatable, Sendable {
+    package let day: Day
+    package let time: Time
 
-    public init(day: Day, time: Time) {
+    package init(day: Day, time: Time) {
         (self.day, self.time) = (day, time)
     }
 }
 
 /// What a sign-in gave back.
-public struct AskCredential: Equatable, Sendable {
-    public let identifier: String
-    public let name: String?
-    public let email: String?
-    public let token: String?
-    public let code: String?
+package struct AskCredential: Equatable, Sendable {
+    package let identifier: String
+    package let name: String?
+    package let email: String?
+    package let token: String?
+    package let code: String?
 
-    public init(identifier: String, name: String?, email: String?, token: String?, code: String?) {
+    package init(identifier: String, name: String?, email: String?, token: String?, code: String?) {
         (self.identifier, self.name, self.email) = (identifier, name, email)
         (self.token, self.code) = (token, code)
     }
 }
 
 /// What an action asks the system to show.
-public enum AskRequest: Equatable, Sendable {
+package enum AskRequest: Equatable, Sendable {
     case share(text: String?, address: String?, files: [AskFile])
     case browse(address: String)
     case pickMedia(limit: UInt32)
@@ -92,7 +92,7 @@ public enum AskRequest: Equatable, Sendable {
 }
 
 /// What came back from a system screen.
-public enum AskAnswer: Equatable, Sendable {
+package enum AskAnswer: Equatable, Sendable {
     case nothing
     case files([AskFile])
     case contact(AskContact)
@@ -104,17 +104,17 @@ public enum AskAnswer: Equatable, Sendable {
 }
 
 /// What a module does to present one of its system screens.
-public typealias AskScreen = @MainActor (AskSession, UIViewController) -> Void
+package typealias AskScreen = @MainActor (AskSession, UIViewController) -> Void
 
 /// One open system screen, owned by the renderer from the tap to the answer.
 @MainActor
-public final class AskSession: NSObject, @MainActor UIAdaptivePresentationControllerDelegate {
-    public let request: AskRequest
-    public let source: (any UIPopoverPresentationControllerSourceItem)?
+package final class AskSession: NSObject, @MainActor UIAdaptivePresentationControllerDelegate {
+    package let request: AskRequest
+    package let source: (any UIPopoverPresentationControllerSourceItem)?
     private var finish: (@MainActor (AskAnswer) -> Void)?
     private var held: [AnyObject] = []
 
-    public init(
+    package init(
         _ request: AskRequest,
         source: (any UIPopoverPresentationControllerSourceItem)?,
         finish: @escaping @MainActor (AskAnswer) -> Void
@@ -122,15 +122,15 @@ public final class AskSession: NSObject, @MainActor UIAdaptivePresentationContro
         (self.request, self.source, self.finish) = (request, source, finish)
     }
 
-    public var isFinished: Bool { finish == nil }
+    package var isFinished: Bool { finish == nil }
 
     /// Keeps a coordinator alive for as long as its screen is up.
-    public func hold(_ object: AnyObject) {
+    package func hold(_ object: AnyObject) {
         held.append(object)
     }
 
     /// Shows `screen` over `host`, or refuses when `host` already presents.
-    public func present(_ screen: UIViewController, from host: UIViewController) {
+    package func present(_ screen: UIViewController, from host: UIViewController) {
         guard host.presentedViewController == nil else {
             send(.refused(.unavailable))
             return
@@ -139,7 +139,7 @@ public final class AskSession: NSObject, @MainActor UIAdaptivePresentationContro
         screen.presentationController?.delegate = self
     }
 
-    public func send(_ answer: AskAnswer) {
+    package func send(_ answer: AskAnswer) {
         guard let finish else {
             AskFiles.discard(answer)
             return
@@ -150,7 +150,7 @@ public final class AskSession: NSObject, @MainActor UIAdaptivePresentationContro
     }
 
     /// Dismisses `controller` and then answers, so the next request can present.
-    public func finish(_ controller: UIViewController, _ answer: AskAnswer) {
+    package func finish(_ controller: UIViewController, _ answer: AskAnswer) {
         if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
             // Some system screens close by themselves: a second dismissal may never say it is over.
             transition.animate(alongsideTransition: nil) { [self] _ in send(answer) }
@@ -161,24 +161,26 @@ public final class AskSession: NSObject, @MainActor UIAdaptivePresentationContro
         }
     }
 
-    public func presentationControllerDidDismiss(_: UIPresentationController) {
+    package func presentationControllerDidDismiss(_: UIPresentationController) {
         send(.cancelled)
     }
 }
 
 /// The base of a screen's coordinator: the session holds it until it answers.
+///
+/// Open only because the package's modules extend it: what it does is theirs.
 @MainActor
 open class AskCoordinator: NSObject {
-    public let session: AskSession
+    package let session: AskSession
 
-    public init(session: AskSession) {
+    package init(session: AskSession) {
         self.session = session
         super.init()
         session.hold(self)
     }
 
     /// Dismisses `controller` and then answers.
-    public func finish(_ controller: UIViewController, _ answer: AskAnswer) {
+    package func finish(_ controller: UIViewController, _ answer: AskAnswer) {
         session.finish(controller, answer)
     }
 }
@@ -187,10 +189,10 @@ open class AskCoordinator: NSObject {
 /// instead of crashing the app. The log names the key and never the request,
 /// which can hold a person's data.
 @MainActor
-public enum AskUsage {
+package enum AskUsage {
     private static let logger = Logger(subsystem: "dev.ferrux", category: "ask")
 
-    public static func allowed(_ key: String) -> Bool {
+    package static func allowed(_ key: String) -> Bool {
         let value = Bundle.main.object(forInfoDictionaryKey: key) as? String
         if let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true

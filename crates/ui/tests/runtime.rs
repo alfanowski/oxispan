@@ -22,9 +22,11 @@ fn start() -> (Runtime, Receiver<Batch>) {
                 }
             };
             let page = page(move || title.get()).action(action("Work", work));
-            App::launch(&stack(page, &Signal::new(Vec::<()>::new()), |()| {
-                unreachable!("nothing is pushed")
-            }))
+            App::launch(&stack(
+                page,
+                &Signal::new(Vec::<()>::new()),
+                |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+            ))
         },
         move |batch| {
             let _ = show.send(batch);

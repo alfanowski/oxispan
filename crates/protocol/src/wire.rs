@@ -3,8 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Color, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role, Source, Symbol,
-    Time, Value, WIRE_VERSION,
+    Color, Coordinate, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role,
+    Source, Symbol, Time, Value, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -31,6 +31,8 @@ pub enum DecodeError {
     Number,
     /// A day or a time that does not exist.
     Moment,
+    /// A point that is not on the Earth.
+    Coordinate,
     /// A value outside what its meaning allows.
     Value,
     /// Lists inside lists, deeper than any contract goes.
@@ -50,6 +52,7 @@ impl fmt::Display for DecodeError {
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
+            Self::Coordinate => f.write_str("there is no such coordinate"),
             Self::Value => f.write_str("a value is outside its meaning"),
             Self::Depth => f.write_str("a value is nested too deep"),
         }
@@ -77,6 +80,11 @@ impl Writer {
         self.byte(u8::from(flag));
     }
 
+    pub(crate) fn event(&mut self, tag: u8, id: NodeId) {
+        self.byte(tag);
+        self.id(id);
+    }
+
     pub(crate) fn varint(&mut self, mut value: u64) {
         while value >= 0x80 {
             self.byte(value.to_le_bytes()[0] | 0x80);
@@ -100,6 +108,16 @@ impl Writer {
 
     pub(crate) fn number(&mut self, number: f64) {
         self.0.extend_from_slice(&number.to_le_bytes());
+    }
+
+    pub(crate) fn coordinate(&mut self, coordinate: Coordinate) {
+        self.number(coordinate.latitude());
+        self.number(coordinate.longitude());
+    }
+
+    pub(crate) fn drawing(&mut self, drawing: &[u8]) {
+        self.length(drawing.len());
+        self.0.extend_from_slice(drawing);
     }
 
     pub(crate) fn date(&mut self, date: Date) {
@@ -161,13 +179,22 @@ impl Writer {
     pub(crate) fn prop(&mut self, prop: &Prop) {
         self.byte(prop.key().tag());
         match prop {
-            Prop::Title(text) | Prop::Detail(text) | Prop::Tip(text) | Prop::Font(text) => {
+            Prop::Title(text)
+            | Prop::Detail(text)
+            | Prop::Tip(text)
+            | Prop::Font(text)
+            | Prop::Address(text) => {
                 self.text(text);
             }
             Prop::Symbol(symbol) => self.byte(symbol.tag()),
             Prop::Role(role) => self.byte(role.tag()),
             Prop::Purpose(purpose) => self.byte(purpose.tag()),
-            Prop::Enabled(flag) | Prop::Opens(flag) | Prop::On(flag) | Prop::Refreshing(flag) => {
+            Prop::Enabled(flag)
+            | Prop::Opens(flag)
+            | Prop::On(flag)
+            | Prop::Refreshing(flag)
+            | Prop::Persistent(flag)
+            | Prop::Playing(flag) => {
                 self.flag(*flag);
             }
             Prop::Text { value, revision } => {
@@ -210,6 +237,12 @@ impl Writer {
             }
             Prop::Color(color) => self.color(*color),
             Prop::Chosen(indexes) => self.indexes(indexes),
+            Prop::Hosts(hosts) => self.texts(hosts),
+            Prop::Coordinate(coordinate) => self.coordinate(*coordinate),
+            Prop::Drawing { value, revision } => {
+                self.drawing(value);
+                self.varint(*revision);
+            }
             Prop::Tokens(tokens) => self.texts(tokens),
             Prop::Request(request) => request.write(self),
             Prop::Component(name) => self.text(name),
@@ -325,6 +358,15 @@ impl<'a> Reader<'a> {
             .ok_or(DecodeError::Number)
     }
 
+    pub(crate) fn coordinate(&mut self) -> Result<Coordinate, DecodeError> {
+        Coordinate::new(self.number()?, self.number()?).ok_or(DecodeError::Coordinate)
+    }
+
+    pub(crate) fn drawing(&mut self) -> Result<Vec<u8>, DecodeError> {
+        let length = self.length()?;
+        Ok(self.take(length)?.to_vec())
+    }
+
     pub(crate) fn moment(&mut self) -> Result<Moment, DecodeError> {
         if self.flag()? {
             let time = Time::new(self.byte()?, self.byte()?);
@@ -428,6 +470,15 @@ impl<'a> Reader<'a> {
             PropKey::Font => Prop::Font(self.text()?),
             PropKey::Chosen => Prop::Chosen(self.indexes()?),
             PropKey::Tokens => Prop::Tokens(self.texts()?),
+            PropKey::Address => Prop::Address(self.text()?),
+            PropKey::Hosts => Prop::Hosts(self.texts()?),
+            PropKey::Persistent => Prop::Persistent(self.flag()?),
+            PropKey::Playing => Prop::Playing(self.flag()?),
+            PropKey::Coordinate => Prop::Coordinate(self.coordinate()?),
+            PropKey::Drawing => Prop::Drawing {
+                value: self.drawing()?,
+                revision: self.varint()?,
+            },
             PropKey::Request => Prop::Request(Request::read(self)?),
             PropKey::Component => Prop::Component(self.text()?),
             PropKey::Data => Prop::Data(self.value(0)?),

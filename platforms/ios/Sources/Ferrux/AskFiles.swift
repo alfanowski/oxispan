@@ -6,7 +6,7 @@ import os
 /// They live in one directory of Ferrux's own inside the temporary directory.
 /// The app owns a file once it receives it; anything else is removed when the
 /// answer cannot be delivered, and the directory starts empty on every launch.
-public enum AskFiles {
+package enum AskFiles {
     private static let logger = Logger(subsystem: "dev.ferrux", category: "ask")
 
     @MainActor private static let ready: Void = {
@@ -21,22 +21,22 @@ public enum AskFiles {
         }
     }()
 
-    public static var directory: URL {
+    package static var directory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("ferrux", isDirectory: true)
     }
 
     /// Empties the directory once at launch, removing undelivered files and
     /// crash leftovers from the run before.
     @MainActor
-    public static func reset() { _ = ready }
+    package static func reset() { _ = ready }
 
     /// Copies `source` into the directory, with its original name kept aside.
-    public static func copy(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
+    package static func copy(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
         try adopt(source, contentType: contentType, name: name, moving: false)
     }
 
     /// Takes a copy the system already made for us into the directory.
-    public static func move(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
+    package static func move(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
         try adopt(source, contentType: contentType, name: name, moving: true)
     }
 
@@ -55,7 +55,7 @@ public enum AskFiles {
     }
 
     /// Writes `data` as a new copy in the directory.
-    public static func write(_ data: Data, contentType: String, name: String) throws -> AskFile {
+    package static func write(_ data: Data, contentType: String, name: String) throws -> AskFile {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return try place(
             contentType: contentType,
@@ -89,7 +89,7 @@ public enum AskFiles {
     }
 
     /// Removes one copy.
-    public static func remove(_ file: AskFile) {
+    package static func remove(_ file: AskFile) {
         let manager = FileManager.default
         do {
             if manager.fileExists(atPath: file.path) {
@@ -101,7 +101,7 @@ public enum AskFiles {
     }
 
     /// Removes the copies an answer carries.
-    public static func discard(_ answer: AskAnswer) {
+    package static func discard(_ answer: AskAnswer) {
         switch answer {
         case .files(let files):
             for file in files { remove(file) }

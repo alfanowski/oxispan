@@ -4,7 +4,8 @@ use ferrux_core::untracked;
 use ferrux_protocol::{Event, Kind, Prop, Source, Symbol};
 
 use super::Action;
-use crate::host::{Describe, Host, Mounted, update_props};
+use crate::host::{Describe, Host, Mounted};
+use crate::keyed::{Value, update_props};
 
 /// One item of a list or a section.
 ///
@@ -101,16 +102,6 @@ impl Row {
         });
     }
 
-    /// Turns `node`, which shows `previous`, into this row.
-    pub(crate) fn update(&self, node: &mut Mounted, previous: &Self) {
-        let old: Vec<Prop> = previous.props().collect();
-        let new: Vec<Prop> = self.props().collect();
-        update_props(node, &old, &new);
-        self.sync_actions(node, previous);
-        // Two closures cannot be compared, and swapping one costs no op.
-        self.listen(node);
-    }
-
     /// Keeps the row's action children equal to `self.actions`, keeping and
     /// listening again to the ones whose words did not change.
     fn sync_actions(&self, node: &mut Mounted, previous: &Self) {
@@ -154,5 +145,20 @@ impl Describe for Row {
         }
         self.listen(&node);
         node
+    }
+}
+
+impl Value for Row {
+    fn mount(&self, host: &Rc<Host>) -> Mounted {
+        <Self as Describe>::mount(self, host)
+    }
+
+    fn update(&self, node: &mut Mounted, previous: &Self) {
+        let old: Vec<Prop> = previous.props().collect();
+        let new: Vec<Prop> = self.props().collect();
+        update_props(node, &old, &new);
+        self.sync_actions(node, previous);
+        // Two closures cannot be compared, and swapping one costs no op.
+        self.listen(node);
     }
 }

@@ -1,21 +1,23 @@
 import Foundation
 
-typealias NodeId = UInt32
+package typealias NodeId = UInt32
 
 let wireVersion: UInt8 = 1
 
+
 /// One change to the tree. See docs/spec/protocol.md.
-enum Op: Sendable {
+package enum Op: Sendable {
     case create(NodeId, Kind)
     case set(NodeId, @Sendable (inout Props) -> Void)
     case write(NodeId, text: String, revision: UInt64)
+    case drawing(NodeId, data: Data, revision: UInt64)
     case place(parent: NodeId, child: NodeId, after: NodeId?)
     case remove(NodeId)
 }
 
-struct Batch: Sendable {
-    let sequence: UInt64
-    let ops: [Op]
+package struct Batch: Sendable {
+    package let sequence: UInt64
+    package let ops: [Op]
 
     init(_ bytes: UnsafeBufferPointer<UInt8>) throws(WireError) {
         var input = Reader(bytes)
@@ -31,8 +33,9 @@ struct Batch: Sendable {
 
 /// A batch that cannot be read is a bug in the core or here, never a condition
 /// to recover from.
-enum WireError: Error {
-    case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow, number, depth
+package enum WireError: Error {
+    case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow
+    case number, coordinate, depth
     case invalidText, invalidNumber, invalidValue
 }
 
@@ -42,7 +45,7 @@ private struct Reader {
 
     init(_ bytes: UnsafeBufferPointer<UInt8>) { self.bytes = bytes }
 
-    var isAtEnd: Bool { position == bytes.count }
+    package var isAtEnd: Bool { position == bytes.count }
 
     mutating func byte() throws(WireError) -> UInt8 {
         guard position < bytes.count else { throw .truncated }
@@ -96,11 +99,27 @@ private struct Reader {
         try flag() ? text() : nil
     }
 
+    mutating func texts() throws(WireError) -> [String] {
+        var texts: [String] = []
+        for _ in 0..<(try integer()) { texts.append(try text()) }
+        return texts
+    }
+
+    mutating func data() throws(WireError) -> Data {
+        Data(try take(try integer()))
+    }
+
     mutating func number() throws(WireError) -> Double {
         let bits = UnsafeRawBufferPointer(try take(8)).loadUnaligned(as: UInt64.self)
         let number = Double(bitPattern: UInt64(littleEndian: bits))
         guard number.isFinite else { throw .invalidNumber }
         return number
+    }
+
+    mutating func coordinate() throws(WireError) -> Coordinate {
+        guard let coordinate = Coordinate(latitude: try number(), longitude: try number())
+        else { throw .coordinate }
+        return coordinate
     }
 
     mutating func date() throws(WireError) -> (year: Int, month: Int, day: Int) {
@@ -244,6 +263,14 @@ private struct Reader {
         case 50:
             let request = try askRequest()
             return .set(id) { $0.request = request }
+        case 70: let address = try text(); return .set(id) { $0.address = address }
+        case 71: let hosts = try texts(); return .set(id) { $0.hosts = hosts }
+        case 72: let persistent = try flag(); return .set(id) { $0.persistent = persistent }
+        case 73: let playing = try flag(); return .set(id) { $0.playing = playing }
+        case 74: let coordinate = try coordinate(); return .set(id) { $0.coordinate = coordinate }
+        case 75:
+            let data = try data()
+            return .drawing(id, data: data, revision: try varint())
         case 90: let name = try text(); return .set(id) { $0.component = name }
         case 91: let data = try value(); return .set(id) { $0.data = data }
         default: throw .unknown("property", key)
@@ -350,13 +377,19 @@ private struct Reader {
         case 23: return { $0.chosen = [] }
         case 40: return { $0.tokens = [] }
         case 50: return { $0.request = nil }
+        case 70: return { $0.address = nil }
+        case 71: return { $0.hosts = [] }
+        case 72: return { $0.persistent = false }
+        case 73: return { $0.playing = false }
+        case 74: return { $0.coordinate = nil }
+        case 75: return { $0.drawing = nil }
         default: throw .unknown("property to clear", key)
         }
     }
 }
 
 /// What the user did.
-enum Event {
+package enum Event {
     case activated(NodeId)
     case textEdited(NodeId, String, revision: UInt64)
     case toggled(NodeId, Bool)
@@ -372,10 +405,13 @@ enum Event {
     case colorPicked(NodeId, Color)
     case fontPicked(NodeId, String)
     case pasted(NodeId, String)
+    case navigated(NodeId, String)
+    case played(NodeId, Bool)
+    case drawn(NodeId, Data, revision: UInt64)
     case answered(NodeId, AskAnswer)
     case reported(NodeId, UInt8, [WireValue])
 
-    var bytes: [UInt8] {
+    package var bytes: [UInt8] {
         var out = Writer()
         switch self {
         case .activated(let id): out.start(0, id)
@@ -428,6 +464,16 @@ enum Event {
         case .pasted(let id, let text):
             out.start(14, id)
             out.text(text)
+        case .navigated(let id, let address):
+            out.start(45, id)
+            out.text(address)
+        case .played(let id, let playing):
+            out.start(46, id)
+            out.bytes.append(playing ? 1 : 0)
+        case .drawn(let id, let drawing, let revision):
+            out.start(47, id)
+            out.data(drawing)
+            out.varint(revision)
         case .answered(let id, let answer):
             out.start(30, id)
             out.askAnswer(answer)
@@ -441,7 +487,7 @@ enum Event {
 }
 
 private struct Writer {
-    var bytes = [wireVersion]
+    package var bytes = [wireVersion]
 
     mutating func start(_ tag: UInt8, _ id: NodeId) {
         bytes.append(tag)
@@ -460,6 +506,11 @@ private struct Writer {
     mutating func text(_ text: String) {
         varint(UInt64(text.utf8.count))
         bytes += text.utf8
+    }
+
+    mutating func data(_ data: Data) {
+        varint(UInt64(data.count))
+        bytes += data
     }
 
     mutating func optionalText(_ text: String?) {

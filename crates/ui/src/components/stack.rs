@@ -3,7 +3,7 @@ use std::rc::Rc;
 use ferrux_core::{Effect, Signal, untracked};
 use ferrux_protocol::{Event, Kind, Prop};
 
-use super::Page;
+use super::page::{Body, Page};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mount, Mounted};
 
@@ -17,9 +17,15 @@ pub struct Stack {
 ///
 /// The path is ordinary state: push a route to open its page, truncate it to
 /// go back. When the user goes back by hand, the path follows.
-pub fn stack<R>(first: Page, path: &Signal<Vec<R>>, page: impl Fn(&R) -> Page + 'static) -> Stack
+pub fn stack<R, S, T>(
+    first: Page<S>,
+    path: &Signal<Vec<R>>,
+    page: impl Fn(&R) -> Page<T> + 'static,
+) -> Stack
 where
     R: Clone + PartialEq + 'static,
+    S: Body + 'static,
+    T: Body + 'static,
 {
     let path = path.clone();
     let page = Rc::new(page);

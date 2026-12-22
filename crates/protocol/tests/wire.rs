@@ -201,6 +201,15 @@ fn every_prop() -> Vec<Prop> {
         Prop::Font("Avenir Next".into()),
         Prop::Chosen(vec![0, 300]),
         Prop::Tokens(vec!["draft".into(), "è".into()]),
+        Prop::Address("https://example.com/notes".into()),
+        Prop::Hosts(vec!["example.com".into(), "docs.example.com".into()]),
+        Prop::Persistent(true),
+        Prop::Playing(false),
+        Prop::Coordinate(Coordinate::new(45.0703, 7.6869).unwrap()),
+        Prop::Drawing {
+            value: vec![0, 1, 2, 3],
+            revision: 7,
+        },
     ];
     props.extend(moments().map(Prop::Moment));
     props.extend(Symbol::ALL.iter().copied().map(Prop::Symbol));
@@ -280,6 +289,16 @@ fn every_event() -> Vec<Event> {
         Event::Pasted {
             id,
             text: "copied".into(),
+        },
+        Event::Navigated {
+            id,
+            address: "https://example.com/next".into(),
+        },
+        Event::Played { id, playing: true },
+        Event::Drawn {
+            id,
+            drawing: vec![4, 5, 6],
+            revision: 9,
         },
         Event::Reported {
             id,
@@ -373,6 +392,16 @@ fn what_does_not_exist_is_refused() {
     let mut nan = vec![WIRE_VERSION, 6, 7];
     nan.extend_from_slice(&f64::NAN.to_le_bytes());
     assert_eq!(Event::decode(&nan), Err(DecodeError::Number));
+    assert_eq!(Coordinate::new(91.0, 0.0), None);
+    assert_eq!(Coordinate::new(0.0, -181.0), None);
+    assert_eq!(Coordinate::new(f64::NAN, 0.0), None);
+    let mut bad = vec![WIRE_VERSION, 1, 1, 1, 1, 74];
+    bad.extend_from_slice(&0_f64.to_le_bytes());
+    bad.extend_from_slice(&91_f64.to_le_bytes());
+    assert_eq!(Batch::decode(&bad), Err(DecodeError::Coordinate));
+    // A drawing length larger than the bytes that are left is cut short.
+    let huge = vec![WIRE_VERSION, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40];
+    assert_eq!(Batch::decode(&huge), Err(DecodeError::Truncated));
 }
 
 #[test]
@@ -464,4 +493,26 @@ fn long_texts_and_many_files_cross_the_wire() {
         answer: Answer::Files(files),
     };
     assert_eq!(Event::decode(&event.encode()), Ok(event));
+}
+
+#[test]
+fn a_drawing_has_no_size_limit() {
+    let bytes = vec![7; (1 << 20) + 1];
+    let batch = Batch {
+        sequence: 1,
+        ops: vec![
+            Op::Create {
+                id: NodeId(2),
+                kind: Kind::Drawing,
+            },
+            Op::Set {
+                id: NodeId(2),
+                prop: Prop::Drawing {
+                    value: bytes,
+                    revision: 1,
+                },
+            },
+        ],
+    };
+    assert_eq!(Batch::decode(&batch.encode()), Ok(batch));
 }

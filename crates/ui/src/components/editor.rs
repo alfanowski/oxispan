@@ -29,7 +29,7 @@ impl Describe for Editor {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Editor);
         node.bind(&self.title, Prop::Title);
-        node.edit(&self.text);
+        node.edit_text(&self.text);
         node
     }
 }

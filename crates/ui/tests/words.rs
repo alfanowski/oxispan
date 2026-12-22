@@ -388,7 +388,7 @@ fn badges_show_a_count_and_hide_zero() {
     let open = Signal::new(0);
     let nowhere = Signal::new(Vec::<()>::new());
     let place = |title: &str| {
-        stack(page(title), &nowhere, |()| {
+        stack(page(title), &nowhere, |()| -> ferrux::Page<ferrux::Blank> {
             unreachable!("nothing is pushed")
         })
     };
@@ -660,7 +660,7 @@ fn a_tab_badge_follows_a_count() {
     let count = Signal::new(2_u32);
     let nowhere = Signal::new(Vec::<()>::new());
     let place = |title: &str| {
-        stack(page(title), &nowhere, |()| {
+        stack(page(title), &nowhere, |()| -> ferrux::Page<ferrux::Blank> {
             unreachable!("nothing is pushed")
         })
     };

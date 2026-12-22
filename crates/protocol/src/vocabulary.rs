@@ -117,6 +117,18 @@ vocabulary! {
         Notice = 37,
         /// What the user copied elsewhere, handed over with a tap.
         Paste = 38,
+        /// A web page.
+        Web = 70,
+        /// A video.
+        Video = 71,
+        /// Places on a map.
+        Map = 72,
+        /// A preview of a link.
+        LinkPreview = 73,
+        /// A drawing.
+        Drawing = 74,
+        /// One place on a map.
+        Pin = 75,
         /// An action that asks the system for something.
         Ask = 60,
         /// A component the vocabulary does not have, drawn by native code of its
