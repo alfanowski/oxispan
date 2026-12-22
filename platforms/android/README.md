@@ -113,17 +113,21 @@ Colours are the user's own from Android 12 on, and Material's before.
 ## Views
 
 `Web` is in the core library, because `android.webkit.WebView` is part of the system. Its
-navigation follows the spec's rule in a pure function: the address host and the additional hosts
-stay inside, only http(s) opens, an outside link opens in the browser only when the user followed
-it, a redirect keeps the navigation type of where it started, the app's address may follow any
-http(s) redirect while it loads and the host where it ends joins the inside ones, and a new window
-loads in the main frame when inside and follows the outside rule otherwise. There is no JavaScript
-interface, no file or content access, no mixed content and no third-party cookies; Safe Browsing
-stays on and a certificate error always cancels. JavaScript itself is on. A page that cannot load
-shows the same stand-in as `Failed`, with Refresh; a renderer process that ends destroys the
-WebView and shows the same stand-in. Back goes back in the WebView history while there is any, then
-leaves the page with predictive back intact. A WebView is destroyed when its node goes, when the
-activity is destroyed, and when its renderer process goes.
+navigation follows the spec's rule in a pure function over the scheme and host the system parsed:
+the address host and the additional hosts stay inside, only http(s) opens, an outside link opens
+in the browser only when the navigation carried a gesture, a redirect keeps whether the
+navigation it came from carried one, the app's address may follow any http(s) redirect while it
+loads and the host where it ends joins the inside ones, and a new window arrives as a main-frame
+navigation, so it stays inside when its host does and follows the outside rule otherwise. A form
+POST is judged again when its page starts, and stopped if outside, leaving the page where it was.
+There is no JavaScript interface, no file or content access, no mixed content and no third-party
+cookies; Safe Browsing stays on and a certificate error always cancels: one for the main frame
+fails the page, and one for a subresource only cancels that resource. JavaScript itself is on. A
+page that cannot load shows the same stand-in as `Failed`, with Refresh; a renderer process that
+ends destroys the WebView and shows the same stand-in. Back goes back in the WebView history while
+there is any, then leaves the page with predictive back intact. A WebView is destroyed when its
+node goes, when the activity is destroyed, and when its renderer process goes; across a turn the
+WebView saves and restores its own state, history and scroll.
 
 `persistent` uses WebView's default profile. A non-persistent `Web` gets a profile of its own only
 where the installed WebView supports profiles (`androidx.webkit`, `WebViewFeature.MULTI_PROFILE`):

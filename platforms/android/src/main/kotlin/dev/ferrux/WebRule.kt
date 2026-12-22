@@ -1,26 +1,24 @@
 package dev.ferrux
 
-import java.net.URI
-import java.net.URISyntaxException
 import java.util.Locale
 
-/** Which frame asked to navigate. */
-internal enum class WebFrame { Main, Subframe, NewWindow }
+/** Which frame asked to navigate. New windows arrive as main-frame navigations: the view keeps multiple windows off. */
+internal enum class WebFrame { Main, Subframe }
 
 /** What the renderer does with a navigation. */
-internal enum class WebDecision { Allow, Cancel, OpenInBrowser, LoadInMainFrame }
+internal enum class WebDecision { Allow, Cancel, OpenInBrowser }
 
 /**
  * The navigation rule of a `Web`: the host of its address and its additional hosts stay inside;
  * an outside http(s) link the user followed opens in the browser; everything else is cancelled.
  *
- * It holds plain values only and parses with the JVM's URL parser, so it is tested without a
- * WebView. The WebView glue passes the frame, whether the user followed a link, and the
- * navigation type a redirect came from.
+ * It holds plain strings already parsed by the system, so it parses nothing and is tested without
+ * a WebView. The WebView glue passes the scheme and host of the request's Uri, the frame, whether
+ * the user followed a link, and the navigation type a redirect came from.
  */
-internal class WebNavigationRule(address: String?, hosts: List<String>) {
-    private var hosts: Set<String> = hosts.map { it.lowercase(Locale.ROOT) }.toSet()
-    private var addressHost: String? = hostOf(address)
+internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
+    private var hosts: Set<String> = hosts.map(::normalize).filterNotNull().toSet()
+    private var addressHost: String? = normalize(addressHost)
     private val joined = mutableSetOf<String>()
 
     /** Whether the app's own address is loading now. */
@@ -29,12 +27,12 @@ internal class WebNavigationRule(address: String?, hosts: List<String>) {
 
     /** Replaces the additional hosts, keeping an address load and the hosts it reached. */
     fun setHosts(hosts: List<String>) {
-        this.hosts = hosts.map { it.lowercase(Locale.ROOT) }.toSet()
+        this.hosts = hosts.map(::normalize).filterNotNull().toSet()
     }
 
     /** Changes the app's address. What the old one reached no longer belongs to the new one. */
-    fun setAddress(address: String?) {
-        addressHost = hostOf(address)
+    fun setAddress(host: String?) {
+        addressHost = normalize(host)
         joined.clear()
     }
 
@@ -50,43 +48,28 @@ internal class WebNavigationRule(address: String?, hosts: List<String>) {
 
     private fun contains(host: String): Boolean = host in hosts || host in joined || addressHost == host
 
-    fun decide(url: String?, frame: WebFrame, isLink: Boolean): WebDecision {
-        val uri = parse(url) ?: return WebDecision.Cancel
+    fun decide(scheme: String?, host: String?, frame: WebFrame, isLink: Boolean): WebDecision {
         if (frame == WebFrame.Subframe) return WebDecision.Allow
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)
-        if (scheme != "http" && scheme != "https") return WebDecision.Cancel
-        val host = uri.host?.lowercase(Locale.ROOT) ?: return WebDecision.Cancel
+        val lowerScheme = scheme?.lowercase(Locale.ROOT)
+        if (lowerScheme != "http" && lowerScheme != "https") return WebDecision.Cancel
+        val lowerHost = normalize(host) ?: return WebDecision.Cancel
         if (isLoadingAddress && frame == WebFrame.Main && !isLink) {
-            joined += host
+            joined += lowerHost
             return WebDecision.Allow
         }
-        if (contains(host)) return if (frame == WebFrame.NewWindow) WebDecision.LoadInMainFrame else WebDecision.Allow
+        if (contains(lowerHost)) return WebDecision.Allow
         if (!isLink) return WebDecision.Cancel
         return WebDecision.OpenInBrowser
     }
 
-    private fun parse(value: String?): URI? = if (value == null) {
-        null
-    } else {
-        try {
-            URI(value)
-        } catch (_: URISyntaxException) {
-            null
-        }
-    }
-
-    private fun hostOf(value: String?): String? = parse(value)?.host?.lowercase(Locale.ROOT)
-
     companion object {
-        /** Whether [address] is an http(s) address with a host. */
-        fun isWebAddress(address: String?): Boolean {
-            val uri = try {
-                address?.let(::URI)
-            } catch (_: URISyntaxException) {
-                null
-            } ?: return false
-            val scheme = uri.scheme?.lowercase(Locale.ROOT)
-            return (scheme == "http" || scheme == "https") && !uri.host.isNullOrBlank()
+        private fun normalize(host: String?): String? =
+            host?.takeIf { it.isNotBlank() }?.lowercase(Locale.ROOT)
+
+        /** Whether [scheme] with [host] is an http(s) address. */
+        fun isWebAddress(scheme: String?, host: String?): Boolean {
+            val lower = scheme?.lowercase(Locale.ROOT)
+            return (lower == "http" || lower == "https") && normalize(host) != null
         }
     }
 }

@@ -273,7 +273,11 @@ the places at first and then belongs to the user.
 `Web`, `Video`, `Map` and `Drawing` may also be the only content of a `Page`: the page gives
 them its whole room without a collection view.
 
-On Android a non-persistent `Web` gets a WebView profile of its own when the installed WebView
+On Android, "the user followed it" means the navigation carried a gesture
+(`WebResourceRequest.hasGesture()`), and a redirect keeps whether the navigation it came from
+carried one. A form POST never reaches `shouldOverrideUrlLoading`, so its main frame is judged
+when the page starts too, without a gesture; an outside one is stopped and the page the user was
+on stays. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
 supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goes; where profiles
 are missing, its data shares the app's WebView store and is not cleared, because clearing it would
 clear persistent pages too. A `Web` whose renderer process ends destroys its WebView and shows the
