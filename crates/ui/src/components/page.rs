@@ -4,16 +4,14 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
 use super::search::{Search, search};
-use super::{Action, Carousel, Grid, List, Menu, Notice, Section};
+use super::{Action, Collection, Menu, Notice, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
 /// What a [`Page`] can hold.
 pub trait PageContent: Describe {}
 
-impl PageContent for Carousel {}
-impl PageContent for Grid {}
-impl PageContent for List {}
+impl PageContent for Collection {}
 impl PageContent for Section {}
 
 /// What a [`Page`] can offer to do.
