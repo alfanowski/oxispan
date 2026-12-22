@@ -20,11 +20,14 @@ public enum AskLocation: Module {
 }
 
 @MainActor
-private final class LocationCoordinator: AskCoordinator, @MainActor CLLocationManagerDelegate {
+private final class LocationCoordinator: NSObject, @MainActor CLLocationManagerDelegate {
+    private let session: AskSession
     private let manager = CLLocationManager()
 
-    override init(session: AskSession) {
-        super.init(session: session)
+    init(session: AskSession) {
+        self.session = session
+        super.init()
+        session.hold(self)
         manager.delegate = self
     }
 
@@ -60,3 +63,4 @@ private final class LocationCoordinator: AskCoordinator, @MainActor CLLocationMa
         }
     }
 }
+

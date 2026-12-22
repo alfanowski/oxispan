@@ -113,13 +113,21 @@ private func defineScreen(_ term: String, _ session: AskSession, from controller
 }
 
 @MainActor
-private final class PhotoCoordinator: AskCoordinator, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+private final class PhotoCoordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+
+    private let session: AskSession
+
+    init(session: AskSession) {
+        self.session = session
+        super.init()
+        session.hold(self)
+    }
     func imagePickerController(
         _ picker: UIImagePickerController,
         didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
     ) {
         guard let image = info[.originalImage] as? UIImage else {
-            finish(picker, .refused(.failed))
+            session.finish(picker, .refused(.failed))
             return
         }
         Task { @MainActor in
@@ -127,17 +135,26 @@ private final class PhotoCoordinator: AskCoordinator, UIImagePickerControllerDel
                 guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
                 return try? AskFiles.write(data, contentType: "public.jpeg", name: "photo.jpg")
             }.value
-            self.finish(picker, file.map(AskAnswer.file) ?? .refused(.failed))
+            session.finish(picker, file.map(AskAnswer.file) ?? .refused(.failed))
         }
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        finish(picker, .cancelled)
+        session.finish(picker, .cancelled)
     }
 }
 
+
 @MainActor
-private final class FileCoordinator: AskCoordinator, UIDocumentPickerDelegate {
+private final class FileCoordinator: NSObject, UIDocumentPickerDelegate {
+
+    private let session: AskSession
+
+    init(session: AskSession) {
+        self.session = session
+        super.init()
+        session.hold(self)
+    }
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         Task { @MainActor in
             let files = await Task.detached { () -> [AskFile]? in
@@ -156,22 +173,26 @@ private final class FileCoordinator: AskCoordinator, UIDocumentPickerDelegate {
                     return nil
                 }
             }.value
-            self.finish(controller, files.map(AskAnswer.files) ?? .refused(.failed))
+            session.finish(controller, files.map(AskAnswer.files) ?? .refused(.failed))
         }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        finish(controller, .cancelled)
+        session.finish(controller, .cancelled)
     }
 }
 
+
 @MainActor
-private final class VideoEditorCoordinator: AskCoordinator, UIVideoEditorControllerDelegate, UINavigationControllerDelegate {
+private final class VideoEditorCoordinator: NSObject, UIVideoEditorControllerDelegate, UINavigationControllerDelegate {
+    private let session: AskSession
     private let original: AskFile
 
     init(session: AskSession, original: AskFile) {
+        self.session = session
         self.original = original
-        super.init(session: session)
+        super.init()
+        session.hold(self)
     }
 
     func videoEditorController(_ editor: UIVideoEditorController, didSaveEditedVideoToPath editedVideoPath: String) {
@@ -184,15 +205,16 @@ private final class VideoEditorCoordinator: AskCoordinator, UIVideoEditorControl
                     name: "edited-\(original.name)"
                 )
             }.value
-            self.finish(editor, file.map(AskAnswer.file) ?? .refused(.failed))
+            session.finish(editor, file.map(AskAnswer.file) ?? .refused(.failed))
         }
     }
 
     func videoEditorController(_ editor: UIVideoEditorController, didFailWithError _: any Error) {
-        finish(editor, .refused(.failed))
+        session.finish(editor, .refused(.failed))
     }
 
     func videoEditorControllerDidCancel(_ editor: UIVideoEditorController) {
-        finish(editor, .cancelled)
+        session.finish(editor, .cancelled)
     }
 }
+

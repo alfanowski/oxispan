@@ -23,10 +23,18 @@ public enum AskPhotos: Module {
 }
 
 @MainActor
-private final class PhotosCoordinator: AskCoordinator, PHPickerViewControllerDelegate {
+private final class PhotosCoordinator: NSObject, PHPickerViewControllerDelegate {
+
+    private let session: AskSession
+
+    init(session: AskSession) {
+        self.session = session
+        super.init()
+        session.hold(self)
+    }
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         guard !results.isEmpty else {
-            finish(picker, .cancelled)
+            session.finish(picker, .cancelled)
             return
         }
         picker.dismiss(animated: true) {
@@ -37,12 +45,12 @@ private final class PhotosCoordinator: AskCoordinator, PHPickerViewControllerDel
                     let type = provider.registeredTypeIdentifiers.first ?? UTType.data.identifier
                     guard let file = await Self.load(provider, type: type) else {
                         AskFiles.discard(.files(files))
-                        self.finish(picker, .refused(.failed))
+                        self.session.finish(picker, .refused(.failed))
                         return
                     }
                     files.append(file)
                 }
-                self.finish(picker, .files(files))
+                self.session.finish(picker, .files(files))
             }
         }
     }
@@ -64,3 +72,4 @@ private final class PhotosCoordinator: AskCoordinator, PHPickerViewControllerDel
         }
     }
 }
+

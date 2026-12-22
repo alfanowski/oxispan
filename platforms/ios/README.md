@@ -27,7 +27,7 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `NoticeController` | A notice above the keyboard, dismissed by hand or by time |
 | `PageChrome` | What every page has around its content: title, actions, search, sheet, notices |
 | `PagesController`, `SplitController` | Pages side by side with a page control, and a split with a stand-in |
-| `Ask`, `AskFiles`, `AskUIKit` | The ask shape, its files, its coordinator base and the system screens that need only UIKit |
+| `Ask`, `AskFiles`, `AskUIKit` | The ask shape, its files and the system screens that need only UIKit |
 | `Registry` | The one registration optional modules use, for system screens and view content |
 | `Views` | The protocol and host of a view that an optional module draws |
 | `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
