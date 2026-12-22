@@ -24,9 +24,6 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var target: URL?
     private var reported: URL?
     private var hosts: [String] = []
-    private var needsLoad = false
-    private var stopped = false
-    private var active = false
     private var pendingAddressLoad = false
 
     init(node: Node) {
@@ -61,8 +58,6 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         webView.removeFromSuperview()
         webView = Self.makeWebView(persistent: persistent)
         installWebView()
-        needsLoad = address != nil
-        stopped = false
         hideFailure()
     }
 
@@ -73,7 +68,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     func show() {
         guard let node else { return }
         let props = node.props
-        if props.persistent != persistent {
+        let replaced = props.persistent != persistent
+        if replaced {
             persistent = props.persistent
             replaceWebView()
         }
@@ -85,39 +81,18 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             address = props.address
             target = address.flatMap(URL.init(string:))
             updateRule()
-            needsLoad = address != nil
-            stopped = false
             hideFailure()
-        }
-        if active, needsLoad { loadTarget() }
-    }
-
-    func pause() {
-        active = false
-        if webView.isLoading {
-            webView.stopLoading()
-            stopped = true
-        }
-    }
-
-    func resume() {
-        active = true
-        if needsLoad {
             loadTarget()
-            return
-        }
-        guard stopped else { return }
-        stopped = false
-        if webView.url != nil {
-            webView.reload()
-        } else if let target {
-            webView.load(URLRequest(url: target))
+        } else if replaced {
+            if target != nil {
+                loadTarget()
+            } else {
+                showFailure()
+            }
         }
     }
 
     private func loadTarget() {
-        needsLoad = false
-        stopped = false
         guard let target else {
             showFailure()
             return
@@ -165,7 +140,6 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
         // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
         if error.domain == "WebKitErrorDomain", error.code == 102 { return }
-        guard active else { return }
         showFailure()
     }
 
@@ -228,20 +202,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        guard active else {
-            if webView.url != nil {
-                stopped = true
-            } else {
-                needsLoad = true
-            }
-            return
-        }
         hideFailure()
-        if webView.url != nil {
-            webView.reload()
-        } else {
-            loadTarget()
-        }
+        webView.reload()
     }
 
     isolated deinit {
