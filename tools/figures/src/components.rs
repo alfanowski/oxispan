@@ -43,7 +43,8 @@ const fn element(kind: Kind) -> &'static str {
         Kind::Loading => "Lo",
         Kind::Empty => "Em",
         Kind::Failed => "Fa",
-        Kind::Elsewhere => "",
+        // An answer, or a word the figure does not draw yet.
+        _ => "",
     }
 }
 
@@ -63,10 +64,9 @@ pub(crate) fn draw(theme: &Theme) -> String {
     for (column, ((family, _), colour)) in (0_u8..).zip(FAMILIES.iter().zip(colours)) {
         let x = f64::from(column) * (TILE[0] + GAP);
         svg.text([x, 22.0], 18, theme.ink, "font-weight=\"650\"", family);
-        // `Elsewhere` is an answer, not an element.
         let members = Kind::ALL
             .iter()
-            .filter(|kind| **kind != Kind::Elsewhere && family_of(**kind) == usize::from(column));
+            .filter(|kind| !element(**kind).is_empty() && family_of(**kind) == usize::from(column));
         for (row, kind) in (0_u8..).zip(members) {
             let y = TOP + f64::from(row) * (TILE[1] + GAP);
             tile(&mut svg, theme, [x, y], colour, *kind);

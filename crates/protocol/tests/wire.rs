@@ -1,7 +1,7 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
 use ferrux_protocol::{
-    Batch, Date, DecodeError, Event, Kind, Moment, NodeId, Op, Prop, PropKey, Purpose, Role,
+    Batch, Color, Date, DecodeError, Event, Kind, Moment, NodeId, Op, Prop, PropKey, Purpose, Role,
     Source, Symbol, Time, WIRE_VERSION,
 };
 
@@ -11,6 +11,16 @@ fn moments() -> [Moment; 2] {
         Moment::Time(Time::new(23, 59).unwrap()),
     ]
 }
+
+fn days() -> [Date; 2] {
+    [(2026, 12, 31), (2027, 1, 1)].map(|(year, month, day)| Date::new(year, month, day).unwrap())
+}
+
+const TEAL: Color = Color {
+    red: 0,
+    green: 128,
+    blue: 255,
+};
 
 fn every_prop() -> Vec<Prop> {
     let mut props = vec![
@@ -38,6 +48,22 @@ fn every_prop() -> Vec<Prop> {
             value: "typed".into(),
             revision: u64::MAX,
         },
+        Prop::Badge(u32::MAX),
+        Prop::Refreshing(true),
+        Prop::Tip("Hold to see more".into()),
+        Prop::Span {
+            from: -0.5,
+            to: 0.5,
+        },
+        Prop::Period {
+            from: days()[0],
+            to: days()[1],
+        },
+        Prop::Marked(days().into()),
+        Prop::Marked(Vec::new()),
+        Prop::Color(TEAL),
+        Prop::Font("Avenir Next".into()),
+        Prop::Chosen(vec![0, 300]),
     ];
     props.extend(moments().map(Prop::Moment));
     props.extend(Symbol::ALL.iter().copied().map(Prop::Symbol));
@@ -89,6 +115,34 @@ fn every_event() -> Vec<Event> {
         },
         Event::Toggled { id, on: true },
         Event::Left { id },
+        Event::Refreshed { id },
+        Event::Spanned {
+            id,
+            from: 0.25,
+            to: 0.5,
+        },
+        Event::PeriodPicked {
+            id,
+            from: days()[0],
+            to: days()[1],
+        },
+        Event::Chosen {
+            id,
+            indexes: vec![0, 300],
+        },
+        Event::TokensEdited {
+            id,
+            tokens: vec!["draft".into(), "è".into()],
+        },
+        Event::ColorPicked { id, color: TEAL },
+        Event::FontPicked {
+            id,
+            family: "Georgia".into(),
+        },
+        Event::Pasted {
+            id,
+            text: "copied".into(),
+        },
     ];
     events.extend(moments().map(|moment| Event::Picked { id, moment }));
     events
@@ -162,6 +216,10 @@ fn what_does_not_exist_is_refused() {
     assert_eq!(Time::new(24, 0), None);
     assert_eq!(
         Event::decode(&[WIRE_VERSION, 5, 7, 1, 24, 0]),
+        Err(DecodeError::Moment)
+    );
+    assert_eq!(
+        Event::decode(&[WIRE_VERSION, 9, 7, 1, 2, 30, 1, 3, 1]),
         Err(DecodeError::Moment)
     );
     let mut nan = vec![WIRE_VERSION, 6, 7];
