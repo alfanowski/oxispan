@@ -12,13 +12,10 @@ enum Kind: UInt8 {
     /// the child of its `Elsewhere`, through the one rule in `Node.presented`.
     var hasIOSComponent: Bool {
         switch self {
-        case .app, .tabs, .stack, .page, .sheet, .section, .list, .row, .text, .image, .field,
-             .toggle, .choice, .datePicker, .slider, .action, .menu, .confirm, .loading, .empty,
-             .failed, .editor, .search, .stepper, .calendar, .colorPicker, .fontPicker, .filters,
-             .tokens, .paste:
-            true
-        default:
+        case .rangeSlider, .dateRange:
             false
+        default:
+            true
         }
     }
 }

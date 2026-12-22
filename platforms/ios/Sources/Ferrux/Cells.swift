@@ -1,5 +1,14 @@
 import UIKit
 
+/// A blank view that takes the spare width in a horizontal stack.
+@MainActor
+private func spacer() -> UIView {
+    let view = UIView()
+    view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return view
+}
+
 /// A node in a section or a list. By itself it shows a row, an action or a text.
 class ItemCell: UICollectionViewListCell {
     private(set) weak var node: Node?
@@ -280,6 +289,7 @@ final class EditorView: UIView, UITextViewDelegate {
     let textView = UITextView()
     private let placeholder = UILabel()
     var onEdit: ((String) -> Void)?
+    var onResize: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -318,18 +328,24 @@ final class EditorView: UIView, UITextViewDelegate {
         placeholder.text = props.title
         placeholder.isHidden = !props.text.isEmpty
         // Half-composed text belongs to the input method: hands off.
-        if textView.markedTextRange == nil, textView.text != props.text { textView.text = props.text }
+        if textView.markedTextRange == nil, textView.text != props.text {
+            textView.text = props.text
+            textView.invalidateIntrinsicContentSize()
+            onResize?()
+        }
     }
 
     func textViewDidChange(_ textView: UITextView) {
         placeholder.isHidden = !(textView.text ?? "").isEmpty
         textView.invalidateIntrinsicContentSize()
+        onResize?()
         onEdit?(textView.text ?? "")
     }
 }
 
 final class EditorCell: FilledCell<EditorView> {
     override func prepare() {
+        content.onResize = { [weak self] in self?.contentView.invalidateIntrinsicContentSize() }
         content.onEdit = { [weak self] text in
             guard let self, let node, let renderer else { return }
             renderer.textEdited(node, text)
@@ -357,11 +373,8 @@ final class StepperCell: FilledCell<UIStackView> {
         value.adjustsFontForContentSizeCategory = true
         value.textAlignment = .right
         value.isAccessibilityElement = false
-        let spacer = UIView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         content.addArrangedSubview(label)
-        content.addArrangedSubview(spacer)
+        content.addArrangedSubview(spacer())
         content.addArrangedSubview(value)
         content.addArrangedSubview(stepper)
         stepper.addAction(UIAction { [weak self] _ in self?.changed() }, for: .valueChanged)
@@ -372,7 +385,7 @@ final class StepperCell: FilledCell<UIStackView> {
         stepper.accessibilityLabel = props.title
         stepper.minimumValue = props.range.lowerBound
         stepper.maximumValue = props.range.upperBound
-        if let step = props.step { stepper.stepValue = step }
+        stepper.stepValue = props.step ?? 1
         if stepper.value != props.amount { stepper.value = props.amount }
         showValue(props.amount)
     }
@@ -495,26 +508,25 @@ final class FiltersCell: ItemCell {
                 title: name,
                 attributes: .keepsMenuPresented,
                 state: props.chosen.contains(index) ? .on : .off
-            ) { [weak self] action in
-                self?.toggle(index, action: action)
+            ) { [weak self] _ in
+                self?.toggle(index)
             }
         })
     }
 
-    private func toggle(_ index: Int, action: UIAction) {
+    private func toggle(_ index: Int) {
         guard let node, let renderer else { return }
         var chosen = node.props.chosen
-        let on: Bool
         if let at = chosen.firstIndex(of: index) {
             chosen.remove(at: at)
-            on = false
         } else {
             chosen.append(index)
             chosen.sort()
-            on = true
         }
         node.props.chosen = chosen
-        action.state = on ? .on : .off
+        let menu = makeMenu(node.props, node)
+        button.menu = menu
+        button.contextMenuInteraction?.updateVisibleMenu { _ in menu }
         button.configuration?.title = summary(node.props)
         button.accessibilityValue = summary(node.props)
         button.sizeToFit()
@@ -529,6 +541,7 @@ final class FiltersCell: ItemCell {
 
 final class TokensCell: FilledCell<UISearchTextField>, UITextFieldDelegate {
     private var updating = false
+    private weak var shownNode: Node?
 
     override func prepare() {
         content.font = .preferredFont(forTextStyle: .body)
@@ -540,9 +553,13 @@ final class TokensCell: FilledCell<UISearchTextField>, UITextFieldDelegate {
         content.addAction(UIAction { [weak self] _ in self?.tokensChanged() }, for: .editingChanged)
     }
 
-    override func configure(_ props: Props, _: Node) {
+    override func configure(_ props: Props, _ node: Node) {
         updating = true
         defer { updating = false }
+        if shownNode !== node {
+            shownNode = node
+            content.text = ""
+        }
         content.placeholder = props.title
         content.accessibilityLabel = props.title
         let shown = content.tokens.compactMap { $0.representedObject as? String }
@@ -556,8 +573,17 @@ final class TokensCell: FilledCell<UISearchTextField>, UITextFieldDelegate {
     }
 
     func textFieldShouldReturn(_: UITextField) -> Bool {
+        commitDraft()
+        return false
+    }
+
+    func textFieldDidEndEditing(_: UITextField) {
+        commitDraft()
+    }
+
+    private func commitDraft() {
         let text = (content.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return false }
+        guard !text.isEmpty else { return }
         updating = true
         let token = UISearchToken(icon: nil, text: text)
         token.representedObject = text
@@ -565,7 +591,6 @@ final class TokensCell: FilledCell<UISearchTextField>, UITextFieldDelegate {
         content.text = ""
         updating = false
         tokensChanged()
-        return false
     }
 
     func textFieldDidChangeSelection(_: UITextField) {
@@ -599,24 +624,20 @@ final class ToggleActionCell: FilledCell<UIButton> {
         content.isEnabled = props.enabled
         content.isSelected = props.on ?? false
         content.accessibilityLabel = props.title
-        if props.on == true {
-            content.accessibilityTraits.insert(.selected)
-        } else {
-            content.accessibilityTraits.remove(.selected)
-        }
     }
 
     private func toggled() {
-        guard let node, let renderer else { return }
-        let on = !(node.props.on ?? false)
-        node.props.on = on
-        show(node, renderer: renderer)
-        renderer.send(.toggled(node.id, on))
+        guard let node, let renderer, let controller = node.controller else { return }
+        renderer.perform(node, from: controller, source: self) { [weak self, weak node] in
+            guard let self, let node, self.node === node else { return }
+            show(node, renderer: renderer)
+        }
     }
 }
 
 final class PasteTarget: UIResponder {
-    var onText: ((String) -> Void)?
+    weak var node: Node?
+    weak var renderer: Renderer?
 
     override init() {
         super.init()
@@ -627,10 +648,12 @@ final class PasteTarget: UIResponder {
     required init?(coder: NSCoder) { fatalError() }
 
     override func paste(itemProviders: [NSItemProvider]) {
-        guard let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return }
-        provider.loadObject(ofClass: NSString.self) { [weak self] object, _ in
+        guard let node, let renderer,
+              let provider = itemProviders.first(where: { $0.canLoadObject(ofClass: NSString.self) })
+        else { return }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let text = object as? String else { return }
-            Task { @MainActor [weak self] in self?.onText?(text) }
+            Task { @MainActor in renderer.send(.pasted(node.id, text)) }
         }
     }
 }
@@ -646,19 +669,15 @@ final class PasteCell: FilledCell<UIStackView> {
     override func prepare() {
         content.axis = .horizontal
         content.alignment = .center
-        let spacer = UIView()
-        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        spacer.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         content.addArrangedSubview(control)
-        content.addArrangedSubview(spacer)
+        content.addArrangedSubview(spacer())
         control.target = target
-        target.onText = { [weak self] text in
-            guard let self, let node, let renderer else { return }
-            renderer.send(.pasted(node.id, text))
-        }
     }
 
-    override func configure(_: Props, _: Node) {}
+    override func configure(_: Props, _ node: Node) {
+        target.node = node
+        target.renderer = renderer
+    }
 }
 
 extension Day {

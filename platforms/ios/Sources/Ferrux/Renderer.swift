@@ -25,7 +25,7 @@ final class Renderer: Owner {
     }
 
     func update(_ changes: Changes) {
-        guard changes.arranged.contains(tree.root.id), let node = tree.root.children.first(where: { _ in true })
+        guard changes.arranged.contains(tree.root.id), let node = tree.root.firstChild
         else { return }
         window.rootViewController = controller(for: node)
         window.makeKeyAndVisible()
@@ -41,26 +41,39 @@ final class Renderer: Owner {
     }
 
     /// Does `action`, after its question if it has one.
-    func perform(_ action: Node, from controller: UIViewController, source: (any UIPopoverPresentationControllerSourceItem)?) {
-        let id = action.id
-        if action.kind == .action, let on = action.props.on {
-            let next = !on
-            action.props.on = next
-            return send(.toggled(id, next))
+    func perform(
+        _ action: Node,
+        from controller: UIViewController,
+        source: (any UIPopoverPresentationControllerSourceItem)?,
+        after: (() -> Void)? = nil
+    ) {
+        let done = { [weak self, weak action] in
+            guard let self, let action else { return }
+            if action.kind == .action, action.props.on != nil {
+                toggle(action)
+            } else {
+                send(.activated(action.id))
+            }
+            after?()
         }
-        guard let question = action.child(.confirm) else { return send(.activated(id)) }
+        guard let question = action.child(.confirm) else { return done() }
         let alert = UIAlertController(
             title: question.props.title,
             message: question.props.detail,
             preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak self] _ in
-            self?.send(.activated(id))
-        })
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in done() })
         alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel))
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
+    }
+
+    /// Flips a toggle action and tells the core.
+    func toggle(_ node: Node) {
+        let on = !(node.props.on ?? false)
+        node.props.on = on
+        send(.toggled(node.id, on))
     }
 
     /// The system's own form of `node`, an action or a menu.
@@ -69,18 +82,18 @@ final class Renderer: Owner {
         if node.kind == .menu {
             return UIMenu(title: props.title, image: image, children: elements(of: node, in: controller, source: source))
         }
-        if node.kind == .action, let on = props.on {
+        if node.kind == .action, props.on != nil {
             return UIAction(
                 title: props.title,
                 image: image,
                 attributes: props.enabled ? [] : [.disabled],
-                state: on ? .on : .off
-            ) { [weak self, weak node] action in
-                guard let self, let node else { return }
-                let next = !(node.props.on ?? false)
-                node.props.on = next
-                action.state = next ? .on : .off
-                send(.toggled(node.id, next))
+                state: props.on == true ? .on : .off
+            ) { [weak self, weak controller, weak node] action in
+                guard let self, let controller, let node else { return }
+                self.perform(node, from: controller, source: source()) { [weak action, weak node] in
+                    guard let action, let node else { return }
+                    action.state = node.props.on == true ? .on : .off
+                }
             }
         }
         return UIAction(
@@ -108,7 +121,7 @@ extension Node {
     /// otherwise the child of its `Elsewhere`, or nothing. One rule, one place.
     var presented: Node? {
         guard !kind.hasIOSComponent else { return self }
-        return child(.elsewhere)?.children.first { _ in true }?.presented
+        return child(.elsewhere)?.firstChild?.presented
     }
 
     /// The controller that owns this node's screen, if any.

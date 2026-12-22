@@ -30,6 +30,7 @@ final class PageController: UICollectionViewController, Owner {
     override func viewDidLoad() {
         super.viewDidLoad()
         collectionView.keyboardDismissMode = .interactive
+        collectionView.selfSizingInvalidation = .enabled
         collectionView.collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] index, environment in
             self?.layout(ofSection: index, in: environment)
         }
@@ -90,18 +91,16 @@ final class PageController: UICollectionViewController, Owner {
             item.menu = UIMenu(children: renderer.elements(of: node, in: self, source: source))
         } else if let on = props.on {
             item.isSelected = on
-            setSelected(on, on: item)
             item.primaryAction = UIAction(
                 title: props.title,
                 image: props.symbol?.image,
                 attributes: props.enabled ? [] : [.disabled]
             ) { [weak self, weak node, weak item] _ in
                 guard let self, let node else { return }
-                let on = !(node.props.on ?? false)
-                node.props.on = on
-                item?.isSelected = on
-                if let item { self.setSelected(on, on: item) }
-                self.renderer.send(.toggled(node.id, on))
+                self.renderer.perform(node, from: self, source: item) { [weak item, weak node] in
+                    guard let item, let node else { return }
+                    item.isSelected = node.props.on ?? false
+                }
             }
             if props.role == .destructive { item.tintColor = .systemRed }
             if props.role == .primary { item.style = .done }
@@ -111,14 +110,6 @@ final class PageController: UICollectionViewController, Owner {
             if props.role == .primary { item.style = .done }
         }
         return item
-    }
-
-    private func setSelected(_ selected: Bool, on item: UIBarButtonItem) {
-        if selected {
-            item.accessibilityTraits.insert(.selected)
-        } else {
-            item.accessibilityTraits.remove(.selected)
-        }
     }
 
     // MARK: Content
