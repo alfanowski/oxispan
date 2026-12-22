@@ -11,5 +11,6 @@ android {
 dependencies {
     // Its screen is one of those an app gives to the renderer.
     api(project(":ferrux"))
+    implementation(libs.core)
     implementation(libs.mlkit.document.scanner)
 }

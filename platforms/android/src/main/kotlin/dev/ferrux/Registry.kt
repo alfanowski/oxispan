@@ -8,9 +8,9 @@ typealias AskHandler = (AskRequest) -> AskScreen?
 /** Shows one system screen for [session] from [activity]. */
 typealias AskScreen = (AskSession, ComponentActivity) -> Unit
 
-/** A group of optional screens an app links, named by `FerruxActivity.modules`. */
+/** A group of optional screens and view content an app links, named by `FerruxActivity.modules`. */
 interface Module {
-    /** Adds this module's screens to [registry]. */
+    /** Adds this module's pieces to [registry]. */
     fun register(registry: Registry)
 }
 
@@ -24,8 +24,8 @@ class Registry internal constructor(modules: List<Module>) {
     }
 
     /** Adds the system screens of one optional module. */
-    fun register(handler: AskHandler) {
-        asks += handler
+    fun register(screen: AskHandler) {
+        asks += screen
     }
 
     internal fun screen(request: AskRequest): AskScreen? =
