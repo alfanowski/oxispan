@@ -8,6 +8,8 @@
 //! The rules a renderer must follow are in `docs/spec/protocol.md`.
 
 mod color;
+mod coordinate;
+mod drawing;
 mod event;
 mod moment;
 mod op;
@@ -16,6 +18,8 @@ mod vocabulary;
 mod wire;
 
 pub use color::Color;
+pub use coordinate::Coordinate;
+pub use drawing::Drawing;
 pub use event::Event;
 pub use moment::{Date, Moment, Time};
 pub use op::{Batch, NodeId, Op};

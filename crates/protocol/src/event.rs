@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Color, Date, DecodeError, Moment, NodeId};
+use crate::{Color, Date, DecodeError, Drawing, Moment, NodeId};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -113,6 +113,29 @@ pub enum Event {
         /// The text.
         text: String,
     },
+    /// The user went to another address inside a web view's hosts.
+    Navigated {
+        /// The web view.
+        id: NodeId,
+        /// The address it went to.
+        address: String,
+    },
+    /// A video started or stopped playing.
+    Played {
+        /// The video.
+        id: NodeId,
+        /// Whether it is playing now.
+        playing: bool,
+    },
+    /// A stroke ended and the drawing changed.
+    Drawn {
+        /// The canvas.
+        id: NodeId,
+        /// The whole drawing, after the stroke.
+        drawing: Drawing,
+        /// The canvas's edit count, from 1 and growing.
+        revision: u64,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -130,6 +153,9 @@ const TOKENS_EDITED: u8 = 11;
 const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
+const NAVIGATED: u8 = 45;
+const PLAYED: u8 = 46;
+const DRAWN: u8 = 47;
 
 impl Event {
     /// The node it happened to.
@@ -149,7 +175,10 @@ impl Event {
             | Self::TokensEdited { id, .. }
             | Self::ColorPicked { id, .. }
             | Self::FontPicked { id, .. }
-            | Self::Pasted { id, .. } => *id,
+            | Self::Pasted { id, .. }
+            | Self::Navigated { id, .. }
+            | Self::Played { id, .. }
+            | Self::Drawn { id, .. } => *id,
         }
     }
 
@@ -232,6 +261,26 @@ impl Event {
                 out.id(*id);
                 out.text(text);
             }
+            Self::Navigated { id, address } => {
+                out.byte(NAVIGATED);
+                out.id(*id);
+                out.text(address);
+            }
+            Self::Played { id, playing } => {
+                out.byte(PLAYED);
+                out.id(*id);
+                out.flag(*playing);
+            }
+            Self::Drawn {
+                id,
+                drawing,
+                revision,
+            } => {
+                out.byte(DRAWN);
+                out.id(*id);
+                out.drawing(drawing);
+                out.varint(*revision);
+            }
         }
         out.finish()
     }
@@ -297,6 +346,19 @@ impl Event {
             PASTED => Self::Pasted {
                 id: input.id()?,
                 text: input.text()?,
+            },
+            NAVIGATED => Self::Navigated {
+                id: input.id()?,
+                address: input.text()?,
+            },
+            PLAYED => Self::Played {
+                id: input.id()?,
+                playing: input.flag()?,
+            },
+            DRAWN => Self::Drawn {
+                id: input.id()?,
+                drawing: input.drawing()?,
+                revision: input.varint()?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };

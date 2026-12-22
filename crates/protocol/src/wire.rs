@@ -3,7 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Color, Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
+    Color, Coordinate, Date, Drawing, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol,
+    Time, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -30,6 +31,15 @@ pub enum DecodeError {
     Number,
     /// A day or a time that does not exist.
     Moment,
+    /// A point that is not on the Earth.
+    Coordinate,
+    /// A value larger than its limit.
+    TooLarge {
+        /// What was too large.
+        what: &'static str,
+        /// The largest size allowed, in bytes.
+        limit: usize,
+    },
 }
 
 impl fmt::Display for DecodeError {
@@ -45,6 +55,8 @@ impl fmt::Display for DecodeError {
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
+            Self::Coordinate => f.write_str("there is no such coordinate"),
+            Self::TooLarge { what, limit } => write!(f, "{what} is larger than {limit} bytes"),
         }
     }
 }
@@ -95,6 +107,16 @@ impl Writer {
         self.0.extend_from_slice(&number.to_le_bytes());
     }
 
+    pub(crate) fn coordinate(&mut self, coordinate: Coordinate) {
+        self.number(coordinate.latitude());
+        self.number(coordinate.longitude());
+    }
+
+    pub(crate) fn drawing(&mut self, drawing: &Drawing) {
+        self.length(drawing.len());
+        self.0.extend_from_slice(drawing.bytes());
+    }
+
     pub(crate) fn date(&mut self, date: Date) {
         self.varint(u64::from(date.year()));
         self.byte(date.month());
@@ -137,13 +159,22 @@ impl Writer {
     pub(crate) fn prop(&mut self, prop: &Prop) {
         self.byte(prop.key().tag());
         match prop {
-            Prop::Title(text) | Prop::Detail(text) | Prop::Tip(text) | Prop::Font(text) => {
+            Prop::Title(text)
+            | Prop::Detail(text)
+            | Prop::Tip(text)
+            | Prop::Font(text)
+            | Prop::Address(text) => {
                 self.text(text);
             }
             Prop::Symbol(symbol) => self.byte(symbol.tag()),
             Prop::Role(role) => self.byte(role.tag()),
             Prop::Purpose(purpose) => self.byte(purpose.tag()),
-            Prop::Enabled(flag) | Prop::Opens(flag) | Prop::On(flag) | Prop::Refreshing(flag) => {
+            Prop::Enabled(flag)
+            | Prop::Opens(flag)
+            | Prop::On(flag)
+            | Prop::Refreshing(flag)
+            | Prop::Persistent(flag)
+            | Prop::Playing(flag) => {
                 self.flag(*flag);
             }
             Prop::Text { value, revision } => {
@@ -186,6 +217,12 @@ impl Writer {
             }
             Prop::Color(color) => self.color(*color),
             Prop::Chosen(indexes) => self.indexes(indexes),
+            Prop::Hosts(hosts) => self.texts(hosts),
+            Prop::Coordinate(coordinate) => self.coordinate(*coordinate),
+            Prop::Drawing { value, revision } => {
+                self.drawing(value);
+                self.varint(*revision);
+            }
         }
     }
 }
@@ -272,6 +309,22 @@ impl<'a> Reader<'a> {
         Some(f64::from_le_bytes(bytes))
             .filter(|number| number.is_finite())
             .ok_or(DecodeError::Number)
+    }
+
+    pub(crate) fn coordinate(&mut self) -> Result<Coordinate, DecodeError> {
+        Coordinate::new(self.number()?, self.number()?).ok_or(DecodeError::Coordinate)
+    }
+
+    pub(crate) fn drawing(&mut self) -> Result<Drawing, DecodeError> {
+        let length = self.length()?;
+        if length > Drawing::MAX_BYTES {
+            return Err(DecodeError::TooLarge {
+                what: "a drawing",
+                limit: Drawing::MAX_BYTES,
+            });
+        }
+        let bytes = self.take(length)?.to_vec();
+        Ok(Drawing::from_bounded(bytes))
     }
 
     pub(crate) fn moment(&mut self) -> Result<Moment, DecodeError> {
@@ -366,6 +419,15 @@ impl<'a> Reader<'a> {
             PropKey::Color => Prop::Color(self.color()?),
             PropKey::Font => Prop::Font(self.text()?),
             PropKey::Chosen => Prop::Chosen(self.indexes()?),
+            PropKey::Address => Prop::Address(self.text()?),
+            PropKey::Hosts => Prop::Hosts(self.texts()?),
+            PropKey::Persistent => Prop::Persistent(self.flag()?),
+            PropKey::Playing => Prop::Playing(self.flag()?),
+            PropKey::Coordinate => Prop::Coordinate(self.coordinate()?),
+            PropKey::Drawing => Prop::Drawing {
+                value: self.drawing()?,
+                revision: self.varint()?,
+            },
         })
     }
 }

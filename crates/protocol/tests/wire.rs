@@ -1,8 +1,8 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
 use ferrux_protocol::{
-    Batch, Color, Date, DecodeError, Event, Kind, Moment, NodeId, Op, Prop, PropKey, Purpose, Role,
-    Source, Symbol, Time, WIRE_VERSION,
+    Batch, Color, Coordinate, Date, DecodeError, Drawing, Event, Kind, Moment, NodeId, Op, Prop,
+    PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
 };
 
 fn moments() -> [Moment; 2] {
@@ -64,6 +64,15 @@ fn every_prop() -> Vec<Prop> {
         Prop::Color(TEAL),
         Prop::Font("Avenir Next".into()),
         Prop::Chosen(vec![0, 300]),
+        Prop::Address("https://example.com/notes".into()),
+        Prop::Hosts(vec!["example.com".into(), "docs.example.com".into()]),
+        Prop::Persistent(true),
+        Prop::Playing(false),
+        Prop::Coordinate(Coordinate::new(45.0703, 7.6869).unwrap()),
+        Prop::Drawing {
+            value: Drawing::new(vec![0, 1, 2, 3]).unwrap(),
+            revision: 7,
+        },
     ];
     props.extend(moments().map(Prop::Moment));
     props.extend(Symbol::ALL.iter().copied().map(Prop::Symbol));
@@ -142,6 +151,16 @@ fn every_event() -> Vec<Event> {
         Event::Pasted {
             id,
             text: "copied".into(),
+        },
+        Event::Navigated {
+            id,
+            address: "https://example.com/next".into(),
+        },
+        Event::Played { id, playing: true },
+        Event::Drawn {
+            id,
+            drawing: Drawing::new(vec![4, 5, 6]).unwrap(),
+            revision: 9,
         },
     ];
     events.extend(moments().map(|moment| Event::Picked { id, moment }));
@@ -225,6 +244,20 @@ fn what_does_not_exist_is_refused() {
     let mut nan = vec![WIRE_VERSION, 6, 7];
     nan.extend_from_slice(&f64::NAN.to_le_bytes());
     assert_eq!(Event::decode(&nan), Err(DecodeError::Number));
+    assert_eq!(Coordinate::new(91.0, 0.0), None);
+    assert_eq!(Coordinate::new(0.0, -181.0), None);
+    assert_eq!(Coordinate::new(f64::NAN, 0.0), None);
+    assert_eq!(Drawing::new(vec![0; Drawing::MAX_BYTES + 1]), None);
+    let mut bad = vec![WIRE_VERSION, 1, 1, 1, 1, 74];
+    bad.extend_from_slice(&0_f64.to_le_bytes());
+    bad.extend_from_slice(&91_f64.to_le_bytes());
+    assert_eq!(Batch::decode(&bad), Err(DecodeError::Coordinate));
+    // A drawing length of 1,048,577, one past the limit.
+    let huge = vec![WIRE_VERSION, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40];
+    assert!(matches!(
+        Batch::decode(&huge),
+        Err(DecodeError::TooLarge { .. })
+    ));
 }
 
 #[test]

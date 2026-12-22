@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Date, Moment, Purpose, Role, Symbol};
+use crate::{Color, Coordinate, Date, Drawing, Moment, Purpose, Role, Symbol};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -82,6 +82,27 @@ pub enum Prop {
     Font(String),
     /// Which options, counting from 0 and in order.
     Chosen(Vec<u32>),
+    /// Where a web view or a link preview goes.
+    Address(String),
+    /// The hosts a web view keeps inside; everything else opens in the browser.
+    Hosts(Vec<String>),
+    /// Whether a web view's session must outlast its page.
+    Persistent(bool),
+    /// Whether a video is playing.
+    Playing(bool),
+    /// Where a place stands on a map.
+    Coordinate(Coordinate),
+    /// A drawing, and the last edit the core had seen when it wrote it.
+    ///
+    /// The renderer owns the canvas while a stroke is under way: it drops a
+    /// write whose `revision` is older than its own.
+    Drawing {
+        /// The new drawing.
+        value: Drawing,
+        /// The revision of the last [`Drawn`](crate::Event::Drawn) the core had
+        /// received; `0` before any.
+        revision: u64,
+    },
 }
 
 /// Where a picture comes from.
@@ -145,6 +166,18 @@ pub enum PropKey {
     Font = 22,
     /// [`Prop::Chosen`].
     Chosen = 23,
+    /// [`Prop::Address`].
+    Address = 70,
+    /// [`Prop::Hosts`].
+    Hosts = 71,
+    /// [`Prop::Persistent`].
+    Persistent = 72,
+    /// [`Prop::Playing`].
+    Playing = 73,
+    /// [`Prop::Coordinate`].
+    Coordinate = 74,
+    /// [`Prop::Drawing`].
+    Drawing = 75,
 }
 
 impl PropKey {
@@ -180,6 +213,12 @@ impl PropKey {
             21 => Self::Color,
             22 => Self::Font,
             23 => Self::Chosen,
+            70 => Self::Address,
+            71 => Self::Hosts,
+            72 => Self::Persistent,
+            73 => Self::Playing,
+            74 => Self::Coordinate,
+            75 => Self::Drawing,
             _ => return None,
         })
     }
@@ -213,6 +252,12 @@ impl Prop {
             Self::Color(_) => PropKey::Color,
             Self::Font(_) => PropKey::Font,
             Self::Chosen(_) => PropKey::Chosen,
+            Self::Address(_) => PropKey::Address,
+            Self::Hosts(_) => PropKey::Hosts,
+            Self::Persistent(_) => PropKey::Persistent,
+            Self::Playing(_) => PropKey::Playing,
+            Self::Coordinate(_) => PropKey::Coordinate,
+            Self::Drawing { .. } => PropKey::Drawing,
         }
     }
 }

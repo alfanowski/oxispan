@@ -46,6 +46,9 @@ longest run of rows already in order stays, the others move.
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go |
 | `Left id` | The user left a page or a sheet |
+| `Navigated id address` | A web view went to another address inside its hosts |
+| `Played id playing` | A video started or stopped playing |
+| `Drawn id drawing revision` | A stroke ended and the canvas changed |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
@@ -73,6 +76,32 @@ When the user goes back by hand, the page has already left the screen when the c
 hears of it. The core answers with the usual `Remove`, and the renderer drops its node
 without a second transition.
 
+## Views
+
+The words the system draws have these tags: `Web` 70, `Video` 71, `Map` 72,
+`LinkPreview` 73, `Drawing` 74 and `Pin` 75, the children of a map.
+
+| Property | Says |
+| --- | --- |
+| `Address` | Where a web view or link preview goes |
+| `Hosts` | The hosts a web view keeps inside; every other link opens in the browser |
+| `Persistent` | Whether a web view keeps its cookies and data across pages |
+| `Playing` | Whether a video is playing |
+| `Coordinate` | Where a pin stands: latitude within `[-90, 90]`, longitude within `[-180, 180]`, both finite |
+| `Drawing` | A bounded drawing and the last `Drawn` revision the core had seen |
+
+A web navigation is decided in the renderer from `Hosts`, because the core cannot answer
+while WebKit waits. Links outside open in the browser; links inside report `Navigated`.
+
+A coordinate that is not on the Earth is refused when it is built and when it is read
+(`Coordinate`). A drawing is at most `Drawing::MAX_BYTES` (1 MiB), and a longer one is
+refused (`TooLarge`). Like text, a drawing carries a revision: the renderer owns the canvas
+while a stroke is under way and drops a write older than its last `Drawn`.
+
+A map's places are `Pin` children, reconciled by key like a list's rows. Choosing one sends
+`Activated` for the pin. The visible region is the renderer's: it fits the places at first
+and then belongs to the user.
+
 ## Bytes
 
 | Element | Encoding |
@@ -84,6 +113,7 @@ without a second transition.
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
 | Date | `0`, year, month, day |
 | Time | `1`, hour, minute |
+| Drawing | Length in bytes, then the bytes |
 | Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
