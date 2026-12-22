@@ -9,7 +9,7 @@ public enum AskVision: Module {
         registry.register { request in
             guard case .scan = request else { return nil }
             return { session, controller in
-                guard AskUsage.allowed("NSCameraUsageDescription", for: request) else {
+                guard AskUsage.allowed("NSCameraUsageDescription") else {
                     session.send(.refused(.unavailable))
                     return
                 }

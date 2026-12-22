@@ -18,7 +18,7 @@ public enum AskContacts: Module {
                 }
             case let .showContact(contact):
                 return { session, controller in
-                    guard AskUsage.allowed("NSContactsUsageDescription", for: request) else {
+                    guard AskUsage.allowed("NSContactsUsageDescription") else {
                         session.send(.refused(.unavailable))
                         return
                     }

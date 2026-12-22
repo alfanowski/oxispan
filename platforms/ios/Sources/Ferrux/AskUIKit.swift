@@ -57,7 +57,7 @@ private func shareScreen(
 
 @MainActor
 private func takePhotoScreen(_ session: AskSession, from controller: UIViewController) {
-    guard AskUsage.allowed("NSCameraUsageDescription", for: session.request) else {
+    guard AskUsage.allowed("NSCameraUsageDescription") else {
         session.send(.refused(.unavailable))
         return
     }

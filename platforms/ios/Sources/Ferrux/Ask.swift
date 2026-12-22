@@ -184,18 +184,19 @@ open class AskCoordinator: NSObject {
 }
 
 /// Checks the usage description before presenting, so a missing one refuses
-/// instead of crashing the app.
+/// instead of crashing the app. The log names the key and never the request,
+/// which can hold a person's data.
 @MainActor
 public enum AskUsage {
     private static let logger = Logger(subsystem: "dev.ferrux", category: "ask")
 
-    public static func allowed(_ key: String, for request: AskRequest) -> Bool {
+    public static func allowed(_ key: String) -> Bool {
         let value = Bundle.main.object(forInfoDictionaryKey: key) as? String
         if let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return true
         }
         logger.error(
-            "Ferrux: \(String(describing: request), privacy: .public) needs \(key, privacy: .public) in Info.plist; answering Refused(Unavailable)."
+            "Ferrux: a system screen needs \(key, privacy: .public) in Info.plist; answering Refused(Unavailable)."
         )
         return false
     }

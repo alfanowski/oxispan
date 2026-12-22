@@ -90,8 +90,8 @@ import FerruxAskPhotos
 The renderer asks each module in turn whether it has a screen for a request; a module answers
 `nil` when it does not. A request whose family is not linked answers `Refused(Unavailable)`
 without presenting anything. Before presenting a screen that needs a usage description, the
-handler checks `Info.plist`; when the key is missing or empty it logs the precise key and
-request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
+handler checks `Info.plist`; when the key is missing or empty it logs the precise key,
+never the request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
 
 Run `tools/typecheck-ios` to type-check the core target, `FerruxChart` with its C header, and
 every optional target.

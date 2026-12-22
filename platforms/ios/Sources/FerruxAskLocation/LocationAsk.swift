@@ -9,7 +9,7 @@ public enum AskLocation: Module {
         registry.register { request in
             guard case .currentLocation = request else { return nil }
             return { session, _ in
-                guard AskUsage.allowed("NSLocationWhenInUseUsageDescription", for: request) else {
+                guard AskUsage.allowed("NSLocationWhenInUseUsageDescription") else {
                     session.send(.refused(.unavailable))
                     return
                 }

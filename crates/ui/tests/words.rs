@@ -4,10 +4,10 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Load, Role, Row, Signal, Source, Symbol, action, carousel, confirm, empty, failed, grid, list,
-    notice, page, pages, progress, row, section, split, stack, tabs,
+    Load, Role, Row, Signal, Source, Symbol, action, ask, browse, carousel, confirm, empty, failed,
+    grid, list, notice, page, pages, progress, row, section, split, stack, tabs,
 };
-use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey, Request};
 
 #[derive(Clone, PartialEq)]
 struct Tile {
@@ -810,6 +810,35 @@ fn a_fixed_action_keeps_its_node_only_for_the_same_words() {
     assert_eq!(device.turn(), [Op::Remove { id: second }]);
     assert_eq!(device.find(Kind::Action, "Action 0"), bare);
     assert!(!device.has(Kind::Action, "Action 1"));
+}
+
+#[test]
+fn an_action_that_asks_the_system_asks_for_the_row_as_it_is_now() {
+    let tiles = Signal::new(ready([1]));
+    let mut device = Device::page(
+        page("P").content(
+            list(
+                &tiles,
+                |tile| tile.id,
+                |tile| tile_row(tile).action(ask("Show", browse(&tile.title), |_| {})),
+            )
+            .otherwise(
+                empty("Nothing"),
+                failed("Failed", action("Try again", || {})),
+            ),
+        ),
+    );
+    device.turn();
+
+    edit(&tiles, |tiles| tiles[0].title = "Other".into());
+    let ops = device.turn();
+    assert!(
+        ops.iter().any(|op| matches!(
+            op,
+            Op::Set { prop: Prop::Request(Request::Browse { address }), .. } if address == "Other"
+        )),
+        "{ops:?}"
+    );
 }
 
 #[test]
