@@ -92,7 +92,7 @@ object AskFiles {
     }
 
     /** Copies the content at [uri] into the directory, keeping the provider's name aside. */
-    internal fun copy(context: Context, uri: Uri, contentType: String? = null, name: String? = null): AskFile {
+    private fun copy(context: Context, uri: Uri, contentType: String?, name: String?): AskFile {
         val resolver = context.applicationContext.contentResolver
         val original = cleanName(name ?: displayName(resolver, uri) ?: uri.lastPathSegment)
         val type = contentType?.takeIf { it.isNotBlank() } ?: typeOf(resolver, uri)
