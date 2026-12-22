@@ -50,6 +50,19 @@ class TreeTest {
     }
 
     @Test
+    fun everyKindThatCarriesTextGetsTyping() {
+        apply(
+            Op.Create(1, Kind.Field), Op.Create(2, Kind.Editor), Op.Create(3, Kind.Search), Op.Create(4, Kind.Toggle),
+            Op.Place(0, 1, null), Op.Place(0, 2, 1), Op.Place(0, 3, 2), Op.Place(0, 4, 3),
+        )
+        val typed = tree.root.children.map { it.kind to (it.typing != null) }
+        assertEquals(
+            listOf(Kind.Field to true, Kind.Editor to true, Kind.Search to true, Kind.Toggle to false),
+            typed,
+        )
+    }
+
+    @Test
     fun aWriteThatHasNotSeenTheLastEditIsDropped() {
         apply(Op.Create(1, Kind.Field), place(1), Op.Write(1, "Pack", 0))
         val typing = checkNotNull(tree.root.children.single().typing)

@@ -36,8 +36,7 @@ private fun Tabs(tabs: Node, renderer: Renderer) {
     val places = rememberSaveableStateHolder()
     fun select(index: Int) {
         if (index == tabs.props.selected) return
-        tabs.props = tabs.props.copy(selected = index)
-        renderer.send(Event.Selected(tabs.id, index))
+        renderer.change(tabs, Event.Selected(tabs.id, index)) { it.copy(selected = index) }
     }
 
     // As everywhere on Android, back goes to the first destination before it leaves the app. A page

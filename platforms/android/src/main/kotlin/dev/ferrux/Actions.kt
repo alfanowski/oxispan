@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -11,10 +12,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AppBarRow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -22,8 +25,11 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedToggleButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,27 +55,56 @@ internal fun <T : Any> slot(value: T?, content: @Composable (T) -> Unit): (@Comp
     return { content(value) }
 }
 
-/** `Action`, in the page itself. */
+@Composable
+private fun ActionLabel(props: Props) {
+    props.symbol?.let {
+        SymbolIcon(it, Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+    }
+    Text(props.title)
+}
+
+/** `Action`, in the page itself: a button, or the toggle button of Material when it is a toggle action. */
 @Composable
 internal fun ActionButton(action: Node, renderer: Renderer, modifier: Modifier = Modifier) {
     val props = action.props
+    val content: @Composable RowScope.() -> Unit = { ActionLabel(props) }
     val onClick = { renderer.perform(action) }
-    val label = @Composable {
-        props.symbol?.let {
-            SymbolIcon(it, Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-        }
-        Text(props.title)
-    }
+    val onCheckedChange: (Boolean) -> Unit = { onClick() }
+    val on = props.on
+    val enabled = props.enabled
     when (props.role) {
-        Role.Primary -> Button(onClick, modifier, props.enabled) { label() }
-        Role.Secondary -> FilledTonalButton(onClick, modifier, props.enabled) { label() }
-        Role.Destructive -> OutlinedButton(
-            onClick,
-            modifier,
-            props.enabled,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { label() }
+        Role.Primary -> if (on == null) {
+            Button(onClick, modifier, enabled, content = content)
+        } else {
+            ToggleButton(on, onCheckedChange, modifier, enabled = enabled, content = content)
+        }
+        Role.Secondary -> if (on == null) {
+            FilledTonalButton(onClick, modifier, enabled, content = content)
+        } else {
+            FilledTonalToggleButton(on, onCheckedChange, modifier, enabled = enabled, content = content)
+        }
+        Role.Destructive -> {
+            val error = MaterialTheme.colorScheme.error
+            if (on == null) {
+                OutlinedButton(
+                    onClick,
+                    modifier,
+                    enabled,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = error),
+                    content = content,
+                )
+            } else {
+                OutlinedToggleButton(
+                    on,
+                    onCheckedChange,
+                    modifier,
+                    enabled = enabled,
+                    colors = ToggleButtonDefaults.colors(contentColor = error, checkedContentColor = error),
+                    content = content,
+                )
+            }
+        }
     }
 }
 
@@ -96,10 +131,25 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
             val props = offer.props
             val symbol = props.symbol
             val onClick = { renderer.perform(offer) }
+            val toggle = props.on != null
             when {
                 offer.kind == Kind.Menu -> customItem(
                     appbarContent = { MenuButton(offer, renderer) },
                     menuContent = { overflow -> MenuItems(offer.children, renderer, overflow::dismiss) },
+                )
+                toggle && symbol != null -> toggleableItem(
+                    checked = props.on == true,
+                    onCheckedChange = { _ -> renderer.perform(offer) },
+                    icon = {
+                        val isRed = props.enabled && props.role == Role.Destructive
+                        SymbolIcon(symbol, tint = if (isRed) error else LocalContentColor.current)
+                    },
+                    label = props.title,
+                    enabled = props.enabled,
+                )
+                toggle -> customItem(
+                    appbarContent = { ActionButton(offer, renderer) },
+                    menuContent = { overflow -> MenuItems(listOf(offer), renderer, overflow::dismiss) },
                 )
                 symbol == null -> customItem(
                     appbarContent = { TextButton(onClick, enabled = props.enabled) { Text(props.title) } },
@@ -141,20 +191,47 @@ private fun MenuItems(actions: List<Node>, renderer: Renderer, onDismiss: () -> 
     val error = MaterialTheme.colorScheme.error
     for (action in actions) {
         val props = action.props
-        DropdownMenuItem(
-            text = { Text(props.title) },
-            onClick = {
-                onDismiss()
-                renderer.perform(action)
-            },
-            leadingIcon = slot(props.symbol) { SymbolIcon(it) },
-            enabled = props.enabled,
-            colors = if (props.role == Role.Destructive) {
-                MenuDefaults.itemColors(textColor = error, leadingIconColor = error)
-            } else {
-                MenuDefaults.itemColors()
-            },
-        )
+        val text: @Composable () -> Unit = { Text(props.title) }
+        val icon = slot(props.symbol) { SymbolIcon(it) }
+        val enabled = props.enabled
+        val click = {
+            onDismiss()
+            renderer.perform(action)
+        }
+        val on = props.on
+        val destructive = props.role == Role.Destructive
+        if (on != null) {
+            CheckableDropdownMenuItem(
+                checked = on,
+                onCheckedChange = { _ -> click() },
+                text = text,
+                shapes = MenuDefaults.itemShapes(),
+                leadingIcon = icon,
+                enabled = enabled,
+                colors = if (destructive) {
+                    MenuDefaults.selectableItemColors(
+                        textColor = error,
+                        leadingIconColor = error,
+                        selectedTextColor = error,
+                        selectedLeadingIconColor = error,
+                    )
+                } else {
+                    MenuDefaults.selectableItemColors()
+                },
+            )
+        } else {
+            DropdownMenuItem(
+                text = text,
+                onClick = click,
+                leadingIcon = icon,
+                enabled = enabled,
+                colors = if (destructive) {
+                    MenuDefaults.itemColors(textColor = error, leadingIconColor = error)
+                } else {
+                    MenuDefaults.itemColors()
+                },
+            )
+        }
     }
 }
 

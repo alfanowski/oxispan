@@ -1,8 +1,11 @@
 package dev.ferrux
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -11,8 +14,13 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
@@ -20,7 +28,9 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,12 +40,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
 /** What a floating button covers at the end of a page: its own 56 dp, and 16 on each side. */
@@ -45,19 +60,15 @@ private val FloatingButtonSpace = PaddingValues(bottom = 88.dp)
 @Composable
 internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
     val (primary, others) = page.offers()
+    val search = page.child(Kind.Search)
     val scrolling = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrolling.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(page.props.title) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(painterResource(R.drawable.ferrux_back), stringResource(R.string.ferrux_back))
-                        }
-                    }
-                },
+            PageBar(
+                page = page,
+                search = search,
+                onBack = onBack,
                 actions = { BarActions(others, renderer) },
                 scrollBehavior = scrolling,
             )
@@ -74,9 +85,12 @@ internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
 @Composable
 private fun SheetPage(page: Node, renderer: Renderer) {
     val (primary, others) = page.offers()
+    val search = page.child(Kind.Search)
     Column(Modifier.imePadding()) {
-        TopAppBar(
-            title = { Text(page.props.title) },
+        PageBar(
+            page = page,
+            search = search,
+            onBack = null,
             actions = {
                 BarActions(others, renderer)
                 primary?.let { ActionButton(it, renderer, Modifier.padding(horizontal = 8.dp)) }
@@ -89,10 +103,78 @@ private fun SheetPage(page: Node, renderer: Renderer) {
     Sheets(page, renderer)
 }
 
+@Composable
+private fun BackIcon(onClick: () -> Unit) {
+    IconButton(onClick) {
+        Icon(painterResource(R.drawable.ferrux_back), stringResource(R.string.ferrux_back))
+    }
+}
+
+/** The bar a page and a sheet share: its title, its actions, and the search field in place of the title when open. */
+@Composable
+private fun PageBar(
+    page: Node,
+    search: Node?,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+    windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
+    scrollBehavior: TopAppBarScrollBehavior? = null,
+) {
+    val typing = search?.typing
+    var open by remember(search) { mutableStateOf(typing?.state?.text?.isNotEmpty() == true) }
+    val close = {
+        if (typing != null) {
+            typing.state.setTextAndPlaceCursorAtEnd("")
+            typing.settle()
+        }
+        open = false
+    }
+    BackHandler(enabled = open) { close() }
+    TopAppBar(
+        title = {
+            if (open && typing != null) SearchField(typing) else Text(page.props.title)
+        },
+        navigationIcon = {
+            if (open) BackIcon { close() } else if (onBack != null) BackIcon(onBack)
+        },
+        actions = {
+            if (search != null && !open) {
+                IconButton(onClick = { open = true }) {
+                    Icon(painterResource(R.drawable.ferrux_search), stringResource(android.R.string.search_go))
+                }
+            }
+            actions()
+        },
+        windowInsets = windowInsets,
+        colors = colors,
+        scrollBehavior = scrollBehavior,
+    )
+}
+
+/** `Search`, open: a single-line field of the same [Typing] as a field, in the title, focused until closed. */
+@Composable
+private fun SearchField(typing: Typing) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalFocusManager.current
+    Track(typing)
+    BasicTextField(
+        state = typing.state,
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        // A basic field takes nothing from the bar: left alone, it is black on black in the dark.
+        textStyle = MaterialTheme.typography.titleLarge.copy(color = LocalContentColor.current),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        onKeyboardAction = { keyboard.clearFocus() },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+    )
+    LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
 /** The action a page is for, if it has one, and the other things it offers to do. */
 private fun Node.offers(): Pair<Node?, List<Node>> {
     val offers = children.filter { it.kind == Kind.Action || it.kind == Kind.Menu }
-    val primary = offers.firstOrNull { it.props.role == Role.Primary }
+    val primary = offers.firstOrNull { it.props.role == Role.Primary && it.props.on == null }
     return primary to offers.filter { it !== primary }
 }
 

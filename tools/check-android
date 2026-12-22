@@ -8,6 +8,6 @@
 set -eu
 cd "$(dirname "$0")/../examples"
 
-(cd notes/android && ./gradlew --quiet :ferrux:testDebugUnitTest :connectedDebugAndroidTest)
+(cd notes/android && ./gradlew --quiet :ferrux:testDebugUnitTest :ferrux:connectedDebugAndroidTest :connectedDebugAndroidTest)
 (cd theatre/android && ./gradlew --quiet :connectedDebugAndroidTest)
 echo "The examples work on Android."

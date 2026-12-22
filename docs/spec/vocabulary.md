@@ -23,8 +23,8 @@ is built.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `App` | The application | `UIWindow` | `ComponentActivity` | |
-| `Tabs` | Top-level destinations | `UITabBarController` | `NavigationBar` | |
-| `Stack` | Pages on top of each other | `UINavigationController` | Navigation | |
+| `Tabs` | Top-level destinations | `UITabBarController` | `NavigationSuiteScaffold` | |
+| `Stack` | Pages on top of each other | `UINavigationController` | `NavDisplay` | |
 | `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn` | |
 | `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow` | |
 | `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold` | |
@@ -46,13 +46,13 @@ is built.
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
-| `Field` | Editable text | `UITextField` | `TextField` | |
+| `Field` | Editable text | `UITextField` | `OutlinedTextField`, `OutlinedSecureTextField` | |
 | `Toggle` | On or off | `UISwitch` | `Switch` | |
 | `Choice` | One option out of several | A pop-up button | `ExposedDropdownMenuBox` | |
 | `DatePicker` | A date or a time | `UIDatePicker` | `DatePicker`, `TimePicker` | |
 | `Slider` | A value within a range | `UISlider` | `Slider` | |
-| `Editor` | Editable text of any length | `UITextView` | `BasicTextField` | |
-| `Search` | A page's search query | `UISearchController` | `SearchBar` | |
+| `Editor` | Editable text of any length | `UITextView` | `OutlinedTextField` | |
+| `Search` | A page's search query | `UISearchController` | `TopAppBar`, `BasicTextField` | |
 | `Stepper` | An integer changed one step at a time | `UIStepper` | — | |
 | `RangeSlider` | A span within a range | — | `RangeSlider` | |
 | `DateRange` | A first and a last day | — | `DateRangePicker` | |
@@ -60,7 +60,7 @@ is built.
 | `ColorPicker` | A colour the user chooses | `UIColorWell` | — | |
 | `FontPicker` | A typeface the user chooses | `UIFontPickerViewController` | — | |
 | `Filters` | Any number of options out of several | A pop-up button | `FilterChip` | |
-| `Tokens` | Short texts added and taken away | `UISearchTextField` | `InputChip` | |
+| `Tokens` | Short texts added and taken away | `UISearchTextField` | `InputChip`, `OutlinedTextField` | |
 | `Paste` | What the user copied, handed over with a tap | `UIPasteControl` | — | |
 
 ### Actions
@@ -68,7 +68,7 @@ is built.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Action` | Something the user can do | `UIBarButtonItem`, `UIButton` | `Button`, `FloatingActionButton` | |
-| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton` | |
+| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton`, `CheckableDropdownMenuItem` | |
 | `Menu` | Actions behind one control | `UIMenu` | `DropdownMenu` | |
 | `Confirm` | A question before something is done | `UIAlertController` | `AlertDialog` | |
 
@@ -129,7 +129,7 @@ in `Info.plist`.
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
-| `Loading` | On its way | `UIActivityIndicatorView` | `CircularProgressIndicator` | |
+| `Loading` | On its way | `UIActivityIndicatorView` | `LoadingIndicator` | |
 | `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator`, `CircularProgressIndicator` | |
 | `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Ferrux | `Snackbar` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |

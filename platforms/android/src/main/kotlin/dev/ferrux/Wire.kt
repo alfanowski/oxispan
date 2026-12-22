@@ -92,6 +92,16 @@ private class Reader(private val bytes: ByteArray) {
         12 -> saying(range() to step()) { (range, step) -> copy(range = range, step = step) }
         13 -> saying(number()) { copy(amount = it) }
         14 -> saying(source()) { copy(source = it) }
+        15 -> saying(cardinal()) { copy(badge = it) }
+        16 -> saying(flag()) { copy(refreshing = it) }
+        17 -> saying(text()) { copy(tip = it) }
+        18 -> saying(span()) { copy(span = it) }
+        19 -> saying(period()) { copy(period = it) }
+        20 -> saying(dates()) { copy(marked = it) }
+        21 -> saying(rgb()) { copy(color = it) }
+        22 -> saying(text()) { copy(font = it) }
+        23 -> saying(indexes()) { copy(chosen = it) }
+        40 -> saying(texts()) { copy(tokens = it) }
         90 -> saying(text()) { copy(component = it) }
         91 -> saying(value()) { copy(data = it) }
         else -> refuse("unknown property $key")
@@ -104,6 +114,16 @@ private class Reader(private val bytes: ByteArray) {
         5 -> saying(false) { copy(opens = it) }
         10 -> saying(null) { copy(selected = null) }
         13 -> saying(Props().amount) { copy(amount = it) }
+        15 -> saying(Props().badge) { copy(badge = it) }
+        16 -> saying(Props().refreshing) { copy(refreshing = it) }
+        17 -> saying(null) { copy(tip = null) }
+        18 -> saying(null) { copy(span = null) }
+        19 -> saying(null) { copy(period = null) }
+        20 -> saying(emptyList()) { copy(marked = it) }
+        21 -> saying(null) { copy(color = null) }
+        22 -> saying("") { copy(font = it) }
+        23 -> saying(emptyList()) { copy(chosen = it) }
+        40 -> saying(emptyList()) { copy(tokens = it) }
         else -> refuse("property $key cannot be cleared")
     }
 
@@ -136,6 +156,13 @@ private class Reader(private val bytes: ByteArray) {
         val length = varint()
         if (length !in 0L..Int.MAX_VALUE.toLong()) refuse("a length is out of range")
         return length.toInt()
+    }
+
+    /** A number of 32 bits without a sign, kept as a [Long] because counts can exceed [Int]. */
+    private fun cardinal(): Long {
+        val value = varint()
+        if (value ushr Int.SIZE_BITS != 0L) refuse("a count is out of range")
+        return value
     }
 
     private fun flag(): Boolean = when (val tag = byte()) {
@@ -183,11 +210,41 @@ private class Reader(private val bytes: ByteArray) {
         return if (step > 0) step else refuse("a step is not positive")
     }
 
-    private fun moment(): Moment = try {
-        if (flag()) Moment.Hour(LocalTime.of(byte(), byte())) else Moment.Day(LocalDate.of(length(), byte(), byte()))
-    } catch (_: DateTimeException) {
-        refuse("there is no such day or time")
+    private fun moment(): Moment = if (flag()) {
+        try {
+            Moment.Hour(LocalTime.of(byte(), byte()))
+        } catch (_: DateTimeException) {
+            refuse("there is no such time")
+        }
+    } else {
+        Moment.Day(date())
     }
+
+    private fun date(): LocalDate {
+        val year = varint()
+        if (year !in 0L..0xffffL) refuse("a year is out of range")
+        return try {
+            LocalDate.of(year.toInt(), byte(), byte())
+        } catch (_: DateTimeException) {
+            refuse("there is no such day")
+        }
+    }
+
+    private fun span(): ClosedFloatingPointRange<Double> {
+        val (from, to) = number() to number()
+        return if (from <= to) from..to else refuse("a span ends before it starts")
+    }
+
+    private fun period(): Period {
+        val (from, to) = date() to date()
+        return if (from <= to) Period(from, to) else refuse("a period ends before it starts")
+    }
+
+    private fun dates(): List<LocalDate> = buildList { repeat(length()) { add(date()) } }
+
+    private fun rgb(): Rgb = Rgb(byte(), byte(), byte())
+
+    private fun indexes(): List<Int> = buildList { repeat(length()) { add(length()) } }
 
     private fun source(): Source = if (flag()) Source.Url(text()) else Source.Asset(text())
 
@@ -235,7 +292,7 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
 
     class TextEdited(id: NodeId, private val text: String, private val revision: Long) : Event(1, id) {
         override fun Writer.content() {
-            text(text)
+            this.text(text)
             varint(revision)
         }
     }
@@ -254,9 +311,7 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         override fun Writer.content() = when (moment) {
             is Moment.Day -> {
                 byte(0)
-                varint(moment.date.year.toLong())
-                byte(moment.date.monthValue)
-                byte(moment.date.dayOfMonth)
+                date(moment.date)
             }
             is Moment.Hour -> {
                 byte(1)
@@ -270,11 +325,57 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         override fun Writer.content() = number(amount)
     }
 
+    class Refreshed(id: NodeId) : Event(7, id)
+
+    class Spanned(id: NodeId, private val from: Double, private val to: Double) : Event(8, id) {
+        override fun Writer.content() {
+            number(from)
+            number(to)
+        }
+    }
+
+    class PeriodPicked(id: NodeId, private val from: LocalDate, private val to: LocalDate) : Event(9, id) {
+        override fun Writer.content() {
+            date(from)
+            date(to)
+        }
+    }
+
+    class Chosen(id: NodeId, private val indexes: List<Int>) : Event(10, id) {
+        override fun Writer.content() {
+            varint(indexes.size.toLong())
+            for (index in indexes) varint(index.toLong())
+        }
+    }
+
+    class TokensEdited(id: NodeId, private val tokens: List<String>) : Event(11, id) {
+        override fun Writer.content() {
+            varint(tokens.size.toLong())
+            for (token in tokens) text(token)
+        }
+    }
+
+    class ColorPicked(id: NodeId, private val color: Rgb) : Event(12, id) {
+        override fun Writer.content() {
+            byte(color.red)
+            byte(color.green)
+            byte(color.blue)
+        }
+    }
+
+    class FontPicked(id: NodeId, private val family: String) : Event(13, id) {
+        override fun Writer.content() = text(family)
+    }
+
+    class Pasted(id: NodeId, private val text: String) : Event(14, id) {
+        override fun Writer.content() = this.text(text)
+    }
+
     /** What a custom component has to tell. */
     class Reported(id: NodeId, private val event: Int, private val values: List<WireValue>) : Event(60, id) {
         override fun Writer.content() {
             byte(event)
-            values(values)
+            this.values(values)
         }
     }
 }
@@ -292,20 +393,26 @@ internal class Writer : ByteArrayOutputStream() {
         byte(rest.toInt())
     }
 
-    fun text(text: String) {
-        val encoded = text.encodeToByteArray()
+    fun text(value: String) {
+        val encoded = value.encodeToByteArray()
         varint(encoded.size.toLong())
         write(encoded, 0, encoded.size)
     }
 
-    fun number(number: Double) {
-        val bits = number.toRawBits()
+    fun number(value: Double) {
+        val bits = value.toRawBits()
         for (shift in 0 until Long.SIZE_BITS step Byte.SIZE_BITS) byte((bits ushr shift).toInt())
     }
 
-    fun values(values: List<WireValue>) {
-        varint(values.size.toLong())
-        for (value in values) {
+    fun date(value: LocalDate) {
+        varint(value.year.toLong())
+        byte(value.monthValue)
+        byte(value.dayOfMonth)
+    }
+
+    fun values(list: List<WireValue>) {
+        varint(list.size.toLong())
+        for (value in list) {
             when (value) {
                 is WireValue.Flag -> {
                     byte(0)
