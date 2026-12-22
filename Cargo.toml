@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/*", "tools/figures"]
+members = ["crates/*", "examples/*", "tools/bindings", "tools/figures"]
 
 [workspace.package]
 version = "0.0.0"
@@ -13,6 +13,8 @@ repository = "https://github.com/alfanowski/ferrux"
 publish = false
 
 [workspace.dependencies]
+ferrux-bindings = { path = "tools/bindings" }
+ferrux-chart = { path = "crates/chart" }
 ferrux-core = { path = "crates/core" }
 ferrux-ffi = { path = "crates/ffi" }
 ferrux-headless = { path = "crates/headless" }

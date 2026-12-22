@@ -1,5 +1,7 @@
 package dev.ferrux
 
+import dev.ferrux.custom.Numbers
+import dev.ferrux.custom.WireValue
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertArrayEquals
@@ -36,6 +38,39 @@ class WireTest {
     fun aKindFromTheFutureIsForeign() {
         val node = Batch.read(bytes(1, 1, 1, 0, 1, 200)).ops.single() as Op.Create
         assertEquals(Kind.Foreign, node.kind)
+    }
+
+    /** A flag, a text, packed numbers and a list, as crates/protocol writes them. */
+    private val one = intArrayOf(0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
+    private val packed = intArrayOf(4, 4, 0, 1, 2, 1, 0x61, 3, 1) + one + intArrayOf(4, 1, 1) + one
+    private val value = WireValue.Many(
+        listOf(
+            WireValue.Flag(true),
+            WireValue.Text("a"),
+            WireValue.Packed(Numbers(1).also { it[0] = 1.0 }),
+            WireValue.Many(listOf(WireValue.Number(1.0))),
+        ),
+    )
+
+    @Test
+    fun aCustomComponentComesWithItsData() {
+        val create = intArrayOf(1, 1, 3, 0, 1, 100, 1, 1, 90, 1, 0x41, 1, 1, 91) + packed
+        val node = Batch.read(bytes(*create)).ops.single() as Op.Create
+        assertEquals(Kind.Custom, node.kind)
+        assertEquals("A", node.props.component)
+        assertEquals(value, node.props.data)
+        for (length in create.indices) refuses(bytes(*create).copyOf(length))
+    }
+
+    @Test
+    fun refusesDataThatIsNone() {
+        val data = intArrayOf(1, 1, 1, 1, 1, 91)
+        val deepest = IntArray(32) { if (it % 2 == 0) 4 else 1 }
+        assertEquals(1, Batch.read(bytes(*data, *deepest, 0, 1)).ops.size)
+        refuses(bytes(*data, *deepest, 4, 1, 0, 1)) // One list too many.
+        refuses(bytes(*data, 5)) // A value.
+        refuses(bytes(*data, 3, 0xff, 0xff, 0xff, 0xff, 7)) // More numbers than there are bytes.
+        refuses(bytes(*data, 3, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x7f)) // An infinite number.
     }
 
     @Test
@@ -75,6 +110,7 @@ class WireTest {
         writes(Event.Picked(1, Moment.Day(LocalDate.of(2026, 2, 28))), 1, 5, 1, 0, 0xea, 0x0f, 2, 28)
         writes(Event.Picked(1, Moment.Hour(LocalTime.of(9, 30))), 1, 5, 1, 1, 9, 30)
         writes(Event.Slid(1, 1.0), 1, 6, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
+        writes(Event.Reported(1, 2, listOf(value)), 1, 60, 1, 2, 1, *packed)
     }
 
     private fun writes(event: Event, vararg expected: Int) = assertArrayEquals(bytes(*expected), event.bytes())

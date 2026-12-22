@@ -117,6 +117,9 @@ vocabulary! {
         Notice = 37,
         /// What the user copied elsewhere, handed over with a tap.
         Paste = 38,
+        /// A component the vocabulary does not have, drawn by native code of its
+        /// own (`docs/spec/custom-components.md`).
+        Custom = 100,
     }
 }
 

@@ -1,0 +1,17 @@
+[package]
+name = "ferrux-bindings"
+description = "Writes the Swift and Kotlin sides of a custom component from its Rust declaration."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrux-chart.workspace = true
+ferrux-ui.workspace = true

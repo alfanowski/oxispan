@@ -14,8 +14,8 @@ class MainActivity : FerruxActivity()
 To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
 by itself, once `rustup target add aarch64-linux-android` has been run.
 
-**Written, not yet built.** Nothing here has been compiled or run so far. `tools/check-android` is
-what will say whether it works.
+**Written, not yet built.** Gradle has never built this, and none of it has run. `tools/check-android`
+is what will say whether it works.
 
 ## How it is made
 
@@ -29,6 +29,15 @@ what will say whether it works.
 | `Screen` | Tabs and stacks |
 | `Page` | Pages, sheets, and the lists inside them |
 | `Items`, `Actions` | One composable for each kind of item |
+| `Custom` | The item that holds an app's own drawing, and how it is read aloud |
+| `custom/Crossing`, `custom/Drawing` | What an app's own drawings and their bindings are made of |
+
+Beside the library there are two more things, each for who needs it:
+
+| Where | What |
+| --- | --- |
+| `chart` | The drawing of the `ferrux-chart` crate, in a module of its own: an app without charts does not carry it |
+| `plugin` | The Gradle plugin `dev.ferrux.rust`, which builds an app's Rust side and writes its bindings |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Each node is observed by itself.** A new title runs again the composables that read that node,
@@ -63,9 +72,25 @@ The page says what it means, and the place decides the rest:
 
 Colours are the user's own from Android 12 on, and Material's before.
 
+## Custom components
+
+An app that has [components of its own](../../docs/spec/custom-components.md) adds one line, and a
+drawing that is missing does not compile:
+
+```kotlin
+class MainActivity : FerruxActivity() {
+    override val drawings get() = Drawings.all
+}
+```
+
+`examples/theatre/android` has one, and a chart. The bindings of every app are in the package
+`dev.ferrux.custom`, because the names of JNI functions contain it. An app that shrinks its code has
+to keep the names of native methods, as the default Android rules do.
+
 ## What an app brings
 
-- The Rust side in the package as `libferrux.so`. `examples/notes/android/build.gradle.kts` shows how.
+- The Rust side in the package as `libferrux.so`. The plugin does it, once `rust { }` says the name of
+  the library: `examples/notes/android/build.gradle.kts` shows how.
 - `android:theme="@style/Ferrux"`, so that the window has the right background before the first page.
 - Pictures as drawables, with the name they have in Rust. Nothing in Kotlin mentions them, so
   resource shrinking has to be told to keep them.
@@ -84,4 +109,4 @@ License 2.0.
 
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
-in the settings.
+in the settings. In the theatre it takes a seat, and goes through the values of the chart.

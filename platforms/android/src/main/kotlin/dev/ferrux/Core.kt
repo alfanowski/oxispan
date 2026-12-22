@@ -6,9 +6,8 @@ import java.util.function.Consumer
 
 /** The functions `ferrux_ffi::export!` gives an app. See crates/ffi/src/android.rs. */
 internal object Native {
-    init {
-        System.loadLibrary("ferrux")
-    }
+    /** Before any call, here or to the geometry of a custom component, which is in the same library. */
+    fun load() = System.loadLibrary("ferrux")
 
     /** [show] is called on the core thread, and released when that thread ends. */
     external fun start(show: Consumer<ByteArray>): Long
@@ -20,7 +19,7 @@ internal object Native {
 
 /**
  * The app's Rust side, on a thread of its own, from now until [stop]. It belongs to the main thread,
- * where [show] receives each batch.
+ * where [show] receives each batch. The library is loaded already.
  */
 internal class Core(show: (Batch) -> Unit) {
     private val main = Handler(Looper.getMainLooper())

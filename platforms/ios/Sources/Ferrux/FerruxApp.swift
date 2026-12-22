@@ -8,7 +8,12 @@
 ///
 /// @main final class NotesApp: FerruxApp {}
 /// ```
+///
+/// With custom components it takes one line more, `drawings`.
 open class FerruxApp: UIResponder, UIApplicationDelegate {
+    /// What draws the custom components: `Drawings.all`, from the app's bindings.
+    open var drawings: [any Drawing.Type] { [] }
+
     open func application(
         _: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
@@ -23,7 +28,8 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
-        renderer = Renderer(window: UIWindow(windowScene: scene))
+        let app = UIApplication.shared.delegate as? FerruxApp
+        renderer = Renderer(window: UIWindow(windowScene: scene), drawings: app?.drawings ?? [])
     }
 
     func sceneDidDisconnect(_: UIScene) { renderer = nil }

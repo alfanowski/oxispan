@@ -82,6 +82,7 @@ internal fun Item(node: Node, renderer: Renderer, modifier: Modifier) {
         Kind.Slider -> SliderItem(node, renderer, modifier)
         Kind.Action -> ActionButton(node, renderer, modifier.inset())
         Kind.Menu -> MenuItem(node, renderer, modifier)
+        Kind.Custom -> CustomItem(node, renderer, modifier)
         Kind.Loading -> Box(modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { LoadingIndicator() }
         Kind.Empty, Kind.Failed -> StandIn(node, renderer, modifier)
         Kind.Foreign -> node.child(Kind.Elsewhere)?.children?.firstOrNull()?.let { Item(it, renderer, modifier) }
@@ -90,7 +91,7 @@ internal fun Item(node: Node, renderer: Renderer, modifier: Modifier) {
 }
 
 /** The room Material gives the text of a list item, for what is not one. */
-private fun Modifier.inset(): Modifier = padding(horizontal = 16.dp, vertical = 8.dp)
+internal fun Modifier.inset(): Modifier = padding(horizontal = 16.dp, vertical = 8.dp)
 
 /** The page or the sheet behind an item shows through it. */
 @Composable

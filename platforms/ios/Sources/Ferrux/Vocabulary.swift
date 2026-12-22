@@ -6,16 +6,14 @@ enum Kind: UInt8 {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
     case editor = 26, search = 27, stepper = 28, rangeSlider = 29, dateRange = 30, calendar = 31
-    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35, paste = 38
+    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35, paste = 38, custom = 100
 
     /// Whether iOS has a native component for this word. A word it lacks shows
     /// the child of its `Elsewhere`, through the one rule in `Node.presented`.
     var hasIOSComponent: Bool {
         switch self {
-        case .rangeSlider, .dateRange:
-            false
-        default:
-            true
+        case .rangeSlider, .dateRange: false
+        default: true
         }
     }
 }
@@ -119,4 +117,6 @@ struct Props {
     var font = ""
     var chosen: [Int] = []
     var tokens: [String] = []
+    var component = ""
+    var data = WireValue.list([])
 }

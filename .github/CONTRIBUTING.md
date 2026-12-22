@@ -35,9 +35,12 @@ tools/check   # formatting, lints, tests, documentation: the same as CI
 | `crates/core` | Signals and effects. Depends on nothing |
 | `crates/ui` | The components, what an app imports as `ferrux`. Depends on the two above |
 | `crates/headless` | The reference renderer. Knows only the protocol |
+| `crates/ffi` | The C boundary, and the macro that declares a custom component. The only `unsafe` code |
+| `crates/chart` | The line chart, made as any custom component |
 | `platforms` | The native renderers |
 | `examples` | Small apps, run without a screen |
 | `tools/figures` | Draws every figure in the documentation from the real code: `cargo run -p figures` |
+| `tools/bindings` | Writes the Swift and Kotlin sides of custom components: `cargo run -p ferrux-bindings` |
 | `tools/catalog` | Checks that no native component is missing from the catalogue. Needs Xcode |
 | `docs` | Specification, decisions, roadmap |
 
