@@ -113,21 +113,13 @@ private func defineScreen(_ term: String, _ session: AskSession, from controller
 }
 
 @MainActor
-private final class PhotoCoordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class PhotoCoordinator: AskCoordinator, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
     func imagePickerController(
         _ picker: UIImagePickerController,
         didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
     ) {
         guard let image = info[.originalImage] as? UIImage else {
-            session.finish(picker, .refused(.failed))
+            finish(picker, .refused(.failed))
             return
         }
         Task { @MainActor in
@@ -135,26 +127,17 @@ private final class PhotoCoordinator: NSObject, UIImagePickerControllerDelegate,
                 guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
                 return try? AskFiles.write(data, contentType: "public.jpeg", name: "photo.jpg")
             }.value
-            session.finish(picker, file.map(AskAnswer.file) ?? .refused(.failed))
+            self.finish(picker, file.map(AskAnswer.file) ?? .refused(.failed))
         }
     }
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-        session.finish(picker, .cancelled)
+        finish(picker, .cancelled)
     }
 }
 
-
 @MainActor
-private final class FileCoordinator: NSObject, UIDocumentPickerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class FileCoordinator: AskCoordinator, UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         Task { @MainActor in
             let files = await Task.detached { () -> [AskFile]? in
@@ -173,26 +156,22 @@ private final class FileCoordinator: NSObject, UIDocumentPickerDelegate {
                     return nil
                 }
             }.value
-            session.finish(controller, files.map(AskAnswer.files) ?? .refused(.failed))
+            self.finish(controller, files.map(AskAnswer.files) ?? .refused(.failed))
         }
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        session.finish(controller, .cancelled)
+        finish(controller, .cancelled)
     }
 }
 
-
 @MainActor
-private final class VideoEditorCoordinator: NSObject, UIVideoEditorControllerDelegate, UINavigationControllerDelegate {
-    private let session: AskSession
+private final class VideoEditorCoordinator: AskCoordinator, UIVideoEditorControllerDelegate, UINavigationControllerDelegate {
     private let original: AskFile
 
     init(session: AskSession, original: AskFile) {
-        self.session = session
         self.original = original
-        super.init()
-        session.hold(self)
+        super.init(session: session)
     }
 
     func videoEditorController(_ editor: UIVideoEditorController, didSaveEditedVideoToPath editedVideoPath: String) {
@@ -205,16 +184,15 @@ private final class VideoEditorCoordinator: NSObject, UIVideoEditorControllerDel
                     name: "edited-\(original.name)"
                 )
             }.value
-            session.finish(editor, file.map(AskAnswer.file) ?? .refused(.failed))
+            self.finish(editor, file.map(AskAnswer.file) ?? .refused(.failed))
         }
     }
 
     func videoEditorController(_ editor: UIVideoEditorController, didFailWithError _: any Error) {
-        session.finish(editor, .refused(.failed))
+        finish(editor, .refused(.failed))
     }
 
     func videoEditorControllerDidCancel(_ editor: UIVideoEditorController) {
-        session.finish(editor, .cancelled)
+        finish(editor, .cancelled)
     }
 }
-

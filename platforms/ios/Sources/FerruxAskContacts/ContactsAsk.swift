@@ -63,15 +63,7 @@ public enum AskContacts: Module {
 }
 
 @MainActor
-private final class PickerCoordinator: NSObject, @MainActor CNContactPickerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class PickerCoordinator: AskCoordinator, @MainActor CNContactPickerDelegate {
     func contactPicker(_ controller: CNContactPickerViewController, didSelect contact: CNContact) {
         let formatted = CNContactFormatter.string(from: contact, style: .fullName)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -82,7 +74,7 @@ private final class PickerCoordinator: NSObject, @MainActor CNContactPickerDeleg
         let addresses = contact.postalAddresses
             .map { CNPostalAddressFormatter.string(from: $0.value, style: .mailingAddress) }
             .filter { !$0.isEmpty }
-        session.finish(controller, .contact(AskContact(
+        finish(controller, .contact(AskContact(
             identifier: contact.identifier,
             name: name,
             phoneNumbers: phoneNumbers,
@@ -91,23 +83,13 @@ private final class PickerCoordinator: NSObject, @MainActor CNContactPickerDeleg
     }
 
     func contactPickerDidCancel(_ controller: CNContactPickerViewController) {
-        session.finish(controller, .cancelled)
+        finish(controller, .cancelled)
     }
 }
-
 
 @MainActor
-private final class CardCoordinator: NSObject, @MainActor CNContactViewControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class CardCoordinator: AskCoordinator, @MainActor CNContactViewControllerDelegate {
     func contactViewController(_ controller: CNContactViewController, didCompleteWith _: CNContact?) {
-        session.finish(controller, .nothing)
+        finish(controller, .nothing)
     }
 }
-

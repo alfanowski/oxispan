@@ -74,15 +74,12 @@ private final class AppleSignInControl: UIControl {
 }
 
 @MainActor
-private final class SignInCoordinator: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    private let session: AskSession
+private final class SignInCoordinator: AskCoordinator, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private weak var window: UIWindow?
 
     init(session: AskSession, window: UIWindow?) {
-        self.session = session
         self.window = window
-        super.init()
-        session.hold(self)
+        super.init(session: session)
     }
 
     func presentationAnchor(for _: ASAuthorizationController) -> ASPresentationAnchor {
@@ -130,4 +127,3 @@ private final class SignInCoordinator: NSObject, ASAuthorizationControllerDelega
         }
     }
 }
-

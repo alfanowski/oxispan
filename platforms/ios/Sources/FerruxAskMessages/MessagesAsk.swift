@@ -43,15 +43,7 @@ public enum AskMessages: Module {
 }
 
 @MainActor
-private final class MessagesCoordinator: NSObject, @MainActor MFMailComposeViewControllerDelegate, @MainActor MFMessageComposeViewControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class MessagesCoordinator: AskCoordinator, @MainActor MFMailComposeViewControllerDelegate, @MainActor MFMessageComposeViewControllerDelegate {
     func mailComposeController(
         _ controller: MFMailComposeViewController,
         didFinishWith result: MFMailComposeResult,
@@ -65,7 +57,7 @@ private final class MessagesCoordinator: NSObject, @MainActor MFMailComposeViewC
         } else {
             answer = .nothing
         }
-        session.finish(controller, answer)
+        finish(controller, answer)
     }
 
     func messageComposeViewController(
@@ -79,7 +71,6 @@ private final class MessagesCoordinator: NSObject, @MainActor MFMailComposeViewC
         case .failed: answer = .refused(.failed)
         @unknown default: answer = .refused(.failed)
         }
-        session.finish(controller, answer)
+        finish(controller, answer)
     }
 }
-

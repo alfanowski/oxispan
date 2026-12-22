@@ -1,7 +1,7 @@
 import UIKit
 
 /// `Page`: one screen of content, as a collection view of the nodes under it.
-final class PageController: UICollectionViewController, Owner {
+final class PageController: UICollectionViewController, PageScreen {
     let node: Node
     private unowned let renderer: Renderer
     private let chrome: PageChrome
@@ -281,10 +281,7 @@ final class PageController: UICollectionViewController, Owner {
         let stepper = cells(StepperCell.self), calendar = cells(CalendarCell.self), color = cells(ColorCell.self)
         let fontPicker = cells(FontPickerCell.self), filters = cells(FiltersCell.self), tokens = cells(TokensCell.self)
         let toggleAction = cells(ToggleActionCell.self), paste = cells(PasteCell.self), custom = cells(CustomCell.self)
-        let optional = UICollectionView.CellRegistration<OptionalCell, Node> { [weak self] cell, _, node in
-            guard let self else { return }
-            cell.show(node, renderer: renderer)
-        }
+        let optional = cells(OptionalCell.self)
         let standIn = UICollectionView.CellRegistration<UICollectionViewListCell, Node> { [weak self] cell, _, node in
             cell.contentConfiguration = self?.standIn(node)
         }

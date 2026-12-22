@@ -90,10 +90,10 @@ final class PageChrome: NSObject {
                     item.isSelected = node.props.on ?? false
                 }
             }
-            if props.role == .destructive { item.tintColor = .systemRed }
-            if props.role == .primary { item.style = .done }
         } else {
             item.primaryAction = renderer.element(for: node, in: host, source: source) as? UIAction
+        }
+        if node.kind == .action {
             if props.role == .destructive { item.tintColor = .systemRed }
             if props.role == .primary { item.style = .done }
         }

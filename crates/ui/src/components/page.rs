@@ -14,7 +14,7 @@ use crate::host::{Describe, Host, Mounted};
 pub struct Blank;
 
 /// Sections and lists, one under another.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Sections(Vec<Rc<dyn Describe>>);
 
 /// The one view word that fills a page.
@@ -27,7 +27,7 @@ mod sealed {
 
 /// What a page holds, mounted under its title and around its chrome.
 pub trait Body: sealed::Sealed {
-    /// Points the page's body into `node`'s children.
+    /// Puts what the page holds under `node`.
     fn mount(&self, node: &mut Mounted, host: &Rc<Host>);
 }
 

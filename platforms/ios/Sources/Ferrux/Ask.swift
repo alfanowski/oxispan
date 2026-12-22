@@ -166,6 +166,25 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
     }
 }
 
+/// The base of a screen's coordinator: the session holds it until it answers.
+///
+/// Open only because the package's modules extend it: what it does is theirs.
+@MainActor
+open class AskCoordinator: NSObject {
+    package let session: AskSession
+
+    package init(session: AskSession) {
+        self.session = session
+        super.init()
+        session.hold(self)
+    }
+
+    /// Dismisses `controller` and then answers.
+    package func finish(_ controller: UIViewController, _ answer: AskAnswer) {
+        session.finish(controller, answer)
+    }
+}
+
 /// Checks the usage description before presenting, so a missing one refuses
 /// instead of crashing the app. The log names the key and never the request,
 /// which can hold a person's data.

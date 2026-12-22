@@ -25,17 +25,8 @@ public enum AskPasses: Module {
 }
 
 @MainActor
-private final class AddPassCoordinator: NSObject, @MainActor PKAddPassesViewControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class AddPassCoordinator: AskCoordinator, @MainActor PKAddPassesViewControllerDelegate {
     func addPassesViewControllerDidFinish(_ controller: PKAddPassesViewController) {
-        session.finish(controller, .nothing)
+        finish(controller, .nothing)
     }
 }
-

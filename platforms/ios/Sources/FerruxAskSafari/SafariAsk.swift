@@ -26,17 +26,8 @@ public enum AskSafari: Module {
 }
 
 @MainActor
-private final class SafariCoordinator: NSObject, @MainActor SFSafariViewControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class SafariCoordinator: AskCoordinator, @MainActor SFSafariViewControllerDelegate {
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
-        session.finish(controller, .nothing)
+        finish(controller, .nothing)
     }
 }
-

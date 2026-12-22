@@ -2,13 +2,13 @@ import UIKit
 
 /// A page controller, whatever holds its content.
 @MainActor
-protocol PageScreen: UIViewController {
+protocol PageScreen: UIViewController, Owner {
     var node: Node { get }
 }
 
 /// The controller for a page: a collection, or the one view that fills it.
 @MainActor
-func pageController(_ page: Node, renderer: Renderer) -> UIViewController {
+func pageController(_ page: Node, renderer: Renderer) -> any PageScreen {
     if let content = page.pageFiller {
         ContentController(page, content: content, renderer: renderer)
     } else {
@@ -17,7 +17,7 @@ func pageController(_ page: Node, renderer: Renderer) -> UIViewController {
 }
 
 /// `Page` filled by one view word, edge to edge under the bars.
-final class ContentController: UIViewController, Owner, PageScreen {
+final class ContentController: UIViewController, PageScreen {
     let node: Node
     private unowned let renderer: Renderer
     private let content: Node

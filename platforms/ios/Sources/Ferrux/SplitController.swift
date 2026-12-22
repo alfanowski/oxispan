@@ -6,7 +6,7 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
     private unowned let renderer: Renderer
     private let primary = UINavigationController()
     private let secondary = UINavigationController()
-    private var firstPage: UIViewController?
+    private var firstPage: (any PageScreen)?
     private var detailNode: Node?
     private var detail: UIViewController?
     /// The detail page the user went back from, until the core removes it.
@@ -44,7 +44,7 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
     private func reconcile() {
         let children = Array(node.children)
         if let first = children.first, first.kind == .page {
-            if pageNode(firstPage) !== first {
+            if firstPage?.node !== first {
                 let page = pageController(first, renderer: renderer)
                 firstPage = page
                 primary.setViewControllers([page], animated: false)
@@ -79,10 +79,6 @@ final class SplitController: UISplitViewController, UISplitViewControllerDelegat
                 hide(.secondary)
             }
         }
-    }
-
-    private func pageNode(_ controller: UIViewController?) -> Node? {
-        (controller as? any PageScreen)?.node
     }
 
     private func same(_ first: [UIViewController], _ second: [UIViewController]) -> Bool {

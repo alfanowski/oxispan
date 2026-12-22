@@ -42,20 +42,11 @@ private func eventDate(_ when: AskDateTime) -> Date? {
 }
 
 @MainActor
-private final class EventCoordinator: NSObject, @MainActor EKEventEditViewDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class EventCoordinator: AskCoordinator, @MainActor EKEventEditViewDelegate {
     func eventEditViewController(
         _ controller: EKEventEditViewController,
         didCompleteWith action: EKEventEditViewAction
     ) {
-        session.finish(controller, action == .saved ? .nothing : .cancelled)
+        finish(controller, action == .saved ? .nothing : .cancelled)
     }
 }
-

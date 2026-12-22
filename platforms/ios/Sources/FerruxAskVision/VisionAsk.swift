@@ -27,15 +27,7 @@ public enum AskVision: Module {
 }
 
 @MainActor
-private final class ScanCoordinator: NSObject, @MainActor VNDocumentCameraViewControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class ScanCoordinator: AskCoordinator, @MainActor VNDocumentCameraViewControllerDelegate {
     func documentCameraViewController(
         _ controller: VNDocumentCameraViewController,
         didFinishWith scan: VNDocumentCameraScan
@@ -62,19 +54,18 @@ private final class ScanCoordinator: NSObject, @MainActor VNDocumentCameraViewCo
                 }
                 return files
             }.value
-            session.finish(controller, files.map(AskAnswer.files) ?? .refused(.failed))
+            self.finish(controller, files.map(AskAnswer.files) ?? .refused(.failed))
         }
     }
 
     func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
-        session.finish(controller, .cancelled)
+        finish(controller, .cancelled)
     }
 
     func documentCameraViewController(
         _ controller: VNDocumentCameraViewController,
         didFailWithError _: any Error
     ) {
-        session.finish(controller, .refused(.failed))
+        finish(controller, .refused(.failed))
     }
 }
-

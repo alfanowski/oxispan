@@ -32,17 +32,13 @@ private final class PreviewItem: NSObject, QLPreviewItem {
     }
 }
 
-
 @MainActor
-private final class PreviewCoordinator: NSObject, @MainActor QLPreviewControllerDataSource, @MainActor QLPreviewControllerDelegate {
-    private let session: AskSession
+private final class PreviewCoordinator: AskCoordinator, @MainActor QLPreviewControllerDataSource, @MainActor QLPreviewControllerDelegate {
     private let files: [AskFile]
 
     init(files: [AskFile], session: AskSession) {
-        self.session = session
         self.files = files
-        super.init()
-        session.hold(self)
+        super.init(session: session)
     }
 
     func numberOfPreviewItems(in _: QLPreviewController) -> Int {
@@ -54,7 +50,6 @@ private final class PreviewCoordinator: NSObject, @MainActor QLPreviewController
     }
 
     func previewControllerDidDismiss(_ controller: QLPreviewController) {
-        session.finish(controller, .nothing)
+        finish(controller, .nothing)
     }
 }
-

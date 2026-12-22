@@ -70,17 +70,8 @@ private func lookAround(_ place: AskPlace, session: AskSession, from controller:
 }
 
 @MainActor
-private final class PlaceCoordinator: NSObject, MKMapItemDetailViewControllerDelegate {
-
-    private let session: AskSession
-
-    init(session: AskSession) {
-        self.session = session
-        super.init()
-        session.hold(self)
-    }
+private final class PlaceCoordinator: AskCoordinator, MKMapItemDetailViewControllerDelegate {
     func mapItemDetailViewControllerDidFinish(_ controller: MKMapItemDetailViewController) {
-        session.finish(controller, .nothing)
+        finish(controller, .nothing)
     }
 }
-

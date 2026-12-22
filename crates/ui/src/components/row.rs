@@ -80,7 +80,7 @@ impl Row {
     }
 
     /// What it says, in key order.
-    pub(crate) fn props(&self) -> impl Iterator<Item = Prop> {
+    fn props(&self) -> impl Iterator<Item = Prop> {
         [
             Some(Prop::Title(self.title.clone())),
             self.detail.clone().map(Prop::Detail),
@@ -93,7 +93,7 @@ impl Row {
         .flatten()
     }
 
-    pub(crate) fn listen(&self, node: &Mounted) {
+    fn listen(&self, node: &Mounted) {
         let open = self.open.clone();
         node.listen(move |event| {
             if let (Event::Activated { .. }, Some(open)) = (event, &open) {
