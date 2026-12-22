@@ -1,6 +1,8 @@
 package dev.ferrux
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +30,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 private val ContentKinds = setOf(Kind.Section, Kind.List, Kind.Grid, Kind.Carousel)
+private val FillingKinds = setOf(Kind.Web, Kind.Video, Kind.Map, Kind.Drawing)
+private val PageViewKinds = setOf(Kind.Web, Kind.Video, Kind.Map)
 
 /** Whether it takes the place of a collection's rows. */
 internal val Node.isStandIn: Boolean
@@ -36,7 +41,23 @@ internal val Node.isStandIn: Boolean
 @Composable
 internal fun cellWidth(): Dp = 160.dp * LocalDensity.current.fontScale
 
-/** What a page holds: its sections and collections, pulled together to ask them all again. */
+/** The view word filling this page, as Android presents it, or null when the page has none. */
+private fun Node.pageFiller(): Node? = children.firstOrNull { it.kind in FillingKinds }?.presented
+
+/** A view word in a section: as wide as the page, with one sensible height from the renderer. */
+@Composable
+internal fun ViewItem(node: Node, renderer: Renderer, modifier: Modifier) {
+    val ratio = when (node.kind) {
+        Kind.Web, Kind.Map -> 4f / 3f
+        Kind.Video -> 16f / 9f
+        else -> error("a ${node.kind} is not a view")
+    }
+    Box(modifier.fillMaxWidth().inset().clip(MaterialTheme.shapes.medium).aspectRatio(ratio)) {
+        ViewContentHost(node, renderer, Modifier.fillMaxSize())
+    }
+}
+
+/** What a page holds: one filling view, or its sections and collections, pulled together to ask them all again. */
 @Composable
 internal fun Content(
     page: Node,
@@ -44,6 +65,16 @@ internal fun Content(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(),
 ) {
+    val filler = page.pageFiller()
+    if (filler != null) {
+        if (filler.kind in PageViewKinds) {
+            ViewContentHost(filler, renderer, modifier.fillMaxSize())
+        } else {
+            // The word's Elsewhere child stands in its place, as a lone page item.
+            Box(modifier.fillMaxSize().padding(padding)) { Item(filler, renderer, Modifier.fillMaxWidth()) }
+        }
+        return
+    }
     val groups = page.children.filter { it.kind in ContentKinds }
     val refreshable = groups.filter { it.kind != Kind.Section && it.props.refreshing != null }
     if (refreshable.isEmpty()) {

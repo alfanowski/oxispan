@@ -15,12 +15,15 @@ internal class Renderer(
 ) : ViewModel() {
     /** What the app draws by itself, by the name of the component. */
     private val drawings = drawings.associateBy { it.component.name }
-    private val tree = Tree(::send)
+    private val tree = Tree(::send, ::forgotten)
     private val link: Link
     private val registry = Registry(modules)
 
     /** The system screens open now, by the Ask node that asked for them. */
     private val asks = hashMapOf<NodeId, AskSession>()
+
+    /** The view words shown now, by their node. */
+    private val views = hashMapOf<NodeId, ViewSlot>()
     private var host: ComponentActivity? = null
 
     init {
@@ -54,6 +57,13 @@ internal class Renderer(
     /** The drawing that the app registered for [component]. */
     fun drawing(component: String): Drawing<*, *> =
         checkNotNull(drawings[component]) { "nothing draws $component: `drawings` of the activity has to be `Drawings.all`" }
+
+    /** The view word of [node], kept across compositions and turns. */
+    fun slot(node: Node): ViewSlot = views.getOrPut(node.id) { ViewSlot(registry.content(node, this)) }
+
+    private fun forgotten(node: Node) {
+        views.remove(node.id)?.release()
+    }
 
     /**
      * Does [action], after its question if it has one. [after] hears whether it was done: not when
@@ -127,6 +137,7 @@ internal class Renderer(
         if (host !== activity) return
         host = null
         for (session in asks.values.toList()) session.detach()
+        for (slot in views.values.toList()) slot.detach()
     }
 
     /** The user changed [node]: show it now, and tell the core. */
@@ -144,6 +155,8 @@ internal class Renderer(
     override fun onCleared() {
         for (session in asks.values.toList()) session.abandon()
         asks.clear()
+        for (slot in views.values.toList()) slot.release()
+        views.clear()
         link.stop()
     }
 }

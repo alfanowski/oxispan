@@ -17,6 +17,9 @@ interface Module {
 /** What the renderer can show: the core's screens, then each module's. */
 class Registry internal constructor(modules: List<Module>) {
     private val asks = mutableListOf<AskHandler>()
+    private val web: (Node, Renderer) -> ViewContent = ::WebContent
+    private var video: ((VideoProps) -> ViewContent)? = null
+    private var map: ((MapProps) -> ViewContent)? = null
 
     init {
         register(::coreAsk)
@@ -28,6 +31,27 @@ class Registry internal constructor(modules: List<Module>) {
         asks += screen
     }
 
+    /** Adds the video view of one optional module. */
+    fun registerVideo(make: (VideoProps) -> ViewContent) {
+        check(video == null) { "two modules show video" }
+        video = make
+    }
+
+    /** Adds the map view of one optional module. */
+    fun registerMap(make: (MapProps) -> ViewContent) {
+        check(map == null) { "two modules show map" }
+        map = make
+    }
+
     internal fun screen(request: AskRequest): AskScreen? =
         asks.firstNotNullOfOrNull { it(request) }
+
+    internal fun content(node: Node, renderer: Renderer): ViewContent = when (node.kind) {
+        Kind.Web -> web(node, renderer)
+        Kind.Video -> video?.invoke(VideoProps(node) { renderer.send(Event.Played(node.id, it)) })
+            ?: error("Ferrux: Video has no view; link the `video` module and write `override val modules get() = listOf(VideoViews)` in FerruxActivity")
+        Kind.Map -> map?.invoke(MapProps(node) { renderer.send(Event.Activated(it)) })
+            ?: error("Ferrux: Map has no view; link the `map` module and write `override val modules get() = listOf(MapViews)` in FerruxActivity")
+        else -> error("Ferrux: a ${node.kind} is not a view")
+    }
 }
