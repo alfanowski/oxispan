@@ -73,7 +73,7 @@ final class Renderer: Owner {
         let alert = UIAlertController(
             title: question.props.title,
             message: question.props.detail,
-            preferredStyle: source == nil || completion != nil ? .alert : .actionSheet
+            preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
         alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in done() })

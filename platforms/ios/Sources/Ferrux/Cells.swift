@@ -97,7 +97,15 @@ class ItemCell: UICollectionViewListCell {
     private(set) weak var node: Node?
     private(set) weak var renderer: Renderer?
     private let pictures = PictureLoader()
-    private var tooltip: UIToolTipInteraction?
+    private let tooltip = UIToolTipInteraction()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addInteraction(tooltip)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
 
     final func show(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
@@ -116,18 +124,7 @@ class ItemCell: UICollectionViewListCell {
 
     private func applyTip(_ tip: String?) {
         accessibilityHint = tip
-        if let tip {
-            if let tooltip {
-                tooltip.defaultToolTip = tip
-            } else {
-                let interaction = UIToolTipInteraction(defaultToolTip: tip)
-                addInteraction(interaction)
-                tooltip = interaction
-            }
-        } else if let tooltip {
-            removeInteraction(tooltip)
-            self.tooltip = nil
-        }
+        tooltip.defaultToolTip = tip
     }
 
     func configure(_ props: Props, _ node: Node) {

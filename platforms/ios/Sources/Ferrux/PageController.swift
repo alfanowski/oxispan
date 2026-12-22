@@ -12,7 +12,6 @@ final class PageController: UICollectionViewController, Owner {
     private var isChangingSheet = false
     /// The sheet the user has dismissed, until the core removes it.
     private var left: NodeId?
-    private var refreshControl: UIRefreshControl?
     private var noticeController: NoticeController?
     private var searchController: UISearchController?
     private weak var fontPickerNode: Node?
@@ -128,16 +127,14 @@ final class PageController: UICollectionViewController, Owner {
                 control.endRefreshing()
                 collectionView.refreshControl = nil
             }
-            refreshControl = nil
             return
         }
         if collectionView.refreshControl == nil {
             let control = UIRefreshControl()
             control.addAction(UIAction { [weak self] _ in self?.pullToRefresh() }, for: .valueChanged)
             collectionView.refreshControl = control
-            refreshControl = control
         }
-        guard let control = refreshControl else { return }
+        guard let control = collectionView.refreshControl else { return }
         if refreshable.contains(where: { $0.props.refreshing == true }) {
             if !control.isRefreshing { control.beginRefreshing() }
         } else if control.isRefreshing {
