@@ -26,6 +26,10 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `Cells` | One cell for each kind of item |
 | `Ask`, `AskFiles`, `Registry` | The ask shape, its files, and the one registration modules use |
 | `AskUIKit` | The system screens that need only UIKit, in the core target |
+| `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
+
+`FerruxChart` is a library apart, for apps that use the `ferrux-chart` crate. To see it, and a
+component of an app's own, open `examples/theatre/ios/Theatre.xcodeproj`.
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
@@ -90,6 +94,17 @@ presenter checks `Info.plist`; when the key is missing or empty it logs the prec
 request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
 
 Run `tools/typecheck-ios` to type-check the core target and every optional target.
+
+## Custom components
+
+An app that has [components of its own](../../docs/spec/custom-components.md) adds one line, and a
+drawing that is missing does not compile:
+
+```swift
+@main final class TheatreApp: FerruxApp {
+    override var drawings: [any Drawing.Type] { Drawings.all }
+}
+```
 
 ## Checked
 

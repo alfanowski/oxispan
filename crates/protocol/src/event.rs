@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Answer, Color, Date, DecodeError, Moment, NodeId};
+use crate::{Answer, Color, Date, DecodeError, Moment, NodeId, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -120,6 +120,15 @@ pub enum Event {
         /// What came back.
         answer: Answer,
     },
+    /// A custom component has something to say.
+    Reported {
+        /// The component.
+        id: NodeId,
+        /// Which event of its contract, counting from 0.
+        event: u8,
+        /// What the event carries, in the order of the contract.
+        values: Vec<Value>,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -138,6 +147,7 @@ const COLOR_PICKED: u8 = 12;
 const FONT_PICKED: u8 = 13;
 const PASTED: u8 = 14;
 const ANSWERED: u8 = 30;
+const REPORTED: u8 = 60;
 
 impl Event {
     /// The node it happened to.
@@ -158,7 +168,8 @@ impl Event {
             | Self::ColorPicked { id, .. }
             | Self::FontPicked { id, .. }
             | Self::Pasted { id, .. }
-            | Self::Answered { id, .. } => *id,
+            | Self::Answered { id, .. }
+            | Self::Reported { id, .. } => *id,
         }
     }
 
@@ -246,6 +257,12 @@ impl Event {
                 out.id(*id);
                 answer.write(&mut out);
             }
+            Self::Reported { id, event, values } => {
+                out.byte(REPORTED);
+                out.id(*id);
+                out.byte(*event);
+                out.values(values);
+            }
         }
         out.finish()
     }
@@ -315,6 +332,11 @@ impl Event {
             ANSWERED => Self::Answered {
                 id: input.id()?,
                 answer: Answer::read(&mut input)?,
+            },
+            REPORTED => Self::Reported {
+                id: input.id()?,
+                event: input.byte()?,
+                values: input.values()?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };

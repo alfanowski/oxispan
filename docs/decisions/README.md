@@ -13,6 +13,7 @@ and says so.
 | [6](0006-byte-boundary.md) | Bytes across a small C boundary | Proposed |
 | [7](0007-every-native-component.md) | Every native component | Accepted, replaces the admission rule of 1 |
 | [8](0008-asking-the-system.md) | Ask the system for something | Accepted |
+| [9](0009-one-declaration.md) | One declaration, by a macro and a generator | Accepted |
 
 A record has four parts: the context, the decision, what it costs, and what would make us
 change our mind. The last one is not optional.

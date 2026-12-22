@@ -37,8 +37,10 @@
 mod app;
 mod ask;
 mod components;
+pub mod custom;
 mod dynamic;
 mod elsewhere;
+mod fingerprint;
 mod host;
 mod order;
 mod runtime;
@@ -49,7 +51,7 @@ pub use dynamic::Dynamic;
 pub use elsewhere::{Native, OnlyOn};
 pub use ferrux_core::{Effect, Signal, untracked};
 pub use ferrux_protocol::{
-    Batch, Contact, Coordinate, Credential, Date, DateTime, Event, File, Moment, Place, Purpose,
-    Refusal, Role, Source, Symbol, Time,
+    Batch, Color, Contact, Coordinate, Credential, Date, DateTime, Event, File, Moment, Place,
+    Purpose, Refusal, Role, Source, Symbol, Time,
 };
 pub use runtime::{Runtime, spawn};

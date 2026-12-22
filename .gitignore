@@ -3,4 +3,7 @@ target/
 *.xcuserstate
 xcuserdata/
 .gradle/
+.kotlin/
+/platforms/android/**/build/
+/examples/*/android/build/
 local.properties

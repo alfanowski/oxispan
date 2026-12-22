@@ -22,6 +22,8 @@ final class Node {
         self.kind = kind
     }
 
+    var firstChild: Node? { first }
+
     var children: some Sequence<Node> {
         sequence(state: first) { next in
             defer { next = next?.next }

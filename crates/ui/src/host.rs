@@ -144,6 +144,49 @@ impl Mounted {
         }));
     }
 
+    /// Keeps editable text equal to `signal` under the protocol's revision
+    /// rule: the renderer owns the text being typed, and a write from the core
+    /// carries the last edit it had seen.
+    pub(crate) fn edit(&mut self, signal: &Signal<String>) {
+        #[derive(Default)]
+        struct Shown {
+            text: String,
+            revision: u64,
+        }
+
+        let shown = Rc::new(RefCell::new(Shown::default()));
+        self.listen({
+            let (shown, signal) = (Rc::clone(&shown), signal.clone());
+            move |event| {
+                let Event::TextEdited { text, revision, .. } = event else {
+                    return;
+                };
+                shown.replace(Shown {
+                    text: text.clone(),
+                    revision: *revision,
+                });
+                signal.set(text.clone());
+            }
+        });
+
+        let (host, id, signal) = (Rc::clone(&self.host), self.id, signal.clone());
+        self.keep(Effect::new(move || {
+            let mut shown = shown.borrow_mut();
+            signal.with(|text| {
+                if *text != shown.text {
+                    shown.text.clone_from(text);
+                    host.push(Op::Set {
+                        id,
+                        prop: Prop::Text {
+                            value: text.clone(),
+                            revision: shown.revision,
+                        },
+                    });
+                }
+            });
+        }));
+    }
+
     /// Ties `effect` to the life of this node.
     pub(crate) fn keep(&mut self, effect: Effect) {
         self.effects.push(effect);

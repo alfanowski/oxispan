@@ -1,0 +1,6 @@
+<resources>
+    <!-- The window before the first page is drawn. The colours of the app itself are Material's. -->
+    <style name="Ferrux" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+</resources>

@@ -1,16 +1,18 @@
 #!/bin/sh
-# Runs the notes app on a simulator and uses it as a person would.
+# Runs the example apps on a simulator and uses them as a person would.
 # Needs Xcode, and `rustup target add aarch64-apple-ios-sim`. Not part of CI.
 #
 #   tools/check-ios "iPhone 18 Pro"
 set -eu
 cd "$(dirname "$0")/.."
 
-xcodebuild test \
-    -project examples/notes/ios/Notes.xcodeproj \
-    -scheme Notes \
-    -destination "platform=iOS Simulator,name=${1:?which simulator?}" \
-    -derivedDataPath target/xcode \
-    -parallel-testing-enabled NO \
-    -quiet
-echo "The notes app works on $1."
+for app in notes/ios/Notes theatre/ios/Theatre; do
+    xcodebuild test \
+        -project "examples/$app.xcodeproj" \
+        -scheme "${app##*/}" \
+        -destination "platform=iOS Simulator,name=${1:?which simulator?}" \
+        -derivedDataPath target/xcode \
+        -parallel-testing-enabled NO \
+        -quiet
+done
+echo "The examples work on $1."
