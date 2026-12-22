@@ -76,18 +76,6 @@ final class PageController: UIViewController, UICollectionViewDelegate, Owner {
         arrangeContent(animated: false)
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        guard fullContent != nil else { return }
-        showFullContent()
-        if contentHost?.window != nil { fullContent?.content?.resume() }
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        fullContent?.content?.pause()
-    }
-
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
         dropOffscreenContent()
