@@ -77,12 +77,9 @@ import Ferrux
 import FerruxAskPhotos
 
 @main final class NotesApp: FerruxApp {
-    override func application(
-        _: UIApplication,
-        didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
-    ) -> Bool {
+    override init() {
         AskPhotos.install()
-        return true
+        super.init()
     }
 }
 ```

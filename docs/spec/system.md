@@ -40,13 +40,13 @@ Ownership is explicit:
   never deletes a delivered file; the app deletes it when it is finished, or copies it somewhere
   it controls if it wants to keep it.
 - **An answer that never reaches the app is deleted by the core.** That includes a wrong-shaped
-  answer and any answer whose `Ask` node was removed while its system screen was open. The core
-  thread is single-threaded: removing a node drops its `Mounted` and unregisters its listener
-  before any later event is dispatched. `Host::dispatch` finds no listener for the removed node,
-  discards the `Answered` event and deletes every path in it. A wrong-shaped answer is discarded
-  the same way. If the runtime is already gone when an event is handed over, `Runtime::dispatch`
-  deletes its files too. A presenter that fails while copying files deletes the partial copies
-  before answering `Refused(Failed)`.
+  answer, which the `Ask` listener discards before its callback sees it, and any answer whose
+  `Ask` node was removed while its system screen was open. The core thread is single-threaded:
+  removing a node drops its `Mounted` and unregisters its listener before any later event is
+  dispatched. `Host::dispatch` finds no listener for the removed node, discards the `Answered`
+  event and deletes every path in it. If the runtime is already gone when an event is handed
+  over, `Runtime::dispatch` deletes its files too. A presenter that fails while copying files
+  deletes the partial copies before answering `Refused(Failed)`.
 - **What was never delivered, or was left by a crash, is deleted at the next start.** At launch,
   before the core starts, the iOS renderer removes the `ferrux` temporary directory and recreates
   it empty (once per process). A process killed between copying and delivering, or between
