@@ -263,7 +263,10 @@ fn a_list_and_a_grid_are_refreshable_when_they_say_so() {
 fn a_rows_actions_change_by_difference_and_run() {
     let events = Signal::new(Vec::<&'static str>::new());
     let tiles = Signal::new(ready([1]));
-    edit(&tiles, |tiles| tiles[0].open = true);
+    edit(&tiles, |tiles| {
+        tiles[0].open = true;
+        tiles[0].symbol = Some(Symbol::Delete);
+    });
     let writes = events.clone();
     let mut device = Device::page(
         page("P").content(
