@@ -26,7 +26,7 @@ is built.
 | `Tabs` | Top-level destinations | `UITabBarController` | `NavigationSuiteScaffold` | |
 | `Stack` | Pages on top of each other | `UINavigationController` | `NavDisplay` | |
 | `Page` | One screen of content | `UICollectionViewController` or the filling view | `Scaffold`, `LazyColumn`, `LazyVerticalGrid` | |
-| `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow`, `PrimaryScrollableTabRow` | |
+| `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryScrollableTabRow` | |
 | `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold`, `NavDisplay` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
@@ -37,8 +37,8 @@ is built.
 | `Section` | Items that belong together | A collection view section | `LazyColumn`, `LazyVerticalGrid` | |
 | `List` | A keyed collection of rows | A diffable data source | `LazyColumn`, `LazyVerticalGrid` | |
 | `Grid` | Keyed items side by side; a cell is a picture with a title, and may open | A compositional grid section | `LazyVerticalGrid` | |
-| `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalMultiBrowseCarousel` | |
-| `Row` | One item | `UICollectionViewListCell` | `ListItem`, `SwipeToDismissBox` | |
+| `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalUncontainedCarousel` | |
+| `Row` | One item | `UICollectionViewListCell` | `ListItem`, `anchoredDraggable` | |
 | `Text` | A paragraph | `UILabel` | `Text` | |
 | `Image` | A picture | `UIImageView` | `AsyncImage` | |
 
