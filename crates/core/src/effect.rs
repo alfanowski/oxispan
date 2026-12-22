@@ -80,7 +80,9 @@ pub(crate) fn observer() -> Option<Rc<Node>> {
 /// It follows what its *last* run read, so a branch not taken costs nothing.
 /// Dropping the handle stops it.
 #[must_use = "an effect stops when its handle is dropped"]
-pub struct Effect(#[expect(dead_code, reason = "held to keep the effect alive")] Rc<Node>);
+pub struct Effect {
+    _held: Rc<Node>,
+}
 
 impl Effect {
     /// Runs `run` and keeps following what it reads.
@@ -91,7 +93,7 @@ impl Effect {
             sources: RefCell::default(),
         });
         node.execute();
-        Self(node)
+        Self { _held: node }
     }
 }
 
