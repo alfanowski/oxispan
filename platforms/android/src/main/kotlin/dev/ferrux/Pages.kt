@@ -65,7 +65,13 @@ private fun PageTabs(pages: List<Node>, selected: Int, onSelect: (Int) -> Unit) 
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val needed = pages.fold(0.dp) { total, page ->
             val title = with(density) {
-                measure.measure(page.props.title, style = style, maxLines = 1, softWrap = false).size.width.toDp()
+                measure.measure(
+                    page.props.title,
+                    style = style,
+                    softWrap = false,
+                    maxLines = 1,
+                    density = density,
+                ).size.width.toDp()
             }
             val badge = if (page.props.badge > 0) 24.dp else 0.dp
             total + maxOf(title + 32.dp, 90.dp) + badge
