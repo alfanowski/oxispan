@@ -5,7 +5,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     private let node: Node
     private unowned let renderer: Renderer
     /// The pages given to UIKit, from the first.
-    private var shown: [PageController] = []
+    private var shown: [UIViewController] = []
     /// Pages the user has left, until the core removes them.
     private var left: Set<NodeId> = []
 
@@ -42,9 +42,9 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         let pages = Array(node.children)
         left.formIntersection(pages.map(\.id))
         let wanted = pages.filter { !left.contains($0.id) }
-        guard wanted.map(\.id) != shown.map(\.node.id) else { return }
+        guard wanted.map(\.id) != shown.compactMap(pageNode).map(\.id) else { return }
         shown = wanted.map { page in
-            shown.first { $0.node === page } ?? PageController(page, renderer: renderer)
+            shown.first { pageNode($0) === page } ?? pageController(page, renderer: renderer)
         }
         for (depth, page) in shown.enumerated() {
             page.navigationItem.largeTitleDisplayMode = depth == 0 ? .always : .never
@@ -58,9 +58,14 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
         let gone = shown.filter { !viewControllers.contains($0) }
         guard !gone.isEmpty else { return }
         shown.removeAll(where: gone.contains)
-        for page in gone.reversed() where page.node.parent === node {
-            left.insert(page.node.id)
-            renderer.send(.left(page.node.id))
+        for page in gone.reversed() {
+            guard let page = pageNode(page), page.parent === node else { continue }
+            left.insert(page.id)
+            renderer.send(.left(page.id))
         }
+    }
+
+    private func pageNode(_ controller: UIViewController) -> Node? {
+        (controller as? any PageScreen)?.node
     }
 }

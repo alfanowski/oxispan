@@ -53,7 +53,7 @@ pub use link_preview::{LinkPreview, link_preview};
 pub use list::{List, ListRows, list};
 pub use map::{Map, Pin, map, pin};
 pub use menu::{Menu, menu};
-pub use page::{Page, PageAction, PageContent, page};
+pub use page::{Blank, Filled, Page, PageAction, PageContent, PageFilling, Sections, page};
 pub use paste::{Paste, paste};
 pub use range_slider::{RangeSlider, range_slider};
 pub use row::{Row, row};

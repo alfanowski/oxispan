@@ -1,3 +1,4 @@
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 use ferrux_core::Signal;
@@ -8,20 +9,50 @@ use super::{Action, Canvas, List, Map, Menu, Section, Video, Web};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
+/// A page that has no content yet.
+#[derive(Clone, Copy)]
+pub struct Blank;
+
+/// Sections and lists, one under another.
+#[derive(Clone)]
+pub struct Sections;
+
+/// The one view word that fills a page.
+#[derive(Clone)]
+pub struct Filled;
+
 /// What a [`Page`] can hold.
+///
+/// A page-filling word is alone in its page, so it is not page content:
+///
+/// ```compile_fail
+/// use ferrux::{page, section, web};
+///
+/// page("Web").content(section()).fill(web("https://example.com"));
+/// ```
+///
+/// ```compile_fail
+/// use ferrux::{page, section, web};
+///
+/// page("Web").fill(web("https://example.com")).content(section());
+/// ```
 pub trait PageContent: Describe {}
 
 impl PageContent for List {}
 impl PageContent for Section {}
-impl PageContent for Web {}
-impl PageContent for Video {}
-impl<T, K> PageContent for Map<T, K>
+
+/// A word that fills its page alone, without a collection view.
+pub trait PageFilling: Describe {}
+
+impl PageFilling for Web {}
+impl PageFilling for Video {}
+impl<T, K> PageFilling for Map<T, K>
 where
     T: Clone + PartialEq + 'static,
     K: Clone + Eq + std::hash::Hash + 'static,
 {
 }
-impl PageContent for Canvas {}
+impl PageFilling for Canvas {}
 
 /// What a [`Page`] can offer to do.
 pub trait PageAction: Describe {}
@@ -32,38 +63,79 @@ impl PageAction for Menu {}
 /// Adds a sheet to a page being mounted.
 type Present = dyn Fn(&mut Mounted);
 
+#[derive(Clone)]
+enum Body {
+    Empty,
+    Sections(Vec<Rc<dyn Describe>>),
+    Filled(Rc<dyn Describe>),
+}
+
 /// One screen of content.
 #[derive(Clone)]
-pub struct Page {
+pub struct Page<S = Sections> {
     title: Dynamic<String>,
-    parts: Vec<Rc<dyn Describe>>,
+    body: Body,
+    actions: Vec<Rc<dyn Describe>>,
     search: Option<Search>,
     sheets: Vec<Rc<Present>>,
+    state: PhantomData<S>,
 }
 
 /// A page called `title`.
-pub fn page(title: impl Into<Dynamic<String>>) -> Page {
+pub fn page(title: impl Into<Dynamic<String>>) -> Page<Blank> {
     Page {
         title: title.into(),
-        parts: Vec::new(),
+        body: Body::Empty,
+        actions: Vec::new(),
         search: None,
         sheets: Vec::new(),
+        state: PhantomData,
     }
 }
 
-impl Page {
+impl Page<Blank> {
+    /// Adds a section or list as the page's content.
+    #[must_use]
+    pub fn content(self, content: impl PageContent + 'static) -> Page<Sections> {
+        self.with_body(Body::Sections(vec![Rc::new(content)]))
+    }
+
+    /// Fills the page with one view word, which then stands alone in it.
+    #[must_use]
+    pub fn fill(self, content: impl PageFilling + 'static) -> Page<Filled> {
+        self.with_body(Body::Filled(Rc::new(content)))
+    }
+}
+
+impl Page<Sections> {
     /// Adds content under what is already there.
     #[must_use]
     pub fn content(mut self, content: impl PageContent + 'static) -> Self {
-        self.parts.push(Rc::new(content));
+        // Only `Page<Blank>::content` builds `Page<Sections>`, with sections.
+        if let Body::Sections(parts) = &mut self.body {
+            parts.push(Rc::new(content));
+        }
         self
+    }
+}
+
+impl<S> Page<S> {
+    fn with_body<B>(self, body: Body) -> Page<B> {
+        Page {
+            title: self.title,
+            body,
+            actions: self.actions,
+            search: self.search,
+            sheets: self.sheets,
+            state: PhantomData,
+        }
     }
 
     /// Adds something the user can do about the whole page. Where it goes is
     /// the platform's choice, guided by its role.
     #[must_use]
     pub fn action(mut self, action: impl PageAction + 'static) -> Self {
-        self.parts.push(Rc::new(action));
+        self.actions.push(Rc::new(action));
         self
     }
 
@@ -77,13 +149,14 @@ impl Page {
     /// Presents a page over this one while `subject` has a value, described
     /// from it. When the user dismisses the sheet, the value goes.
     #[must_use]
-    pub fn sheet<T>(
+    pub fn sheet<T, R>(
         mut self,
         subject: &Signal<Option<T>>,
-        page: impl Fn(&T) -> Page + 'static,
+        page: impl Fn(&T) -> Page<R> + 'static,
     ) -> Self
     where
         T: Clone + PartialEq + 'static,
+        R: 'static,
     {
         let (subject, page) = (subject.clone(), Rc::new(page));
         self.sheets.push(Rc::new(move |node| {
@@ -104,12 +177,21 @@ impl Page {
     }
 }
 
-impl Describe for Page {
+impl<S> Describe for Page<S> {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Page);
         node.bind(&self.title, Prop::Title);
-        for part in &self.parts {
-            node.append(part.mount(host));
+        match &self.body {
+            Body::Empty => {}
+            Body::Sections(parts) => {
+                for part in parts {
+                    node.append(part.mount(host));
+                }
+            }
+            Body::Filled(content) => node.append(content.mount(host)),
+        }
+        for action in &self.actions {
+            node.append(action.mount(host));
         }
         if let Some(search) = &self.search {
             node.append(search.mount(host));

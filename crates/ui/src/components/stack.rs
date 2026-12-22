@@ -13,9 +13,15 @@ pub struct Stack(Box<Mount>);
 ///
 /// The path is ordinary state: push a route to open its page, truncate it to
 /// go back. When the user goes back by hand, the path follows.
-pub fn stack<R>(first: Page, path: &Signal<Vec<R>>, page: impl Fn(&R) -> Page + 'static) -> Stack
+pub fn stack<R, S, T>(
+    first: Page<S>,
+    path: &Signal<Vec<R>>,
+    page: impl Fn(&R) -> Page<T> + 'static,
+) -> Stack
 where
     R: Clone + PartialEq + 'static,
+    S: 'static,
+    T: 'static,
 {
     let path = path.clone();
     let page = Rc::new(page);

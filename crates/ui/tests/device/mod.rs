@@ -22,10 +22,12 @@ impl Device {
         device
     }
 
-    pub(crate) fn page(page: Page) -> Self {
-        Self::launch(&stack(page, &Signal::new(Vec::<()>::new()), |()| {
-            unreachable!("nothing is pushed")
-        }))
+    pub(crate) fn page<S: 'static>(page: Page<S>) -> Self {
+        Self::launch(&stack(
+            page,
+            &Signal::new(Vec::<()>::new()),
+            |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+        ))
     }
 
     /// Runs one turn and returns the ops it took.

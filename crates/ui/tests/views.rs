@@ -230,13 +230,13 @@ fn views_can_fill_a_page() {
             "Web",
             Kind::Web,
             "",
-            page("Web").content(web("https://example.com")),
+            page("Web").fill(web("https://example.com")),
         ),
         (
             "Video",
             Kind::Video,
             "A clip",
-            page("Video").content(video(
+            page("Video").fill(video(
                 Source::Url("https://example.com/clip.mp4".into()),
                 "A clip",
             )),
@@ -245,7 +245,7 @@ fn views_can_fill_a_page() {
             "Map",
             Kind::Map,
             "Places",
-            page("Map").content(map("Places", &places, String::clone, |_| {
+            page("Map").fill(map("Places", &places, String::clone, |_| {
                 unreachable!("no places")
             })),
         ),
@@ -253,7 +253,7 @@ fn views_can_fill_a_page() {
             "Drawing",
             Kind::Drawing,
             "Sketch",
-            page("Drawing").content(drawing("Sketch", &ink).nowhere_else()),
+            page("Drawing").fill(drawing("Sketch", &ink).nowhere_else()),
         ),
     ];
     for (title, kind, content_title, page) in pages {

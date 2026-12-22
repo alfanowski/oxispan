@@ -96,8 +96,10 @@ when the user starts or stops it; a `Drawing` reports a finished stroke, and one
 the drawing larger than the limit is undone and said so to the user.
 
 `Web`, `Video`, `Map` and `Drawing` can sit in a section, or fill a page: a page that holds one
-gives it all its room, edge to edge under the bars, without a collection view. A link preview is
-an item of a section.
+gives it all its room, edge to edge under the bars, without a collection view. A page-filling
+word is alone in its page: `fill` puts it there and leaves no room for sections or another
+filling word. On the system that does not have the word, its `Elsewhere` child stands for it. A
+link preview is an item of a section.
 
 `LinkPreview` and `Drawing` exist only on iOS. They return `OnlyOn`, so a page says what the
 other system shows with `elsewhere` or `nowhere_else`.
@@ -134,8 +136,8 @@ an accent colour, icons and little else. Never through a page.
 - A `failed` state takes an action. A failure with nothing to do about it is a dead end.
 - An `image` takes a description. For whoever cannot see it, that is the picture.
 - A `Section` holds single items: rows, text, inputs, actions and views. A `Page` holds sections
-  and lists, or one of `Web`, `Video`, `Map` and `Drawing` filling it; it offers actions and
-  menus, and can present a sheet. Nothing else nests.
+  and lists, or one of `Web`, `Video`, `Map` and `Drawing` filling it alone; it offers actions
+  and menus, and can present a sheet. Nothing else nests.
 
 ## When something is missing
 
