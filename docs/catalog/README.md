@@ -5,7 +5,7 @@ SDKs, and `tools/catalog` fails when one has no place here.
 
 | | Native components | |
 | --- | --- | --- |
-| iOS | 120 | [Where each one goes](ios.md) |
+| iOS | 124 | [Where each one goes](ios.md) |
 | Android | 219 | [Where each one goes](android.md) |
 
 They become **73 words**, because many are one meaning in several looks: Material 3 alone has

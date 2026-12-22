@@ -156,12 +156,12 @@ These 21 components are written and tested in the core:
 </picture>
 
 They are the beginning. **The goal is every native component of both systems**, and that list is
-not written from memory: 120 views and controllers from the iOS SDK and 219 composables from
+not written from memory: 124 views and controllers from the iOS SDK and 219 composables from
 Material 3 and Compose Foundation, each with its place in the [catalogue](docs/catalog/README.md).
 Together they make 73 words, since many are the same meaning in a different look.
 
-When only one system has a component, Ferrux asks what to show on the other.
-[It will not guess](docs/decisions/0007-every-native-component.md).
+When only one system has a component, its word will ask what to show on the other.
+[Ferrux will not guess](docs/decisions/0007-every-native-component.md).
 
 ## Your own components
 

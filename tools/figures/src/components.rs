@@ -19,30 +19,30 @@ const FAMILIES: [(&str, Kind); 5] = [
     ("States", Kind::Loading),
 ];
 
-/// The two letters of an element, and whether the core has it.
-const fn element(kind: Kind) -> (&'static str, bool) {
+/// The two letters of an element.
+const fn element(kind: Kind) -> &'static str {
     match kind {
-        Kind::App => ("Ap", true),
-        Kind::Tabs => ("Tb", true),
-        Kind::Stack => ("St", true),
-        Kind::Page => ("Pg", true),
-        Kind::Sheet => ("Sh", true),
-        Kind::Section => ("Se", true),
-        Kind::List => ("Li", true),
-        Kind::Row => ("Ro", true),
-        Kind::Text => ("Tx", true),
-        Kind::Image => ("Im", true),
-        Kind::Field => ("Fi", true),
-        Kind::Toggle => ("Tg", true),
-        Kind::Choice => ("Ch", true),
-        Kind::DatePicker => ("Dp", true),
-        Kind::Slider => ("Sl", true),
-        Kind::Action => ("Ac", true),
-        Kind::Menu => ("Me", true),
-        Kind::Confirm => ("Co", true),
-        Kind::Loading => ("Lo", true),
-        Kind::Empty => ("Em", true),
-        Kind::Failed => ("Fa", true),
+        Kind::App => "Ap",
+        Kind::Tabs => "Tb",
+        Kind::Stack => "St",
+        Kind::Page => "Pg",
+        Kind::Sheet => "Sh",
+        Kind::Section => "Se",
+        Kind::List => "Li",
+        Kind::Row => "Ro",
+        Kind::Text => "Tx",
+        Kind::Image => "Im",
+        Kind::Field => "Fi",
+        Kind::Toggle => "Tg",
+        Kind::Choice => "Ch",
+        Kind::DatePicker => "Dp",
+        Kind::Slider => "Sl",
+        Kind::Action => "Ac",
+        Kind::Menu => "Me",
+        Kind::Confirm => "Co",
+        Kind::Loading => "Lo",
+        Kind::Empty => "Em",
+        Kind::Failed => "Fa",
     }
 }
 
@@ -70,24 +70,8 @@ pub(crate) fn draw(theme: &Theme) -> String {
             tile(&mut svg, theme, [x, y], colour, *kind);
         }
     }
-    let x = 3.0 * (TILE[0] + GAP);
-    svg.rect(
-        [x, 438.0, 18.0, 18.0],
-        4.0,
-        &format!("fill=\"{}\"", theme.blue),
-    )
-    .text([x + 30.0, 453.0], 16, theme.ink, "", "Works in the core")
-    .rect(
-        [x + 1.0, 471.0, 16.0, 16.0],
-        4.0,
-        &format!(
-            "fill=\"none\" stroke=\"{}\" stroke-width=\"2\" stroke-dasharray=\"4 3\"",
-            theme.muted
-        ),
-    )
-    .text([x + 30.0, 485.0], 16, theme.ink, "", "Designed")
-    .text(
-        [x, 518.0],
+    svg.text(
+        [3.0 * (TILE[0] + GAP), 453.0],
         15,
         theme.muted,
         "",
@@ -104,33 +88,26 @@ fn family_of(kind: Kind) -> usize {
 }
 
 fn tile(svg: &mut Svg, theme: &Theme, [x, y]: [f64; 2], colour: &str, kind: Kind) {
-    let (symbol, works) = element(kind);
-    let (ink, soft) = if works {
-        // Straw and the dark theme's lighter steps carry dark text.
-        let ink = if theme.dark || colour == theme.straw {
-            "#14181f"
-        } else {
-            "#ffffff"
-        };
-        svg.rect([x, y, TILE[0], TILE[1]], 6.0, &format!("fill=\"{colour}\""));
-        (ink, ink)
+    // Straw and the dark theme's lighter steps carry dark text.
+    let ink = if theme.dark || colour == theme.straw {
+        "#14181f"
     } else {
-        svg.rect(
-            [x + 1.0, y + 1.0, TILE[0] - 2.0, TILE[1] - 2.0],
-            6.0,
-            &format!(
-                "fill=\"none\" stroke=\"{colour}\" stroke-width=\"2\" stroke-dasharray=\"5 4\""
-            ),
-        );
-        (theme.ink, theme.muted)
+        "#ffffff"
     };
-    svg.text([x + 16.0, y + 47.0], 38, ink, "font-weight=\"700\"", symbol)
-        .text([x + 16.0, y + 76.0], 16, ink, "", format_args!("{kind:?}"))
-        .text(
-            [x + TILE[0] - 14.0, y + 28.0],
-            15,
-            soft,
-            "text-anchor=\"end\"",
-            kind.tag(),
-        );
+    svg.rect([x, y, TILE[0], TILE[1]], 6.0, &format!("fill=\"{colour}\""));
+    svg.text(
+        [x + 16.0, y + 47.0],
+        38,
+        ink,
+        "font-weight=\"700\"",
+        element(kind),
+    )
+    .text([x + 16.0, y + 76.0], 16, ink, "", format_args!("{kind:?}"))
+    .text(
+        [x + TILE[0] - 14.0, y + 28.0],
+        15,
+        ink,
+        "text-anchor=\"end\"",
+        kind.tag(),
+    );
 }

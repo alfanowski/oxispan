@@ -1,7 +1,7 @@
 # iOS
 
 Every view and view controller in the public headers of 18 system frameworks, from the iOS
-27.3 SDK: 120 classes. `tools/catalog` compares this table with the SDK.
+27.3 SDK: 124 classes. `tools/catalog` compares this table with the SDK.
 
 | Ferrux | | Native |
 | --- | --- | --- |
@@ -39,12 +39,12 @@ Every view and view controller in the public headers of 18 system frameworks, fr
 | Event | To write | `EKEventViewController`, `EKEventEditViewController` |
 | File picker | To write | `UIDocumentPickerViewController`, `UIDocumentBrowserViewController`, `UIDocumentViewController` |
 | Font picker | To write | `UIFontPickerViewController` |
-| Games | To write | `GKFriendRequestComposeViewController`, `GKGameCenterViewController`, `GKGameSessionSharingViewController`, `GKMatchmakerViewController`, `GKTurnBasedMatchmakerViewController` |
+| Games | To write | `GKFriendRequestComposeViewController`, `GKGameCenterViewController`, `GKAchievementViewController`, `GKLeaderboardViewController`, `GKGameSessionSharingViewController`, `GKMatchmakerViewController`, `GKTurnBasedMatchmakerViewController` |
 | Grid | To write | `UICollectionView`, `UICollectionViewController`, `UICollectionViewCell`, `UICollectionReusableView` |
 | Identity | To write | `PKIdentityButton` |
 | Link preview | To write | `LPLinkView` |
 | Location button | To write | `CLLocationButton` |
-| Map | To write | `MKMapView`, `MKAnnotationView`, `MKOverlayView`, `MKOverlayPathView`, `MKCircleView`, `MKPolygonView`, `MKPolylineView`, `MKCompassButton`, `MKPitchControl`, `MKScaleView`, `MKUserTrackingBarButtonItem`, `MKUserTrackingButton`, `MKZoomControl` |
+| Map | To write | `MKMapView`, `MKAnnotationView`, `MKMarkerAnnotationView`, `MKPinAnnotationView`, `MKUserLocationView`, `MKOverlayView`, `MKOverlayPathView`, `MKCircleView`, `MKPolygonView`, `MKPolylineView`, `MKCompassButton`, `MKPitchControl`, `MKScaleView`, `MKUserTrackingButton`, `MKZoomControl` |
 | Media picker | To write | `PHPickerViewController` |
 | Music subscription | To write | `SKCloudServiceSetupViewController` |
 | Pages | To write | `UIPageControl`, `UIPageViewController` |
