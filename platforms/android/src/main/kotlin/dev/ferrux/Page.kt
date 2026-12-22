@@ -1,7 +1,9 @@
 package dev.ferrux
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -11,32 +13,40 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.SearchTopAppBar
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /** What a floating button covers at the end of a page: its own 56 dp, and 16 on each side. */
 private val FloatingButtonSpace = PaddingValues(bottom = 88.dp)
@@ -45,22 +55,21 @@ private val FloatingButtonSpace = PaddingValues(bottom = 88.dp)
 @Composable
 internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
     val (primary, others) = page.offers()
+    val search = page.child(Kind.Search)
     val scrolling = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrolling.nestedScrollConnection),
         topBar = {
-            TopAppBar(
-                title = { Text(page.props.title) },
-                navigationIcon = {
-                    if (onBack != null) {
-                        IconButton(onClick = onBack) {
-                            Icon(painterResource(R.drawable.ferrux_back), stringResource(R.string.ferrux_back))
-                        }
-                    }
-                },
-                actions = { BarActions(others, renderer) },
-                scrollBehavior = scrolling,
-            )
+            if (search == null) {
+                TopAppBar(
+                    title = { Text(page.props.title) },
+                    navigationIcon = { BackIcon(onBack) },
+                    actions = { BarActions(others, renderer) },
+                    scrollBehavior = scrolling,
+                )
+            } else {
+                SearchBar(search, onBack) { BarActions(others, renderer) }
+            }
         },
         floatingActionButton = { primary?.let { FloatingAction(it, renderer) } },
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
@@ -74,19 +83,68 @@ internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
 @Composable
 private fun SheetPage(page: Node, renderer: Renderer) {
     val (primary, others) = page.offers()
+    val search = page.child(Kind.Search)
+    val actions: @Composable RowScope.() -> Unit = {
+        BarActions(others, renderer)
+        primary?.let { ActionButton(it, renderer, Modifier.padding(horizontal = 8.dp)) }
+    }
     Column(Modifier.imePadding()) {
-        TopAppBar(
-            title = { Text(page.props.title) },
-            actions = {
-                BarActions(others, renderer)
-                primary?.let { ActionButton(it, renderer, Modifier.padding(horizontal = 8.dp)) }
-            },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-        )
+        if (search == null) {
+            TopAppBar(
+                title = { Text(page.props.title) },
+                actions = actions,
+                windowInsets = WindowInsets(0, 0, 0, 0),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            )
+        } else {
+            SearchBar(search, null, actions)
+        }
         Content(page, renderer, Modifier.weight(1f, fill = false))
     }
     Sheets(page, renderer)
+}
+
+@Composable
+private fun BackIcon(onBack: (() -> Unit)?, onClick: (() -> Unit)? = null) {
+    if (onBack == null) return
+    IconButton(onClick = onClick ?: onBack) {
+        Icon(painterResource(R.drawable.ferrux_back), stringResource(R.string.ferrux_back))
+    }
+}
+
+/** `Search`: Material's search field in the top bar, with the same [Typing] as a field. Back closes and empties it. */
+@Composable
+private fun SearchBar(search: Node, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
+    val typing = search.typing ?: return
+    val state = rememberSearchBarState()
+    val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    Track(typing)
+    val expanded = state.currentValue == SearchBarValue.Expanded
+    val close: () -> Unit = {
+        typing.state.setTextAndPlaceCursorAtEnd("")
+        typing.settle()
+        scope.launch { state.animateToCollapsed() }
+    }
+    BackHandler(enabled = expanded) { close() }
+    SearchTopAppBar(
+        state = state,
+        inputField = {
+            SearchBarDefaults.InputField(
+                textFieldState = typing.state,
+                searchBarState = state,
+                onSearch = { focus.clearFocus() },
+                placeholder = { Text(stringResource(android.R.string.search_go)) },
+                leadingIcon = { SymbolIcon(Symbol.Search) },
+            )
+        },
+        navigationIcon = if (onBack == null) {
+            null
+        } else {
+            { BackIcon(onBack, onClick = { if (expanded) close() else onBack() }) }
+        },
+        actions = actions,
+    )
 }
 
 /** The action a page is for, if it has one, and the other things it offers to do. */

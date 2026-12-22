@@ -9,10 +9,24 @@ import java.time.LocalTime
 internal enum class Kind(private val tag: Int) {
     App(0), Tabs(1), Stack(2), Page(3), Sheet(4), Section(5), List(6), Row(7), Text(8), Image(9),
     Field(10), Toggle(11), Choice(12), DatePicker(13), Slider(14), Action(15), Menu(16), Confirm(17),
-    Loading(18), Empty(19), Failed(20), Elsewhere(21),
+    Loading(18), Empty(19), Failed(20), Elsewhere(21), Grid(22), Carousel(23), Pages(24), Split(25),
+    Editor(26), Search(27), Stepper(28), RangeSlider(29), DateRange(30), Calendar(31),
+    ColorPicker(32), FontPicker(33), Filters(34), Tokens(35), Progress(36), Notice(37), Paste(38),
 
     /** A component this renderer does not have: what is under its [Elsewhere] is shown instead. */
     Foreign(-1);
+
+    /** Whether Android has a composable for this word. The words it lacks show what their `Elsewhere` holds. */
+    val hasAndroidComponent: Boolean
+        get() = when (this) {
+            Grid, Carousel, Pages, Split, Progress, Notice,
+            Stepper, Calendar, ColorPicker, FontPicker, Paste, Foreign -> false
+            else -> true
+        }
+
+    /** Whether the user types its text, and so its node owns a [Typing]. */
+    val carriesText: Boolean
+        get() = this == Field || this == Editor || this == Search
 
     companion object {
         private val byTag = entries.associateBy(Kind::tag)
@@ -20,6 +34,10 @@ internal enum class Kind(private val tag: Int) {
         fun of(tag: Int): Kind = byTag[tag] ?: Foreign
     }
 }
+
+/** What Android shows for a node: itself when it has the word, otherwise the child of its `Elsewhere`, or nothing. */
+internal val Node.presented: Node?
+    get() = if (kind.hasAndroidComponent) this else child(Kind.Elsewhere)?.children?.firstOrNull()?.presented
 
 internal enum class Role { Primary, Secondary, Destructive }
 
@@ -54,6 +72,20 @@ internal sealed interface Moment {
     data class Hour(val time: LocalTime) : Moment
 }
 
+/** A first and a last day, the first not after the last. */
+internal data class Period(val from: LocalDate, val to: LocalDate) {
+    init {
+        require(!from.isAfter(to)) { "a period ends before it starts" }
+    }
+}
+
+/** An opaque sRGB colour, as the wire carries it. */
+internal data class Rgb(val red: Int, val green: Int, val blue: Int) {
+    init {
+        require(red in 0..255 && green in 0..255 && blue in 0..255) { "a colour is three bytes" }
+    }
+}
+
 internal sealed interface Source {
     data class Asset(val name: String) : Source
     data class Url(val address: String) : Source
@@ -68,7 +100,7 @@ internal data class Props(
     val enabled: Boolean = true,
     val opens: Boolean = false,
     val purpose: Purpose = Purpose.Plain,
-    val on: Boolean = false,
+    val on: Boolean? = null,
     val options: List<String> = emptyList(),
     val selected: Int? = null,
     val moment: Moment? = null,
@@ -76,4 +108,14 @@ internal data class Props(
     val step: Double? = null,
     val amount: Double = 0.0,
     val source: Source? = null,
+    val badge: Long = 0,
+    val refreshing: Boolean = false,
+    val tip: String? = null,
+    val span: ClosedFloatingPointRange<Double>? = null,
+    val period: Period? = null,
+    val marked: List<LocalDate> = emptyList(),
+    val color: Rgb? = null,
+    val font: String = "",
+    val chosen: List<Int> = emptyList(),
+    val tokens: List<String> = emptyList(),
 )
