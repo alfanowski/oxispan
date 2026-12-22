@@ -98,7 +98,7 @@ screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
 | --- | --- | --- |
 | 0 | `Share` | optional text, optional address, files |
 | 1 | `Browse` | address |
-| 2 | `PickMedia` | limit, 1 to 32 |
+| 2 | `PickMedia` | limit, from 1 |
 | 3 | `TakePhoto` | — |
 | 4 | `PickFile` | multiple flag |
 | 5 | `Scan` | — |
@@ -109,13 +109,12 @@ screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
 | 10 | `AddEvent` | title, start, end, optional notes |
 | 11 | `Preview` | files |
 | 12 | `SignIn` | nonce |
-| 13 | — | retired: `pay` removed, tag never reused |
-| 14 | `AddPass` | file |
-| 15 | `Define` | term |
-| 16 | `CurrentLocation` | — |
-| 17 | `EditVideo` | file |
-| 18 | `ShowPlace` | place |
-| 19 | `LookAround` | place |
+| 13 | `AddPass` | file |
+| 14 | `Define` | term |
+| 15 | `CurrentLocation` | — |
+| 16 | `EditVideo` | file |
+| 17 | `ShowPlace` | place |
+| 18 | `LookAround` | place |
 
 | Answer tag | Answer | Data |
 | --- | --- | --- |

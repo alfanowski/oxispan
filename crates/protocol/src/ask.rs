@@ -271,12 +271,12 @@ const SHOW_CONTACT: u8 = 9;
 const ADD_EVENT: u8 = 10;
 const PREVIEW: u8 = 11;
 const SIGN_IN: u8 = 12;
-const ADD_PASS: u8 = 14;
-const DEFINE: u8 = 15;
-const CURRENT_LOCATION: u8 = 16;
-const EDIT_VIDEO: u8 = 17;
-const SHOW_PLACE: u8 = 18;
-const LOOK_AROUND: u8 = 19;
+const ADD_PASS: u8 = 13;
+const DEFINE: u8 = 14;
+const CURRENT_LOCATION: u8 = 15;
+const EDIT_VIDEO: u8 = 16;
+const SHOW_PLACE: u8 = 17;
+const LOOK_AROUND: u8 = 18;
 
 impl Request {
     /// The request's stable tag on the wire.

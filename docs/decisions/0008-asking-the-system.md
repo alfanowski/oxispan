@@ -45,8 +45,7 @@ and the catalogue keeps it as not done.
 Files are copied or moved by the renderer into a Ferrux directory inside the temporary
 directory and arrive as paths with content type and original name, never as bytes in an event.
 A file the system already copied for us (`asCopy: true`) is moved, not copied again. JPEG
-encoding of a whole scan, file copies and the location-services check happen off the main
-thread. The app owns a file from the moment it receives it. The core deletes files of answers
+encoding of a whole scan and file copies happen off the main thread. The app owns a file from the moment it receives it. The core deletes files of answers
 it cannot deliver (wrong shape, removed page, gone runtime), and the renderer clears the
 directory at the next start. The full rules are in
 [the system specification](../spec/system.md).
@@ -63,7 +62,7 @@ One registration serves every optional framework and later views: the Swift pack
 creates its own `Registry` from them; there is no global state and no `install()`. Each module
 is asked in turn whether it has a screen for a request and answers `nil` when it does not.
 UIKit is always linked, so the screens that need only UIKit live in the core target. Every
-other framework family is an optional product that registers its presenters into the registry;
+other framework family is an optional product that registers its request handler into the registry;
 without the product, its requests answer `Refused(Unavailable)`, and its framework is never
 linked. Collaboration, shared albums, games, identity and music subscription are left out
 because they need objects of the app's own.

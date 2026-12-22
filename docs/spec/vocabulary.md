@@ -76,7 +76,9 @@ comes back. A request is a `Request<A>`, the wire request and the type of its an
 answer's type follows from the request, and the action keeps `symbol`, `role`, `enabled` and
 `confirm`. The confirmation is asked before the request. No state of the open screen lives in
 the app. Each word is a short function; `share`, `compose_mail`, `compose_message` and
-`add_event` have a builder.
+`add_event` have a builder. Required things are parameters: `add_event(title, start, end)`
+takes its title and times, with `.notes(..)` optional; `preview(first, rest)` needs a first
+file; `share` starts from one `ShareItem`.
 
 | Word | Means | Answer | iOS |
 | --- | --- | --- | --- |
@@ -90,8 +92,8 @@ the app. Each word is a short function; `share`, `compose_mail`, `compose_messag
 | `compose_message` | Write a message | nothing | `MFMessageComposeViewController` |
 | `pick_contact` | Pick one person from contacts | contact | `CNContactPickerViewController` |
 | `show_contact` | Show one person's contact card | nothing | `CNContactViewController` |
-| `add_event` | Add an event with a title, start, end and notes | nothing | `EKEventEditViewController` |
-| `preview` | Preview files | nothing | `QLPreviewController` |
+| `add_event` | Add an event with a title, start, end and optional notes | nothing | `EKEventEditViewController` |
+| `preview` | Preview one or more files | nothing | `QLPreviewController` |
 | `sign_in` | Sign in with the system identity provider and the app's nonce | credential | `ASAuthorizationController`, with `ASAuthorizationAppleIDButton` |
 | `add_pass` | Add a pass to the system wallet | nothing | `PKAddPassesViewController` |
 | `define` | Look a word up in the system dictionary | nothing | `UIReferenceLibraryViewController` |

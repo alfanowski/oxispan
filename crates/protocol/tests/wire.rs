@@ -31,6 +31,9 @@ fn values() -> Vec<Value> {
         Value::Text("è".into()),
         Value::Numbers(vec![1.0, 1e300]),
         Value::List(vec![Value::List(Vec::new()), Value::Flag(false)]),
+    ]
+}
+
 fn file(name: &str) -> File {
     File {
         path: format!("/tmp/ferrux/{name}"),
@@ -428,14 +431,6 @@ fn ask_payloads_are_closed_and_bounded() {
             tag: 200
         })
     ));
-    // The retired pay tag 13 is not a request.
-    assert_eq!(
-        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 13]),
-        Err(DecodeError::UnknownTag {
-            what: "request",
-            tag: 13
-        })
-    );
     // A place off the earth is refused.
     let mut place = vec![WIRE_VERSION, 30, 7, 3, 0];
     place.extend_from_slice(&91.0_f64.to_le_bytes());

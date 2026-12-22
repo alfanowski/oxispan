@@ -5,45 +5,21 @@
 //! renderer shows the system's own screen and answers once. Nothing about the
 //! open screen lives in the app.
 
-mod add_event;
-mod add_pass;
-mod browse;
-mod compose_mail;
-mod compose_message;
-mod current_location;
-mod define;
-mod edit_video;
-mod look_around;
-mod pick_contact;
-mod pick_file;
-mod pick_media;
-mod preview;
-mod scan;
-mod share;
-mod show_contact;
-mod show_place;
-mod sign_in;
-mod take_photo;
+mod compose;
+mod files;
+mod people;
+mod places;
+mod web;
 
-pub use add_event::{AddEvent, add_event};
-pub use add_pass::add_pass;
-pub use browse::browse;
-pub use compose_mail::{ComposeMail, compose_mail};
-pub use compose_message::{ComposeMessage, compose_message};
-pub use current_location::current_location;
-pub use define::define;
-pub use edit_video::edit_video;
-pub use look_around::look_around;
-pub use pick_contact::pick_contact;
-pub use pick_file::pick_file;
-pub use pick_media::pick_media;
-pub use preview::preview;
-pub use scan::scan;
-pub use share::{Share, share};
-pub use show_contact::show_contact;
-pub use show_place::show_place;
-pub use sign_in::sign_in;
-pub use take_photo::take_photo;
+pub use compose::{
+    AddEvent, ComposeMail, ComposeMessage, add_event, compose_mail, compose_message,
+};
+pub use files::{
+    Share, ShareItem, add_pass, edit_video, pick_file, pick_media, preview, scan, share, take_photo,
+};
+pub use people::{pick_contact, show_contact, sign_in};
+pub use places::{current_location, look_around, show_place};
+pub use web::{browse, define};
 
 use std::rc::Rc;
 
@@ -76,61 +52,47 @@ pub struct Request<A, O = Action> {
     wrap: fn(Action) -> O,
 }
 
+impl<A, O> Clone for Request<A, O> {
+    fn clone(&self) -> Self {
+        Self {
+            wire: self.wire.clone(),
+            read: self.read,
+            wrap: self.wrap,
+        }
+    }
+}
+
 /// Reads the success payload of a request's answer.
 trait FromAnswer: Sized {
     fn read(answer: &Answer) -> Option<Self>;
 }
 
-impl FromAnswer for () {
-    fn read(answer: &Answer) -> Option<Self> {
-        matches!(answer, Answer::Nothing).then_some(())
-    }
+macro_rules! from_answer {
+    ($type:ty => $answer:ident) => {
+        impl FromAnswer for $type {
+            fn read(answer: &Answer) -> Option<Self> {
+                matches!(answer, Answer::$answer).then_some(())
+            }
+        }
+    };
+    ($type:ty => $answer:ident($value:ident)) => {
+        impl FromAnswer for $type {
+            fn read(answer: &Answer) -> Option<Self> {
+                match answer {
+                    Answer::$answer($value) => Some($value.clone()),
+                    _ => None,
+                }
+            }
+        }
+    };
 }
 
-impl FromAnswer for File {
-    fn read(answer: &Answer) -> Option<Self> {
-        match answer {
-            Answer::File(file) => Some(file.clone()),
-            _ => None,
-        }
-    }
-}
-
-impl FromAnswer for Vec<File> {
-    fn read(answer: &Answer) -> Option<Self> {
-        match answer {
-            Answer::Files(files) => Some(files.clone()),
-            _ => None,
-        }
-    }
-}
-
-impl FromAnswer for Contact {
-    fn read(answer: &Answer) -> Option<Self> {
-        match answer {
-            Answer::Contact(contact) => Some(contact.clone()),
-            _ => None,
-        }
-    }
-}
-
-impl FromAnswer for Place {
-    fn read(answer: &Answer) -> Option<Self> {
-        match answer {
-            Answer::Place(place) => Some(place.clone()),
-            _ => None,
-        }
-    }
-}
-
-impl FromAnswer for Credential {
-    fn read(answer: &Answer) -> Option<Self> {
-        match answer {
-            Answer::Credential(credential) => Some(credential.clone()),
-            _ => None,
-        }
-    }
-}
+from_answer!(() => Nothing);
+from_answer!(File => File(file));
+from_answer!(Vec<File> => Files(files));
+from_answer!(Contact => Contact(contact));
+from_answer!(Place => Place(place));
+from_answer!(Credential => Credential(credential));
 
 impl<A, O> Request<A, O> {
     /// The outcome an answer carries, or `None` when its payload has the
@@ -170,42 +132,35 @@ fn ios<A: FromAnswer>(wire: ferrux_protocol::Request) -> Request<A, OnlyOn<Actio
 /// A success payload whose shape does not match the request is refused as
 /// [`Refusal::Failed`], never guessed at, and any files it carried are
 /// deleted.
-pub fn ask<A: 'static, O>(
+pub fn ask<A: 'static, O: 'static>(
     title: impl Into<Dynamic<String>>,
     request: impl Into<Request<A, O>>,
     then: impl Fn(Outcome<A>) + 'static,
 ) -> O {
     let request = request.into();
     let ask = action(title, || {}).asking(Ask {
-        wire: request.wire,
-        read: request.read,
+        request: request.clone(),
         then: Rc::new(then),
     });
     (request.wrap)(ask)
 }
 
 /// The child node that carries one request and hears its one answer.
-struct Ask<A> {
-    wire: ferrux_protocol::Request,
-    read: fn(&Answer) -> Option<A>,
+struct Ask<A, O> {
+    request: Request<A, O>,
     then: Rc<dyn Fn(Outcome<A>)>,
 }
 
-impl<A: 'static> Describe for Ask<A> {
+impl<A: 'static, O: 'static> Describe for Ask<A, O> {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let node = host.create(Kind::Ask);
-        node.set(Prop::Request(self.wire.clone()));
-        let (read, then) = (self.read, Rc::clone(&self.then));
+        node.set(Prop::Request(self.request.wire.clone()));
+        let (request, then) = (self.request.clone(), Rc::clone(&self.then));
         node.listen(move |event| {
             let Event::Answered { answer, .. } = event else {
                 return;
             };
-            let outcome = match answer {
-                Answer::Cancelled => Some(Outcome::Cancelled),
-                Answer::Refused(refusal) => Some(Outcome::Refused(*refusal)),
-                answer => read(answer).map(Outcome::Done),
-            };
-            if let Some(outcome) = outcome {
+            if let Some(outcome) = request.receive(answer) {
                 then(outcome);
             } else {
                 discard(answer);

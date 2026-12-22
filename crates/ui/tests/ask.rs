@@ -115,10 +115,7 @@ fn every_system_request_has_its_tag() {
     assert_eq!(
         request_tag(ask(
             "t",
-            share()
-                .text("hi")
-                .address("https://e")
-                .files([file.clone()]),
+            share("hi").address("https://e").files([file.clone()]),
             |_| {}
         )),
         0
@@ -145,37 +142,33 @@ fn every_system_request_has_its_tag() {
     assert_eq!(
         request_tag(ask(
             "t",
-            add_event()
-                .title("Dinner")
-                .start(at(24, 19))
-                .end(at(24, 21))
-                .notes("Bring bread"),
+            add_event("Dinner", at(24, 19), at(24, 21)).notes("Bring bread"),
             |_| {}
         )),
         10
     );
-    assert_eq!(request_tag(ask("t", preview([file.clone()]), |_| {})), 11);
+    assert_eq!(request_tag(ask("t", preview(file.clone(), []), |_| {})), 11);
     assert_eq!(request_tag(ask("t", sign_in("nonce"), |_| {})), 12);
-    assert_eq!(request_tag(ask("t", add_pass(file.clone()), |_| {})), 14);
+    assert_eq!(request_tag(ask("t", add_pass(file.clone()), |_| {})), 13);
     assert_eq!(
         request_tag(ask("t", define("word"), |_| {}).nowhere_else()),
-        15
+        14
     );
     assert_eq!(
         request_tag(ask("t", current_location(), |_| {}).nowhere_else()),
-        16
+        15
     );
     assert_eq!(
         request_tag(ask("t", edit_video(file), |_| {}).nowhere_else()),
-        17
+        16
     );
     assert_eq!(
         request_tag(ask("t", show_place(place.clone()), |_| {}).nowhere_else()),
-        18
+        17
     );
     assert_eq!(
         request_tag(ask("t", look_around(place), |_| {}).nowhere_else()),
-        19
+        18
     );
 }
 
@@ -274,17 +267,11 @@ fn pick_contact_returns_phone_numbers_and_addresses() {
 
 #[test]
 fn add_event_carries_title_start_end_and_notes() {
-    let mut device = Device::page(
-        page("P").action(ask(
-            "Event",
-            add_event()
-                .title("Dinner")
-                .start(at(24, 19))
-                .end(at(24, 21))
-                .notes("Bring bread"),
-            |_| {},
-        )),
-    );
+    let mut device = Device::page(page("P").action(ask(
+        "Event",
+        add_event("Dinner", at(24, 19), at(24, 21)).notes("Bring bread"),
+        |_| {},
+    )));
     let action = device.find(Kind::Action, "Event");
     let ask = ask_node(&device, action);
     assert_eq!(
@@ -305,7 +292,7 @@ fn add_event_carries_title_start_end_and_notes() {
 #[test]
 fn a_long_text_and_many_files_cross_the_wire() {
     let long = "a".repeat(1 << 20);
-    let device = Device::page(page("P").action(ask("Share", share().text(long.clone()), |_| {})));
+    let device = Device::page(page("P").action(ask("Share", share(long.clone()), |_| {})));
     let action = device.find(Kind::Action, "Share");
     let node = ask_node(&device, action);
     assert_eq!(
@@ -444,7 +431,7 @@ fn files_are_deleted_when_the_page_is_gone() {
 fn a_wrong_shaped_answer_is_refused_and_its_files_deleted() {
     let file = scratch("wrong.txt", "hello");
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let mut device = Device::page(page("P").action(ask("Share", share().text("hello"), {
+    let mut device = Device::page(page("P").action(ask("Share", share("hello"), {
         let seen = Rc::clone(&seen);
         move |outcome| seen.borrow_mut().push(outcome)
     })));
@@ -466,7 +453,7 @@ fn a_wrong_shaped_answer_is_refused_and_its_files_deleted() {
 
     let single = scratch("single.txt", "hello");
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let mut device = Device::page(page("P").action(ask("Share", share().text("hello"), {
+    let mut device = Device::page(page("P").action(ask("Share", share("hello"), {
         let seen = Rc::clone(&seen);
         move |outcome| seen.borrow_mut().push(outcome)
     })));
@@ -535,19 +522,13 @@ fn every_request_maps_only_the_answer_it_asks_for() {
     let file = file("file.txt");
     let contact = contact();
     let place = place();
-    nothing(&share().text("hi").into());
+    nothing(&share("hi").into());
     nothing(&browse("https://example.com"));
     nothing(&compose_mail().to("a@b.c").into());
     nothing(&compose_message().to("+1").into());
     nothing(&show_contact(contact.clone()));
-    nothing(
-        &add_event()
-            .title("Dinner")
-            .start(at(24, 19))
-            .end(at(24, 21))
-            .into(),
-    );
-    nothing(&preview([file.clone()]));
+    nothing(&add_event("Dinner", at(24, 19), at(24, 21)).into());
+    nothing(&preview(file.clone(), []));
     nothing(&add_pass(file.clone()));
     nothing(&define("word"));
     nothing(&show_place(place.clone()));
