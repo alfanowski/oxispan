@@ -3,10 +3,9 @@ package dev.ferrux.asksignin
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.CancellationSignal
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
 import androidx.credentials.CredentialManager
 import androidx.credentials.CredentialManagerCallback
 import androidx.credentials.GetCredentialRequest
@@ -16,7 +15,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import dev.ferrux.AskAnswer
@@ -27,7 +26,6 @@ import dev.ferrux.AskSession
 import dev.ferrux.Module
 import dev.ferrux.Refusal
 import dev.ferrux.Registry
-import java.util.concurrent.Executor
 
 /** Registers Google sign-in through Credential Manager. */
 object AskSignIn : Module {
@@ -47,17 +45,13 @@ private fun signIn(nonce: String, session: AskSession, activity: ComponentActivi
         session.send(AskAnswer.Refused(Refusal.Unavailable))
         return
     }
-    val option = GetGoogleIdOption.Builder()
-        .setServerClientId(clientId)
+    val option = GetSignInWithGoogleOption.Builder(clientId)
         .setNonce(nonce)
-        .setFilterByAuthorizedAccounts(false)
-        .setAutoSelectEnabled(false)
         .build()
     val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
     val signal = CancellationSignal()
     session.onClose { signal.cancel() }
-    val main = Handler(Looper.getMainLooper())
-    val executor = Executor { command -> main.post(command) }
+    val executor = ContextCompat.getMainExecutor(activity)
     val manager = CredentialManager.create(activity.applicationContext)
     val callback = object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
         override fun onResult(result: GetCredentialResponse) {
@@ -69,27 +63,17 @@ private fun signIn(nonce: String, session: AskSession, activity: ComponentActivi
             }
             val google = try {
                 GoogleIdTokenCredential.createFrom(credential.data)
-            } catch (_: GoogleIdTokenParsingException) {
-                session.send(AskAnswer.Refused(Refusal.Failed))
-                return
-            } catch (_: Exception) {
-                // The credential data came from another process's provider.
-                session.send(AskAnswer.Refused(Refusal.Failed))
-                return
-            }
-            val id = google.id.takeIf { it.isNotBlank() }
-                ?: google.email?.takeIf { it.isNotBlank() }
-            if (id == null) {
-                session.send(AskAnswer.Refused(Refusal.Failed))
+            } catch (error: GoogleIdTokenParsingException) {
+                session.send(AskAnswer.failed(error))
                 return
             }
             session.send(
                 AskAnswer.Credential(
                     AskCredential(
-                        identifier = id,
+                        identifier = google.uniqueId,
                         name = google.displayName?.takeIf { it.isNotBlank() },
                         email = google.email?.takeIf { it.isNotBlank() },
-                        token = google.idToken.takeIf { it.isNotBlank() },
+                        token = google.idToken,
                         code = null,
                     ),
                 ),
@@ -102,15 +86,15 @@ private fun signIn(nonce: String, session: AskSession, activity: ComponentActivi
                 is GetCredentialProviderConfigurationException,
                 is GetCredentialUnsupportedException,
                 is NoCredentialException -> AskAnswer.Refused(Refusal.Unavailable)
-                else -> AskAnswer.Refused(Refusal.Failed)
+                else -> AskAnswer.failed(e)
             }
             session.send(answer)
         }
     }
     try {
         manager.getCredentialAsync(activity, request, signal, executor, callback)
-    } catch (_: Exception) {
-        session.send(AskAnswer.Refused(Refusal.Failed))
+    } catch (error: RuntimeException) {
+        session.send(AskAnswer.failed(error))
     }
 }
 
