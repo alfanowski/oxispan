@@ -459,6 +459,24 @@ final class PageController: UICollectionViewController, Owner {
         if node.kind == .action { view.deselectItem(at: path, animated: true) }
     }
 
+    /// A row's actions in a grid or a carousel, where there is no swipe.
+    override func collectionView(
+        _: UICollectionView,
+        contextMenuConfigurationForItemsAt indexPaths: [IndexPath],
+        point _: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard indexPaths.count == 1, let path = indexPaths.first,
+              let row = items.itemIdentifier(for: path).flatMap(renderer.node),
+              row.kind == .row, row.parent?.kind == .grid || row.parent?.kind == .carousel
+        else { return nil }
+        let actions = row.children.filter { $0.kind == .action && $0.props.enabled }
+        guard !actions.isEmpty else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            return UIMenu(children: actions.map { renderer.element(for: $0, in: self, source: { nil }) })
+        }
+    }
+
     // MARK: Sheet
 
     private func reconcileSheet() {
