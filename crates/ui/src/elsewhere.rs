@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use ferrux_protocol::Kind;
 
-use crate::components::SectionContent;
+use crate::components::{PageContent, PageFilling, SectionContent};
 use crate::host::{Describe, Host, Mounted};
 
 /// A component that only one system has, before it says what the other shows.
@@ -50,6 +50,9 @@ pub struct Native<T> {
 }
 
 impl<T: SectionContent> SectionContent for Native<T> {}
+
+impl<T: PageContent> PageContent for Native<T> {}
+impl<T: PageFilling> PageFilling for Native<T> {}
 
 impl<T: Describe> Describe for Native<T> {
     fn mount(&self, host: &Rc<Host>) -> Mounted {

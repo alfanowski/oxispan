@@ -24,7 +24,7 @@ pub(crate) fn search(query: &Signal<String>) -> Search {
 impl Describe for Search {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Search);
-        node.edit(&self.query);
+        node.edit_text(&self.query);
         node
     }
 }

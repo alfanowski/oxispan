@@ -41,7 +41,7 @@ impl Describe for Field {
         let mut node = host.create(Kind::Field);
         node.bind(&self.title, Prop::Title);
         node.set(Prop::Purpose(self.purpose));
-        node.edit(&self.text);
+        node.edit_text(&self.text);
         node
     }
 }

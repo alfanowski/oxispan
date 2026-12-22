@@ -61,11 +61,21 @@ impl Headless {
                     }
                 }
                 Prop::Tokens(tokens) => write!(f, " {tokens:?}")?,
+                Prop::Address(address) => write!(f, " at {address}")?,
+                Prop::Hosts(hosts) => write!(f, " inside {hosts:?}")?,
+                Prop::Persistent(true) => f.write_str(" persistent")?,
+                Prop::Playing(true) => f.write_str(" playing")?,
+                Prop::Coordinate(coordinate) => {
+                    write!(f, " @{},{}", coordinate.latitude(), coordinate.longitude())?;
+                }
+                Prop::Drawing { value, .. } => write!(f, " ({} bytes)", value.len())?,
                 Prop::Request(request) => write!(f, " ask#{}", request.tag())?,
                 Prop::Opens(false)
                 | Prop::Enabled(true)
                 | Prop::Badge(0)
-                | Prop::Refreshing(false) => {}
+                | Prop::Refreshing(false)
+                | Prop::Persistent(false)
+                | Prop::Playing(false) => {}
                 Prop::Component(name) => write!(f, " {name}")?,
                 Prop::Data(value) => write!(f, " {value}")?,
             }

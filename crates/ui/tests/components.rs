@@ -130,7 +130,11 @@ fn a_sheet_lives_as_long_as_its_subject() {
 fn tabs_open_from_either_side() {
     let open = Signal::new(0);
     let empty = Signal::new(Vec::<()>::new());
-    let place = |title: &str| stack(page(title), &empty, |()| unreachable!("nothing is pushed"));
+    let place = |title: &str| {
+        stack(page(title), &empty, |()| -> ferrux::Page<ferrux::Blank> {
+            unreachable!("nothing is pushed")
+        })
+    };
     let mut device = Device::launch(
         &tabs(&open).tab("Home", Symbol::Home, place("Welcome")).tab(
             "Search",

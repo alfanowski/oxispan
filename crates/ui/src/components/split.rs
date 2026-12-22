@@ -3,7 +3,8 @@ use std::rc::Rc;
 use ferrux_core::{Effect, Signal, untracked};
 use ferrux_protocol::{Event, Kind};
 
-use super::{Empty, Page};
+use super::Empty;
+use super::page::{Body, Page};
 use crate::host::{Describe, Host, Mount, Mounted};
 
 /// A page, and what it opens beside it.
@@ -13,14 +14,16 @@ pub struct Split(Box<Mount>);
 /// `open` beside it, and shows `empty` there while nothing is open.
 ///
 /// When the user goes back by hand, `open` follows.
-pub fn split<T>(
-    first: Page,
+pub fn split<T, S, P>(
+    first: Page<S>,
     open: &Signal<Option<T>>,
-    page: impl Fn(&T) -> Page + 'static,
+    page: impl Fn(&T) -> Page<P> + 'static,
     empty: Empty,
 ) -> Split
 where
     T: Clone + PartialEq + 'static,
+    S: Body + 'static,
+    P: Body + 'static,
 {
     let open = open.clone();
     let page = Rc::new(page);

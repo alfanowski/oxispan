@@ -161,7 +161,7 @@ fn a_component_on_a_page_shows_and_hears() {
     let mut app = App::launch(&stack(
         page("P").content(section().item(dial)),
         &nowhere,
-        |()| unreachable!("nothing is pushed"),
+        |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
     ));
     let mut screen = Headless::new();
     screen.apply(&app.turn().expect("it launches")).unwrap();

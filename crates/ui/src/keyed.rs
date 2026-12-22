@@ -1,179 +1,64 @@
-//! The keyed reconciliation that every collection shares.
+//! Keyed children: the reconciliation shared by collections and maps.
 
-use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind, NodeId, Op, Prop};
+use ferrux_core::untracked;
+use ferrux_protocol::{NodeId, Op, Prop};
 
-use crate::components::{Empty, Failed, Load, Row};
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Host, Mounted};
 use crate::order::staying;
 
-/// A keyed source of items, each described as a [`Row`].
-pub(crate) struct Keyed<T, K> {
-    source: Signal<Load<Vec<T>>>,
-    key: Rc<dyn Fn(&T) -> K>,
-    row: Rc<dyn Fn(&T) -> Row>,
+/// A value that mounts as one child node of a keyed collection and can replace
+/// the value that node shows.
+pub(crate) trait Value {
+    /// Creates the child node for this value.
+    fn mount(&self, host: &Rc<Host>) -> Mounted;
+    /// Turns `node`, which shows `previous`, into this value.
+    fn update(&self, node: &mut Mounted, previous: &Self);
 }
 
-/// A collection that can be asked for again, and whether that is under way.
-#[derive(Clone)]
-pub(crate) struct Refresh {
-    pub(crate) signal: Signal<bool>,
-    pub(crate) ask: Rc<dyn Fn()>,
-}
-
-impl<T, K> Clone for Keyed<T, K> {
-    fn clone(&self) -> Self {
-        Self {
-            source: self.source.clone(),
-            key: Rc::clone(&self.key),
-            row: Rc::clone(&self.row),
-        }
-    }
-}
-
-/// The items of `source`, told apart by `key` and shown through `row`.
-pub(crate) fn keyed<T, K>(
-    source: &Signal<Load<Vec<T>>>,
-    key: impl Fn(&T) -> K + 'static,
-    row: impl Fn(&T) -> Row + 'static,
-) -> Keyed<T, K> {
-    Keyed {
-        source: source.clone(),
-        key: Rc::new(key),
-        row: Rc::new(row),
-    }
-}
-
-impl<T, K> Keyed<T, K>
-where
-    T: Clone + PartialEq + 'static,
-    K: Clone + Eq + Hash + 'static,
-{
-    /// Creates a collection of `kind` whose rows follow `source`, with
-    /// `empty` and `failed` standing in when there are none to show.
-    pub(crate) fn mount(
-        &self,
-        host: &Rc<Host>,
-        kind: Kind,
-        empty: &Empty,
-        failed: &Failed,
-        refresh: Option<&Refresh>,
-    ) -> Mounted {
-        let mut node = host.create(kind);
-        if let Some(refresh) = refresh {
-            bind_refresh(&mut node, refresh);
-        }
-        let source = self.source.clone();
-        let (empty, failed) = (empty.clone(), failed.clone());
-        let mut rows = Rows {
-            host: Rc::clone(host),
-            collection: node.id,
-            key: Rc::clone(&self.key),
-            row: Rc::clone(&self.row),
-            entries: Vec::new(),
-        };
-        let mut stand_in: Option<(StandIn, Mounted)> = None;
-
-        node.keep(Effect::new(move || {
-            source.with(|load| {
-                let (wanted, items) = match load {
-                    Load::Loading => (Some(StandIn::Loading), &[][..]),
-                    Load::Failed => (Some(StandIn::Failed), &[][..]),
-                    Load::Ready(items) if items.is_empty() => (Some(StandIn::Empty), &[][..]),
-                    Load::Ready(items) => (None, &items[..]),
-                };
-                if stand_in.as_ref().map(|(shown, _)| *shown) != wanted
-                    && let Some((_, node)) = stand_in.take()
-                {
-                    node.remove();
-                }
-                rows.show(items);
-                if let (None, Some(wanted)) = (&stand_in, wanted) {
-                    let node = untracked(|| match wanted {
-                        StandIn::Loading => rows.host.create(Kind::Loading),
-                        StandIn::Empty => empty.mount(&rows.host),
-                        StandIn::Failed => failed.mount(&rows.host),
-                    });
-                    node.place(rows.collection, None);
-                    stand_in = Some((wanted, node));
-                }
-            });
-        }));
-        node
-    }
-}
-
-/// Keeps `Refreshing` equal to the signal, and always answers a pull with the
-/// value it has once the ask has run, even when it did not change.
-fn bind_refresh(node: &mut Mounted, refresh: &Refresh) {
-    let refreshing = refresh.signal.clone();
-    let ask = Rc::clone(&refresh.ask);
-    let shown = Rc::new(Cell::new(None::<bool>));
-    let (host, id) = (Rc::clone(node.host()), node.id);
-
-    node.listen({
-        let (host, refreshing, shown) = (Rc::clone(&host), refreshing.clone(), Rc::clone(&shown));
-        move |event| {
-            if matches!(event, Event::Refreshed { .. }) {
-                ask();
-                let value = untracked(|| refreshing.get());
-                host.push(Op::Set {
-                    id,
-                    prop: Prop::Refreshing(value),
-                });
-                shown.set(Some(value));
-            }
-        }
-    });
-    node.keep(Effect::new(move || {
-        let value = refreshing.get();
-        if shown.get() != Some(value) {
-            shown.set(Some(value));
-            host.push(Op::Set {
-                id,
-                prop: Prop::Refreshing(value),
-            });
-        }
-    }));
-}
-
-/// What a collection shows in place of its rows.
-#[derive(Clone, Copy, PartialEq)]
-enum StandIn {
-    Loading,
-    Empty,
-    Failed,
-}
-
-/// The rows on the screen.
-struct Rows<T, K> {
+/// The children of a keyed collection, matched by key.
+pub(crate) struct Keyed<T, K, V> {
     host: Rc<Host>,
-    collection: NodeId,
+    parent: NodeId,
     key: Rc<dyn Fn(&T) -> K>,
-    row: Rc<dyn Fn(&T) -> Row>,
-    entries: Vec<Entry<T, K>>,
+    build: Rc<dyn Fn(&T) -> V>,
+    entries: Vec<Entry<T, K, V>>,
 }
 
-struct Entry<T, K> {
+struct Entry<T, K, V> {
     key: K,
     item: T,
-    row: Row,
+    value: V,
     node: Mounted,
 }
 
-impl<T, K> Rows<T, K>
+impl<T, K, V> Keyed<T, K, V>
 where
     T: Clone + PartialEq,
     K: Clone + Eq + Hash,
+    V: Value,
 {
-    /// Turns the rows on the screen into those of `items`: removes, changes,
-    /// adds and moves only what it has to.
-    fn show(&mut self, items: &[T]) {
+    pub(crate) fn new(
+        host: Rc<Host>,
+        parent: NodeId,
+        key: Rc<dyn Fn(&T) -> K>,
+        build: Rc<dyn Fn(&T) -> V>,
+    ) -> Self {
+        Self {
+            host,
+            parent,
+            key,
+            build,
+            entries: Vec::new(),
+        }
+    }
+
+    /// Turns the children on the screen into those of `items`: removes,
+    /// changes, adds and moves only what it has to.
+    pub(crate) fn show(&mut self, items: &[T]) {
         let mut keys = HashSet::with_capacity(items.len());
         let wanted: Vec<(K, &T)> = items
             .iter()
@@ -207,29 +92,49 @@ where
         let mut above = None;
         for (entry, stays) in self.entries.iter().zip(staying(&previous)) {
             if !stays {
-                entry.node.place(self.collection, above);
+                entry.node.place(self.parent, above);
             }
             above = Some(entry.node.id);
         }
     }
 
-    fn add(&self, key: K, item: &T) -> Entry<T, K> {
-        let row = untracked(|| (self.row)(item));
+    fn add(&self, key: K, item: &T) -> Entry<T, K, V> {
+        let value = untracked(|| (self.build)(item));
+        let node = value.mount(&self.host);
         Entry {
             key,
             item: item.clone(),
-            node: row.mount(&self.host),
-            row,
+            value,
+            node,
         }
     }
 
-    fn refresh(&self, mut entry: Entry<T, K>, item: &T) -> Entry<T, K> {
+    fn refresh(&self, mut entry: Entry<T, K, V>, item: &T) -> Entry<T, K, V> {
         if entry.item != *item {
-            let row = untracked(|| (self.row)(item));
-            row.update(&mut entry.node, &entry.row);
-            entry.row = row;
+            let value = untracked(|| (self.build)(item));
+            value.update(&mut entry.node, &entry.value);
+            entry.value = value;
             entry.item = item.clone();
         }
         entry
+    }
+}
+
+/// Makes `node` say `current`, in place of the properties in `previous`.
+///
+/// A property that disappeared is cleared, and only the properties that
+/// differ are sent. A node has a bounded number of properties, so the pair of
+/// scans is a constant per changed node.
+pub(crate) fn update_props(node: &Mounted, previous: &[Prop], current: &[Prop]) {
+    for prop in previous {
+        let key = prop.key();
+        if current.iter().all(|new| new.key() != key) {
+            node.host().push(Op::Clear { id: node.id, key });
+        }
+    }
+    for prop in current {
+        if !previous.contains(prop) {
+            node.set(prop.clone());
+        }
     }
 }
