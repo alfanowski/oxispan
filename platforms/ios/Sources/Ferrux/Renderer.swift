@@ -5,10 +5,14 @@ import UIKit
 final class Renderer: Owner {
     private let window: UIWindow
     private let tree = Tree()
+    private let registry: Registry
+    /// The ask screens open now, by the node that asked for them.
+    private var asks: [NodeId: AskSession] = [:]
     private var core: Core?
 
-    init(window: UIWindow) {
+    init(window: UIWindow, modules: [any Module.Type]) {
         self.window = window
+        registry = Registry(modules: modules)
         AskFiles.reset()
         tree.root.owner = self
         core = Core { [weak self] batch in self?.tree.apply(batch) }
@@ -37,17 +41,24 @@ final class Renderer: Owner {
     /// Does `action`, after its question if it has one.
     func perform(_ action: Node, from controller: UIViewController, source: (any UIPopoverPresentationControllerSourceItem)?) {
         let id = action.id
-        if let ask = action.child(.ask), let request = ask.props.request {
-            let present: @MainActor () -> Void = { [weak self, weak controller] in
-                guard let self, let controller else { return }
-                self.ask(ask, request, from: controller, source: source)
+        if let ask = action.child(.ask) {
+            guard asks[ask.id] == nil else { return }
+            if let request = ask.props.request {
+                let present: @MainActor () -> Void = { [weak self, weak controller] in
+                    guard let self else { return }
+                    guard let controller else {
+                        self.send(.answered(ask.id, .refused(.unavailable)))
+                        return
+                    }
+                    self.ask(ask, request, from: controller, source: source)
+                }
+                if let question = action.child(.confirm) {
+                    confirm(question, action: action, from: controller, source: source, then: present)
+                } else {
+                    present()
+                }
+                return
             }
-            if let question = action.child(.confirm) {
-                confirm(question, action: action, from: controller, source: source, then: present)
-            } else {
-                present()
-            }
-            return
         }
         let done: @MainActor () -> Void = { [weak self] in
             guard let self else { return }
@@ -72,11 +83,8 @@ final class Renderer: Owner {
             message: question.props.detail,
             preferredStyle: source == nil ? .alert : .actionSheet
         )
-        let continuation = Continuation(then)
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in
-            controller.dismiss(animated: true) { continuation.run() }
-        })
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in then() })
         alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel))
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
@@ -89,21 +97,25 @@ final class Renderer: Owner {
         from controller: UIViewController,
         source: (any UIPopoverPresentationControllerSourceItem)?
     ) {
-        guard let presenter = AskRegistry.presenter(for: request) else {
-            send(.answered(ask.id, .refused(.unavailable)))
-            return
-        }
         let id = ask.id
-        presenter.present(request, from: controller, source: source) { [weak self] answer in
+        guard asks[id] == nil else { return }
+        let session = AskSession(request, source: source) { [weak self] answer in
+            self?.asks[id] = nil
             self?.send(.answered(id, answer))
         }
+        asks[id] = session
+        guard let screen = registry.screen(for: request) else {
+            session.send(.refused(.unavailable))
+            return
+        }
+        screen(session, controller)
     }
 
     /// The system control for an asking action, when its presenter requires
     /// one of its own, such as the Apple sign-in button.
     func askControl(for action: Node, run: @escaping @MainActor () -> Void) -> UIControl? {
         guard let ask = action.child(.ask), let request = ask.props.request else { return nil }
-        return AskRegistry.control(for: request, run: run)
+        return registry.control(for: request, run: run)
     }
 
     /// The system's own form of `node`, an action or a menu.
@@ -125,16 +137,6 @@ final class Renderer: Owner {
     func elements(of menu: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> [UIMenuElement] {
         menu.children.map { element(for: $0, in: controller, source: source) }
     }
-}
-
-/// Carries a main-actor continuation across UIKit's sendable callbacks.
-@MainActor
-private final class Continuation: @unchecked Sendable {
-    private let body: @MainActor () -> Void
-
-    init(_ body: @escaping @MainActor () -> Void) { self.body = body }
-
-    func run() { body() }
 }
 
 /// The few words that are the renderer's own, translated by the system.

@@ -5,33 +5,26 @@ import UniformTypeIdentifiers
 
 /// Registers the system media picker.
 @MainActor
-public enum AskPhotos {
-    public static func install() {
-        AskRegistry.register(.pickMedia, PhotosPresenter())
+public enum AskPhotos: Module {
+    public static func register(in registry: Registry) {
+        registry.register(PhotosPresenter())
     }
 }
 
 @MainActor
 private final class PhotosPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
-        guard case let .pickMedia(limit) = request else {
-            session.send(.refused(.unavailable))
-            return
+    func screen(for request: AskRequest) -> AskScreen? {
+        guard case let .pickMedia(limit) = request else { return nil }
+        return { session, controller in
+            var configuration = PHPickerConfiguration()
+            configuration.filter = .any(of: [.images, .videos])
+            configuration.selectionLimit = Int(limit)
+            let picker = PHPickerViewController(configuration: configuration)
+            let coordinator = PhotosCoordinator(session: session)
+            picker.delegate = coordinator
+            session.hold(coordinator)
+            session.present(picker, from: controller)
         }
-        var configuration = PHPickerConfiguration()
-        configuration.filter = .any(of: [.images, .videos])
-        configuration.selectionLimit = Int(limit)
-        let picker = PHPickerViewController(configuration: configuration)
-        let coordinator = PhotosCoordinator(session: session)
-        picker.delegate = coordinator
-        AskHold.keep(coordinator, on: picker)
-        controller.present(picker, animated: true)
     }
 }
 
@@ -49,6 +42,7 @@ private final class PhotosCoordinator: NSObject, PHPickerViewControllerDelegate 
             session.send(.cancelled)
             return
         }
+        let session = session
         Task { @MainActor in
             var files: [AskFile] = []
             for result in results {

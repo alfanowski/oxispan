@@ -18,6 +18,13 @@ class ItemCell: UICollectionViewListCell {
         content.secondaryText = props.detail
         content.image = props.symbol?.image
         if node.kind == .action {
+            if let renderer, let control = renderer.askControl(for: node, run: { [weak self] in
+                guard let self, let node = self.node, let renderer = self.renderer, let controller = self.enclosingController else { return }
+                renderer.perform(node, from: controller, source: nil)
+            }) {
+                show(props.title, with: control)
+                return
+            }
             content.textProperties.color =
                 !props.enabled ? .tertiaryLabel : props.role == .destructive ? .systemRed : .tintColor
             accessibilityTraits.insert(.button)
@@ -26,6 +33,16 @@ class ItemCell: UICollectionViewListCell {
         }
         contentConfiguration = content
         accessories = props.opens ? [.disclosureIndicator()] : []
+    }
+
+    /// The controller that owns the screen this item is in.
+    var enclosingController: UIViewController? {
+        var current = node?.parent
+        while let candidate = current {
+            if let owner = candidate.owner as? UIViewController { return owner }
+            current = candidate.parent
+        }
+        return nil
     }
 
     /// Its title, with `control` at the trailing edge.
@@ -122,10 +139,6 @@ final class MenuCell: ItemCell {
         }
         button.sizeToFit()
         show(props.title, with: button)
-    }
-
-    private var enclosingController: UIViewController? {
-        node?.parent?.parent?.owner as? UIViewController
     }
 }
 

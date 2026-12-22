@@ -4,37 +4,31 @@ import UIKit
 
 /// Registers the place card and street view.
 @MainActor
-public enum AskMap {
-    public static func install() {
-        let presenter = MapPresenter()
-        AskRegistry.register(.showPlace, presenter)
-        AskRegistry.register(.lookAround, presenter)
+public enum AskMap: Module {
+    public static func register(in registry: Registry) {
+        registry.register(MapPresenter())
     }
 }
 
 @MainActor
 private final class MapPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
+    func screen(for request: AskRequest) -> AskScreen? {
         switch request {
         case let .showPlace(place):
-            showPlace(place, session, from: controller)
+            return { session, controller in Self.showPlace(place, session, from: controller) }
         case let .lookAround(place):
-            let coordinator = LookAroundCoordinator(session: session)
-            Task { @MainActor in
-                await coordinator.run(place, from: controller)
+            return { session, controller in
+                let coordinator = LookAroundCoordinator(session: session)
+                Task { @MainActor in
+                    await coordinator.run(place, from: controller)
+                }
             }
         default:
-            session.send(.refused(.unavailable))
+            return nil
         }
     }
 
-    private func showPlace(_ place: AskPlace, _ session: AskSession, from controller: UIViewController) {
+    private static func showPlace(_ place: AskPlace, _ session: AskSession, from controller: UIViewController) {
         let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(
             latitude: place.latitude,
             longitude: place.longitude
@@ -43,14 +37,13 @@ private final class MapPresenter: AskPresenting {
         let detail = MKMapItemDetailViewController(mapItem: item)
         let coordinator = PlaceCoordinator(session: session)
         detail.delegate = coordinator
-        AskHold.keep(coordinator, on: detail)
-        controller.present(detail, animated: true)
-        detail.presentationController?.delegate = coordinator
+        session.hold(coordinator)
+        session.present(detail, from: controller)
     }
 }
 
 @MainActor
-private final class PlaceCoordinator: NSObject, MKMapItemDetailViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
+private final class PlaceCoordinator: NSObject, MKMapItemDetailViewControllerDelegate {
     private let session: AskSession
 
     init(session: AskSession) {
@@ -61,14 +54,10 @@ private final class PlaceCoordinator: NSObject, MKMapItemDetailViewControllerDel
         let session = session
         controller.dismiss(animated: true) { session.send(.nothing) }
     }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
-        session.send(.nothing)
-    }
 }
 
 @MainActor
-private final class LookAroundCoordinator: NSObject, UIAdaptivePresentationControllerDelegate {
+private final class LookAroundCoordinator: NSObject {
     private let session: AskSession
 
     init(session: AskSession) {
@@ -86,6 +75,7 @@ private final class LookAroundCoordinator: NSObject, UIAdaptivePresentationContr
         } catch {
             scene = nil
         }
+        guard !session.isFinished else { return }
         guard let scene else {
             session.send(.refused(.unavailable))
             return
@@ -98,17 +88,12 @@ private final class LookAroundCoordinator: NSObject, UIAdaptivePresentationContr
         let session = session
         look.navigationItem.rightBarButtonItem = UIBarButtonItem(
             systemItem: .close,
-            primaryAction: UIAction { [weak look, session] _ in
+            primaryAction: UIAction { [weak look] _ in
                 look?.dismiss(animated: true) { session.send(.nothing) }
             }
         )
         let nav = UINavigationController(rootViewController: look)
-        AskHold.keep(self, on: nav)
-        controller.present(nav, animated: true)
-        nav.presentationController?.delegate = self
-    }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
-        session.send(.nothing)
+        session.hold(self)
+        session.present(nav, from: controller)
     }
 }

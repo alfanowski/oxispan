@@ -1,4 +1,3 @@
-import ObjectiveC
 import UIKit
 import os
 
@@ -26,9 +25,12 @@ public struct AskFile: Equatable, Sendable {
 public struct AskContact: Equatable, Sendable {
     public let identifier: String
     public let name: String
+    public let phoneNumbers: [String]
+    public let addresses: [String]
 
-    public init(identifier: String, name: String) {
+    public init(identifier: String, name: String, phoneNumbers: [String], addresses: [String]) {
         (self.identifier, self.name) = (identifier, name)
+        (self.phoneNumbers, self.addresses) = (phoneNumbers, addresses)
     }
 }
 
@@ -43,40 +45,32 @@ public struct AskPlace: Equatable, Sendable {
     }
 }
 
+/// A day and a time of day, with no time zone.
+public struct AskDateTime: Equatable, Sendable {
+    public let year: Int
+    public let month: Int
+    public let day: Int
+    public let hour: Int
+    public let minute: Int
+
+    public init(year: Int, month: Int, day: Int, hour: Int, minute: Int) {
+        (self.year, self.month, self.day) = (year, month, day)
+        (self.hour, self.minute) = (hour, minute)
+    }
+}
+
 /// What a sign-in gave back.
 public struct AskCredential: Equatable, Sendable {
     public let identifier: String
     public let name: String?
     public let email: String?
     public let token: String?
+    public let code: String?
 
-    public init(identifier: String, name: String?, email: String?, token: String?) {
-        (self.identifier, self.name, self.email, self.token) = (identifier, name, email, token)
+    public init(identifier: String, name: String?, email: String?, token: String?, code: String?) {
+        (self.identifier, self.name, self.email) = (identifier, name, email)
+        (self.token, self.code) = (token, code)
     }
-}
-
-/// The request tags on the wire, in `crates/protocol/src/ask.rs` order.
-public enum AskKind: UInt8, Sendable {
-    case share = 0
-    case browse
-    case pickMedia
-    case takePhoto
-    case pickFile
-    case scan
-    case composeMail
-    case composeMessage
-    case pickContact
-    case showContact
-    case addEvent
-    case preview
-    case signIn
-    case pay
-    case addPass
-    case define
-    case currentLocation
-    case editVideo
-    case showPlace
-    case lookAround
 }
 
 /// What an action asks the system to show.
@@ -91,47 +85,22 @@ public enum AskRequest: Equatable, Sendable {
     case composeMessage(to: [String], body: String?)
     case pickContact
     case showContact(AskContact)
-    case addEvent
+    case addEvent(title: String, start: AskDateTime, end: AskDateTime, notes: String?)
     case preview(files: [AskFile])
-    case signIn
-    case pay(merchant: String, label: String, amount: Double, currency: String)
+    case signIn(nonce: String)
     case addPass(AskFile)
     case define(term: String)
     case currentLocation
     case editVideo(AskFile)
     case showPlace(AskPlace)
     case lookAround(AskPlace)
-
-    public var kind: AskKind {
-        switch self {
-        case .share: .share
-        case .browse: .browse
-        case .pickMedia: .pickMedia
-        case .takePhoto: .takePhoto
-        case .pickFile: .pickFile
-        case .scan: .scan
-        case .composeMail: .composeMail
-        case .composeMessage: .composeMessage
-        case .pickContact: .pickContact
-        case .showContact: .showContact
-        case .addEvent: .addEvent
-        case .preview: .preview
-        case .signIn: .signIn
-        case .pay: .pay
-        case .addPass: .addPass
-        case .define: .define
-        case .currentLocation: .currentLocation
-        case .editVideo: .editVideo
-        case .showPlace: .showPlace
-        case .lookAround: .lookAround
-        }
-    }
 }
 
 /// What came back from a system screen.
 public enum AskAnswer: Equatable, Sendable {
     case nothing
     case files([AskFile])
+    case file(AskFile)
     case contact(AskContact)
     case place(AskPlace)
     case credential(AskCredential)
@@ -139,33 +108,14 @@ public enum AskAnswer: Equatable, Sendable {
     case refused(Refusal)
 }
 
-/// Limits shared with the optional presenters.
-public enum AskLimits {
-    /// The most files one answer may carry.
-    public static let files = 32
-}
+/// What a module does to present one of its system screens.
+public typealias AskScreen = @MainActor (AskSession, UIViewController) -> Void
 
-/// The wire bounds, matching `crates/protocol/src/ask.rs`.
-enum AskBounds {
-    static let files = AskLimits.files
-    static let recipients = 32
-    static let text = 64 * 1024
-    static let short = 1024
-    static let path = 4096
-    static let type = 255
-    static let token = 8192
-}
-
-/// A family of system screens, registered by an optional Ferrux product.
+/// A family of system screens, registered into the renderer's registry.
 @MainActor
 public protocol AskPresenting: AnyObject {
-    /// Presents the system's screen for `request`, calling `answer` once.
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    )
+    /// The screen this module shows for `request`, or `nil` when it has none.
+    func screen(for request: AskRequest) -> AskScreen?
 
     /// An alternative control for the action, when the system requires one.
     func control(for request: AskRequest, run: @escaping @MainActor () -> Void) -> UIControl?
@@ -175,58 +125,48 @@ public extension AskPresenting {
     func control(for _: AskRequest, run _: @escaping @MainActor () -> Void) -> UIControl? { nil }
 }
 
-/// Who can present which request. Core knows only this shape.
+/// One open system screen, owned by the renderer from the tap to the answer.
 @MainActor
-public enum AskRegistry {
-    private static var presenters: [AskKind: any AskPresenting] = [:]
-
-    public static func register(_ kind: AskKind, _ presenter: any AskPresenting) {
-        presenters[kind] = presenter
-    }
-
-    public static func presenter(for request: AskRequest) -> (any AskPresenting)? {
-        presenters[request.kind]
-    }
-
-    public static func control(
-        for request: AskRequest,
-        run: @escaping @MainActor () -> Void
-    ) -> UIControl? {
-        presenters[request.kind]?.control(for: request, run: run)
-    }
-}
-
-/// One open system screen, and the one answer it may send.
-@MainActor
-public final class AskSession {
+public final class AskSession: NSObject, @MainActor UIAdaptivePresentationControllerDelegate {
     public let request: AskRequest
     public let source: (any UIPopoverPresentationControllerSourceItem)?
-    private var answer: (@MainActor (AskAnswer) -> Void)?
+    private var finish: (@MainActor (AskAnswer) -> Void)?
+    private var held: [AnyObject] = []
 
     public init(
         _ request: AskRequest,
         source: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
+        finish: @escaping @MainActor (AskAnswer) -> Void
     ) {
-        (self.request, self.source, self.answer) = (request, source, answer)
+        (self.request, self.source, self.finish) = (request, source, finish)
     }
 
-    public var isFinished: Bool { answer == nil }
+    public var isFinished: Bool { finish == nil }
+
+    /// Keeps a coordinator alive for as long as its screen is up.
+    public func hold(_ object: AnyObject) {
+        held.append(object)
+    }
+
+    /// Shows `screen` over `host`, or refuses when `host` already presents.
+    public func present(_ screen: UIViewController, from host: UIViewController) {
+        guard host.presentedViewController == nil else {
+            send(.refused(.unavailable))
+            return
+        }
+        host.present(screen, animated: true)
+        screen.presentationController?.delegate = self
+    }
 
     public func send(_ answer: AskAnswer) {
-        guard let finish = self.answer else { return }
-        self.answer = nil
+        guard let finish else { return }
+        self.finish = nil
         finish(answer)
+        held.removeAll()
     }
-}
 
-/// Keeps a presenter's coordinator alive for as long as its screen is up.
-@MainActor
-public enum AskHold {
-    private static let key = UnsafeMutablePointer<UInt8>.allocate(capacity: 1)
-
-    public static func keep(_ object: AnyObject, on controller: UIViewController) {
-        objc_setAssociatedObject(controller, key, object, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    public func presentationControllerDidDismiss(_: UIPresentationController) {
+        send(.cancelled)
     }
 }
 
@@ -242,7 +182,7 @@ public enum AskUsage {
             return true
         }
         logger.error(
-            "Ferrux: \(String(describing: request.kind), privacy: .public) needs \(key, privacy: .public) in Info.plist; answering Refused(Unavailable)."
+            "Ferrux: \(String(describing: request), privacy: .public) needs \(key, privacy: .public) in Info.plist; answering Refused(Unavailable)."
         )
         return false
     }

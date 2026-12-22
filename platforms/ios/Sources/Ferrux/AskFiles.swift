@@ -33,28 +33,41 @@ public enum AskFiles {
 
     /// Copies `source` into the directory, with its original name kept aside.
     public static func copy(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
+        try adopt(source, contentType: contentType, name: name, moving: false)
+    }
+
+    /// Takes a copy the system already made for us into the directory.
+    public static func move(_ source: URL, contentType: String, name: String? = nil) throws -> AskFile {
+        try adopt(source, contentType: contentType, name: name, moving: true)
+    }
+
+    private static func adopt(_ source: URL, contentType: String, name: String?, moving: Bool) throws -> AskFile {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let original = (name ?? source.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
-        let kept = original.isEmpty ? "file" : original
+        let trimmed = (name ?? source.lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = trimmed.isEmpty ? "file" : trimmed
         let ext = source.pathExtension
         let stored = UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
         let destination = directory.appendingPathComponent(stored)
         do {
-            try manager.copyItem(at: source, to: destination)
+            if moving {
+                try manager.moveItem(at: source, to: destination)
+            } else {
+                try manager.copyItem(at: source, to: destination)
+            }
         } catch {
             try? manager.removeItem(at: destination)
             throw error
         }
-        return AskFile(path: destination.path, contentType: contentType, name: kept)
+        return AskFile(path: destination.path, contentType: contentType, name: original)
     }
 
     /// Writes `data` as a new copy in the directory.
     public static func write(_ data: Data, contentType: String, name: String) throws -> AskFile {
         let manager = FileManager.default
         try manager.createDirectory(at: directory, withIntermediateDirectories: true)
-        let kept = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let original = kept.isEmpty ? "file" : kept
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let original = trimmed.isEmpty ? "file" : trimmed
         let ext = (original as NSString).pathExtension
         let stored = UUID().uuidString + (ext.isEmpty ? "" : "." + ext)
         let destination = directory.appendingPathComponent(stored)
@@ -81,8 +94,13 @@ public enum AskFiles {
 
     /// Removes the copies an answer carries.
     public static func discard(_ answer: AskAnswer) {
-        if case let .files(files) = answer {
+        switch answer {
+        case .files(let files):
             for file in files { remove(file) }
+        case .file(let file):
+            remove(file)
+        default:
+            break
         }
     }
 }

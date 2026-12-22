@@ -4,40 +4,35 @@ import UIKit
 
 /// Registers the system browser.
 @MainActor
-public enum AskSafari {
-    public static func install() {
-        AskRegistry.register(.browse, SafariPresenter())
+public enum AskSafari: Module {
+    public static func register(in registry: Registry) {
+        registry.register(SafariPresenter())
     }
 }
 
 @MainActor
 private final class SafariPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
-        guard case let .browse(address) = request,
-              let url = URL(string: address),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https"
-        else {
-            session.send(.refused(.failed))
-            return
+    func screen(for request: AskRequest) -> AskScreen? {
+        guard case let .browse(address) = request else { return nil }
+        return { session, controller in
+            guard let url = URL(string: address),
+                  let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https"
+            else {
+                session.send(.refused(.failed))
+                return
+            }
+            let browser = SFSafariViewController(url: url)
+            let coordinator = SafariCoordinator(session: session)
+            browser.delegate = coordinator
+            session.hold(coordinator)
+            session.present(browser, from: controller)
         }
-        let browser = SFSafariViewController(url: url)
-        let coordinator = SafariCoordinator(session: session)
-        browser.delegate = coordinator
-        AskHold.keep(coordinator, on: browser)
-        controller.present(browser, animated: true)
-        browser.presentationController?.delegate = coordinator
     }
 }
 
 @MainActor
-private final class SafariCoordinator: NSObject, @MainActor SFSafariViewControllerDelegate, @MainActor UIAdaptivePresentationControllerDelegate {
+private final class SafariCoordinator: NSObject, @MainActor SFSafariViewControllerDelegate {
     private let session: AskSession
 
     init(session: AskSession) {
@@ -45,10 +40,6 @@ private final class SafariCoordinator: NSObject, @MainActor SFSafariViewControll
     }
 
     func safariViewControllerDidFinish(_: SFSafariViewController) {
-        session.send(.nothing)
-    }
-
-    func presentationControllerDidDismiss(_: UIPresentationController) {
         session.send(.nothing)
     }
 }

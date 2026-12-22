@@ -5,33 +5,44 @@ import UIKit
 
 /// Registers the system event editor.
 @MainActor
-public enum AskEvents {
-    public static func install() {
-        AskRegistry.register(.addEvent, EventsPresenter())
+public enum AskEvents: Module {
+    public static func register(in registry: Registry) {
+        registry.register(EventsPresenter())
     }
 }
 
 @MainActor
 private final class EventsPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
-        guard case .addEvent = request else {
-            session.send(.refused(.unavailable))
-            return
+    func screen(for request: AskRequest) -> AskScreen? {
+        guard case let .addEvent(title, start, end, notes) = request else { return nil }
+        return { session, controller in
+            guard let startDate = Self.date(start), let endDate = Self.date(end) else {
+                session.send(.refused(.failed))
+                return
+            }
+            let store = EKEventStore()
+            let editor = EKEventEditViewController()
+            editor.eventStore = store
+            let event = EKEvent(eventStore: store)
+            event.title = title
+            event.startDate = startDate
+            event.endDate = endDate
+            event.notes = notes
+            editor.event = event
+            let coordinator = EventCoordinator(session: session)
+            editor.editViewDelegate = coordinator
+            session.hold(coordinator)
+            session.present(editor, from: controller)
         }
-        let store = EKEventStore()
-        let editor = EKEventEditViewController()
-        editor.eventStore = store
-        editor.event = EKEvent(eventStore: store)
-        let coordinator = EventCoordinator(session: session)
-        editor.editViewDelegate = coordinator
-        AskHold.keep(coordinator, on: editor)
-        controller.present(editor, animated: true)
+    }
+
+    private static func date(_ when: AskDateTime) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar.date(from: DateComponents(
+            year: when.year, month: when.month, day: when.day,
+            hour: when.hour, minute: when.minute
+        ))
     }
 }
 

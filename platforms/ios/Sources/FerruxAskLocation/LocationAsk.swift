@@ -4,38 +4,35 @@ import UIKit
 
 /// Registers the one-shot location request.
 @MainActor
-public enum AskLocation {
-    public static func install() {
-        AskRegistry.register(.currentLocation, LocationPresenter())
+public enum AskLocation: Module {
+    public static func register(in registry: Registry) {
+        registry.register(LocationPresenter())
     }
 }
 
 @MainActor
 private final class LocationPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
-        guard case .currentLocation = request else {
-            session.send(.refused(.unavailable))
-            return
+    func screen(for request: AskRequest) -> AskScreen? {
+        guard case .currentLocation = request else { return nil }
+        return { session, _ in
+            guard AskUsage.allowed("NSLocationWhenInUseUsageDescription", for: request) else {
+                session.send(.refused(.unavailable))
+                return
+            }
+            Task { @MainActor in
+                let enabled = await Task.detached { CLLocationManager.locationServicesEnabled() }.value
+                guard !session.isFinished else { return }
+                guard enabled else {
+                    session.send(.refused(.unavailable))
+                    return
+                }
+                let manager = CLLocationManager()
+                let coordinator = LocationCoordinator(session: session, manager: manager)
+                manager.delegate = coordinator
+                session.hold(coordinator)
+                coordinator.start()
+            }
         }
-        guard AskUsage.allowed("NSLocationWhenInUseUsageDescription", for: request) else {
-            session.send(.refused(.unavailable))
-            return
-        }
-        guard CLLocationManager.locationServicesEnabled() else {
-            session.send(.refused(.unavailable))
-            return
-        }
-        let manager = CLLocationManager()
-        let coordinator = LocationCoordinator(session: session, manager: manager)
-        manager.delegate = coordinator
-        AskHold.keep(coordinator, on: controller)
-        coordinator.start()
     }
 }
 

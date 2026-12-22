@@ -9,6 +9,9 @@
 /// @main final class NotesApp: FerruxApp {}
 /// ```
 open class FerruxApp: UIResponder, UIApplicationDelegate {
+    /// The optional frameworks this app links and shows.
+    open var modules: [any Module.Type] { [] }
+
     open func application(
         _: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
@@ -23,7 +26,8 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
-        renderer = Renderer(window: UIWindow(windowScene: scene))
+        let modules = (UIApplication.shared.delegate as? FerruxApp)?.modules ?? []
+        renderer = Renderer(window: UIWindow(windowScene: scene), modules: modules)
     }
 
     func sceneDidDisconnect(_: UIScene) { renderer = nil }

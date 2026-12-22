@@ -2,7 +2,7 @@ import UIKit
 
 // The numbers are those of crates/protocol/src/vocabulary.rs and prop.rs.
 
-enum Kind: UInt8 {
+public enum Kind: UInt8, Sendable {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
     case ask = 60

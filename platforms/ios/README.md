@@ -24,7 +24,8 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `Renderer` | Gives each screen its controller, and does what an action asks |
 | `TabsController`, `StackController`, `PageController` | One controller for each kind of screen |
 | `Cells` | One cell for each kind of item |
-| `Ask`, `AskFiles` | The ask shape, its registry, usage checks and file copies |
+| `Ask`, `AskFiles`, `Registry` | The ask shape, its files, and the one registration modules use |
+| `AskUIKit` | The system screens that need only UIKit, in the core target |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
@@ -50,64 +51,45 @@ The page says what it means, and the place decides the rest:
 
 ## Asking the system
 
-The `Ferrux` target knows only the request shape, the `AskRegistry`, the usage check and the
-file directory. Every system family is its own optional product, so an app that does not ask
-for photos does not link PhotosUI, PassKit, Contacts, EventKit and the rest:
+The `Ferrux` target knows the request and answer shapes, the `Registry`, the usage check, the
+file directory and the screens that need only UIKit (`share`, `take_photo`, `pick_file`,
+`edit_video`, `define`), because UIKit is always linked. Every other system family is its own
+optional product, so an app that does not ask for photos does not link PhotosUI, PassKit,
+Contacts, EventKit and the rest:
 
 | Product | Requests | Framework |
 | --- | --- | --- |
-| `FerruxAskUIKit` | `share`, `take_photo`, `pick_file`, `edit_video`, `define` | UIKit |
 | `FerruxAskSafari` | `browse` | SafariServices |
 | `FerruxAskPhotos` | `pick_media` | PhotosUI |
 | `FerruxAskVision` | `scan` | VisionKit |
 | `FerruxAskMessages` | `compose_mail`, `compose_message` | MessageUI |
 | `FerruxAskSignIn` | `sign_in` | AuthenticationServices |
-| `FerruxAskPasses` | `pay`, `add_pass` | PassKit |
+| `FerruxAskPasses` | `add_pass` | PassKit |
 | `FerruxAskLocation` | `current_location` | CoreLocation |
 | `FerruxAskContacts` | `pick_contact`, `show_contact` | Contacts, ContactsUI |
 | `FerruxAskEvents` | `add_event` | EventKit, EventKitUI |
 | `FerruxAskMap` | `show_place`, `look_around` | MapKit |
 | `FerruxAskPreview` | `preview` | QuickLook |
 
-An app that wants a family adds that product to its target and calls its `install()` once,
-before a page can ask for it:
+Each module conforms to `Module` and registers into the renderer's own `Registry`. An app names
+the modules it links on `FerruxApp`; there is no global state:
 
 ```swift
 import Ferrux
 import FerruxAskPhotos
 
 @main final class NotesApp: FerruxApp {
-    override init() {
-        AskPhotos.install()
-        super.init()
-    }
+    override var modules: [any Module.Type] { [AskPhotos.self] }
 }
 ```
 
-A request whose family is not linked answers `Refused(Unavailable)` without presenting
-anything. Before presenting a screen that needs a usage description, the presenter checks
-`Info.plist`; when the key is missing or empty it logs the precise key and request, and answers
-`Refused(Unavailable)` instead of letting the system crash the app.
+The renderer asks each module in turn whether it has a screen for a request; a module answers
+`nil` when it does not. A request whose family is not linked answers `Refused(Unavailable)`
+without presenting anything. Before presenting a screen that needs a usage description, the
+presenter checks `Info.plist`; when the key is missing or empty it logs the precise key and
+request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
 
-The `Ferrux` module is type-checked first into a temporary `.swiftmodule`; each optional family
-is then checked against it:
-
-```sh
-set -e
-tmp=$(mktemp -d)
-xcrun --sdk iphonesimulator swiftc -emit-module -emit-module-path "$tmp/Ferrux.swiftmodule" \
-  -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name Ferrux \
-  -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
-for target in FerruxAskUIKit FerruxAskSafari FerruxAskPhotos FerruxAskVision \
-  FerruxAskMessages FerruxAskSignIn FerruxAskPasses FerruxAskLocation \
-  FerruxAskContacts FerruxAskEvents FerruxAskMap FerruxAskPreview; do
-  xcrun --sdk iphonesimulator swiftc -typecheck \
-    -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name "$target" \
-    -I platforms/ios/Sources/CFerrux -I "$tmp" \
-    "platforms/ios/Sources/$target/"*.swift
-done
-rm -rf "$tmp"
-```
+Run `tools/typecheck-ios` to type-check the core target and every optional target.
 
 ## Checked
 

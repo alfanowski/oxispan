@@ -4,50 +4,47 @@ import UIKit
 
 /// Registers the system mail and message composers.
 @MainActor
-public enum AskMessages {
-    public static func install() {
-        let presenter = MessagesPresenter()
-        AskRegistry.register(.composeMail, presenter)
-        AskRegistry.register(.composeMessage, presenter)
+public enum AskMessages: Module {
+    public static func register(in registry: Registry) {
+        registry.register(MessagesPresenter())
     }
 }
 
 @MainActor
 private final class MessagesPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
-        let coordinator = MessagesCoordinator(session: session)
+    func screen(for request: AskRequest) -> AskScreen? {
         switch request {
         case let .composeMail(to, subject, body):
-            guard MFMailComposeViewController.canSendMail() else {
-                session.send(.refused(.unavailable))
-                return
+            return { session, controller in
+                guard MFMailComposeViewController.canSendMail() else {
+                    session.send(.refused(.unavailable))
+                    return
+                }
+                let composer = MFMailComposeViewController()
+                let coordinator = MessagesCoordinator(session: session)
+                composer.mailComposeDelegate = coordinator
+                composer.setToRecipients(to)
+                if let subject { composer.setSubject(subject) }
+                if let body { composer.setMessageBody(body, isHTML: false) }
+                session.hold(coordinator)
+                session.present(composer, from: controller)
             }
-            let composer = MFMailComposeViewController()
-            composer.mailComposeDelegate = coordinator
-            composer.setToRecipients(to)
-            if let subject { composer.setSubject(subject) }
-            if let body { composer.setMessageBody(body, isHTML: false) }
-            AskHold.keep(coordinator, on: composer)
-            controller.present(composer, animated: true)
         case let .composeMessage(to, body):
-            guard MFMessageComposeViewController.canSendText() else {
-                session.send(.refused(.unavailable))
-                return
+            return { session, controller in
+                guard MFMessageComposeViewController.canSendText() else {
+                    session.send(.refused(.unavailable))
+                    return
+                }
+                let composer = MFMessageComposeViewController()
+                let coordinator = MessagesCoordinator(session: session)
+                composer.messageComposeDelegate = coordinator
+                composer.recipients = to
+                if let body { composer.body = body }
+                session.hold(coordinator)
+                session.present(composer, from: controller)
             }
-            let composer = MFMessageComposeViewController()
-            composer.messageComposeDelegate = coordinator
-            composer.recipients = to
-            if let body { composer.body = body }
-            AskHold.keep(coordinator, on: composer)
-            controller.present(composer, animated: true)
         default:
-            session.send(.refused(.unavailable))
+            return nil
         }
     }
 }

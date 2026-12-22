@@ -4,33 +4,27 @@ import UIKit
 
 /// Registers Sign in with Apple and its button.
 @MainActor
-public enum AskSignIn {
-    public static func install() {
-        AskRegistry.register(.signIn, SignInPresenter())
+public enum AskSignIn: Module {
+    public static func register(in registry: Registry) {
+        registry.register(SignInPresenter())
     }
 }
 
 @MainActor
 private final class SignInPresenter: AskPresenting {
-    func present(
-        _ request: AskRequest,
-        from controller: UIViewController,
-        source _: (any UIPopoverPresentationControllerSourceItem)?,
-        answer: @escaping @MainActor (AskAnswer) -> Void
-    ) {
-        let session = AskSession(request, source: nil, answer: answer)
-        guard case .signIn = request else {
-            session.send(.refused(.unavailable))
-            return
+    func screen(for request: AskRequest) -> AskScreen? {
+        guard case let .signIn(nonce) = request else { return nil }
+        return { session, controller in
+            let apple = ASAuthorizationAppleIDProvider().createRequest()
+            apple.requestedScopes = [.fullName, .email]
+            apple.nonce = nonce
+            let coordinator = SignInCoordinator(session: session, window: controller.view.window)
+            let authorization = ASAuthorizationController(authorizationRequests: [apple])
+            authorization.delegate = coordinator
+            authorization.presentationContextProvider = coordinator
+            session.hold(coordinator)
+            authorization.performRequests()
         }
-        let apple = ASAuthorizationAppleIDProvider().createRequest()
-        apple.requestedScopes = [.fullName, .email]
-        let coordinator = SignInCoordinator(session: session, window: controller.view.window)
-        let authorization = ASAuthorizationController(authorizationRequests: [apple])
-        authorization.delegate = coordinator
-        authorization.presentationContextProvider = coordinator
-        AskHold.keep(coordinator, on: controller)
-        authorization.performRequests()
     }
 
     /// The system requires its own button for Sign in with Apple.
@@ -76,11 +70,13 @@ private final class SignInCoordinator: NSObject, ASAuthorizationControllerDelega
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let name = formatted.isEmpty ? nil : formatted
         let token = credential.identityToken.flatMap { String(data: $0, encoding: .utf8) }
+        let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }
         session.send(.credential(AskCredential(
             identifier: credential.user,
             name: name,
             email: credential.email,
-            token: token
+            token: token,
+            code: code
         )))
     }
 
