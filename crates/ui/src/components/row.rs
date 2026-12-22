@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferrux_protocol::{Event, Kind, Op, Prop, Symbol};
+use ferrux_protocol::{Event, Kind, Prop, Symbol};
 
 use crate::host::{Describe, Host, Mounted};
 
@@ -49,7 +49,7 @@ impl Row {
     }
 
     /// What it says, in key order.
-    fn props(&self) -> impl Iterator<Item = Prop> {
+    pub(crate) fn props(&self) -> impl Iterator<Item = Prop> {
         [
             Some(Prop::Title(self.title.clone())),
             self.detail.clone().map(Prop::Detail),
@@ -60,32 +60,13 @@ impl Row {
         .flatten()
     }
 
-    fn listen(&self, node: &Mounted) {
+    pub(crate) fn listen(&self, node: &Mounted) {
         let open = self.open.clone();
         node.listen(move |event| {
             if let (Event::Activated { .. }, Some(open)) = (event, &open) {
                 open();
             }
         });
-    }
-
-    /// Turns `node`, which shows `previous`, into this row.
-    pub(crate) fn update(&self, node: &Mounted, previous: &Self) {
-        let old: Vec<Prop> = previous.props().collect();
-        let new: Vec<Prop> = self.props().collect();
-        for prop in &old {
-            let key = prop.key();
-            if new.iter().all(|prop| prop.key() != key) {
-                node.host().push(Op::Clear { id: node.id, key });
-            }
-        }
-        for prop in new {
-            if !old.contains(&prop) {
-                node.set(prop);
-            }
-        }
-        // Two closures cannot be compared, and swapping one costs no op.
-        self.listen(node);
     }
 }
 

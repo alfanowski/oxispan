@@ -1,8 +1,12 @@
+use std::hash::Hash;
 use std::rc::Rc;
 
 use ferrux_protocol::{Kind, Prop};
 
-use super::{Action, Choice, DatePicker, Field, Image, Menu, Row, Slider, Text, Toggle};
+use super::{
+    Action, Canvas, Choice, DatePicker, Field, Image, LinkPreview, Map, Menu, Row, Slider, Text,
+    Toggle, Video, Web,
+};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
@@ -19,6 +23,11 @@ impl SectionContent for Row {}
 impl SectionContent for Slider {}
 impl SectionContent for Text {}
 impl SectionContent for Toggle {}
+impl SectionContent for Web {}
+impl SectionContent for Video {}
+impl<T: Clone + PartialEq + 'static, K: Clone + Eq + Hash + 'static> SectionContent for Map<T, K> {}
+impl SectionContent for LinkPreview {}
+impl SectionContent for Canvas {}
 
 /// Items that belong together.
 #[derive(Clone, Default)]

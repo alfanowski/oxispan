@@ -65,6 +65,23 @@ confirmed or corrected when its component is built.
 Android has a convention for `Empty` and `Failed`, not a component. They are in because an app
 without them is unfinished.
 
+### Views
+
+| Component | Means | iOS | Android |
+| --- | --- | --- | --- |
+| `Web` | A web page | `WKWebView` | `WebView` |
+| `Video` | A video | `AVPlayerViewController` | `PlayerView` |
+| `Map` | Places on a map | `MKMapView` | `GoogleMap` |
+| `LinkPreview` | A rich preview of a link | `LPLinkView` | — |
+| `Drawing` | A drawing | `PKCanvasView` | — |
+
+A `Map` holds keyed pins, each with a validated `Coordinate`, a title and a symbol. A `Web`
+keeps the hosts it is told inside and opens every other link in the browser. A `Video` reports
+when the user starts or stops it; a `Drawing` reports a finished stroke.
+
+`LinkPreview` and `Drawing` exist only on iOS. They return `OnlyOn`, so a page says what the
+other system shows with `elsewhere` or `nowhere_else`.
+
 ## What a component can say
 
 Properties carry meaning too.

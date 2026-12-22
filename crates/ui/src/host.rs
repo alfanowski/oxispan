@@ -70,10 +70,6 @@ pub struct Mounted {
 }
 
 impl Mounted {
-    pub(crate) fn host(&self) -> &Rc<Host> {
-        &self.host
-    }
-
     pub(crate) fn set(&self, prop: Prop) {
         self.host.push(Op::Set { id: self.id, prop });
     }

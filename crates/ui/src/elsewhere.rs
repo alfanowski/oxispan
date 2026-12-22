@@ -21,7 +21,7 @@ impl<T> OnlyOn<T> {
     }
 
     /// Changes the component, for the options of its own.
-    pub(crate) fn map(self, change: impl FnOnce(T) -> T) -> Self {
+    pub fn map(self, change: impl FnOnce(T) -> T) -> Self {
         Self(change(self.0))
     }
 

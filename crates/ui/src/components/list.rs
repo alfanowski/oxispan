@@ -1,13 +1,12 @@
-use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
 use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Kind, NodeId};
+use ferrux_protocol::{Kind, Prop};
 
 use super::{Empty, Failed, Load, Row};
 use crate::host::{Describe, Host, Mount, Mounted};
-use crate::order::staying;
+use crate::keyed::{Keyed, Value};
 
 /// A list that has not said yet what it shows instead of its rows: see
 /// [`otherwise`](Self::otherwise).
@@ -44,16 +43,18 @@ where
     /// had.
     pub fn otherwise(self, empty: Empty, failed: Failed) -> List {
         List(Rc::new(move |host| {
+            let host = Rc::clone(host);
             let mut node = host.create(Kind::List);
+            let list = node.id;
             let source = self.source.clone();
             let (empty, failed) = (empty.clone(), failed.clone());
-            let mut rows = Rows {
-                host: Rc::clone(host),
-                list: node.id,
-                key: Rc::clone(&self.key),
-                row: Rc::clone(&self.row),
-                entries: Vec::new(),
-            };
+            let mut rows = Keyed::new(
+                Rc::clone(&host),
+                list,
+                Kind::Row,
+                Rc::clone(&self.key),
+                Rc::clone(&self.row),
+            );
             let mut stand_in: Option<(StandIn, Mounted)> = None;
 
             node.keep(Effect::new(move || {
@@ -72,11 +73,11 @@ where
                     rows.show(items);
                     if let (None, Some(wanted)) = (&stand_in, wanted) {
                         let node = untracked(|| match wanted {
-                            StandIn::Loading => rows.host.create(Kind::Loading),
-                            StandIn::Empty => empty.mount(&rows.host),
-                            StandIn::Failed => failed.mount(&rows.host),
+                            StandIn::Loading => host.create(Kind::Loading),
+                            StandIn::Empty => empty.mount(&host),
+                            StandIn::Failed => failed.mount(&host),
                         });
-                        node.place(rows.list, None);
+                        node.place(list, None);
                         stand_in = Some((wanted, node));
                     }
                 });
@@ -104,86 +105,12 @@ impl Describe for List {
     }
 }
 
-/// The rows on the screen.
-struct Rows<T, K> {
-    host: Rc<Host>,
-    list: NodeId,
-    key: Rc<dyn Fn(&T) -> K>,
-    row: Rc<dyn Fn(&T) -> Row>,
-    entries: Vec<Entry<T, K>>,
-}
-
-struct Entry<T, K> {
-    key: K,
-    item: T,
-    row: Row,
-    node: Mounted,
-}
-
-impl<T, K> Rows<T, K>
-where
-    T: Clone + PartialEq,
-    K: Clone + Eq + Hash,
-{
-    /// Turns the rows on the screen into those of `items`: removes, changes,
-    /// adds and moves only what it has to.
-    fn show(&mut self, items: &[T]) {
-        let mut keys = HashSet::with_capacity(items.len());
-        let wanted: Vec<(K, &T)> = items
-            .iter()
-            .map(|item| ((self.key)(item), item))
-            .filter(|(key, _)| {
-                let unique = keys.insert(key.clone());
-                debug_assert!(unique, "two items of a list have the same key");
-                unique
-            })
-            .collect();
-
-        let mut shown = HashMap::with_capacity(self.entries.len());
-        for (position, entry) in std::mem::take(&mut self.entries).into_iter().enumerate() {
-            if keys.contains(&entry.key) {
-                shown.insert(entry.key.clone(), (position, entry));
-            } else {
-                entry.node.remove();
-            }
-        }
-
-        let mut previous = Vec::with_capacity(wanted.len());
-        for (key, item) in wanted {
-            let (position, entry) = match shown.remove(&key) {
-                Some((position, entry)) => (Some(position), self.refresh(entry, item)),
-                None => (None, self.add(key, item)),
-            };
-            previous.push(position);
-            self.entries.push(entry);
-        }
-
-        let mut above = None;
-        for (entry, stays) in self.entries.iter().zip(staying(&previous)) {
-            if !stays {
-                entry.node.place(self.list, above);
-            }
-            above = Some(entry.node.id);
-        }
+impl Value for Row {
+    fn props(&self) -> Vec<Prop> {
+        Row::props(self).collect()
     }
 
-    fn add(&self, key: K, item: &T) -> Entry<T, K> {
-        let row = untracked(|| (self.row)(item));
-        Entry {
-            key,
-            item: item.clone(),
-            node: row.mount(&self.host),
-            row,
-        }
-    }
-
-    fn refresh(&self, mut entry: Entry<T, K>, item: &T) -> Entry<T, K> {
-        if entry.item != *item {
-            let row = untracked(|| (self.row)(item));
-            row.update(&entry.node, &entry.row);
-            entry.row = row;
-            entry.item = item.clone();
-        }
-        entry
+    fn listen(&self, node: &Mounted) {
+        Row::listen(self, node);
     }
 }
