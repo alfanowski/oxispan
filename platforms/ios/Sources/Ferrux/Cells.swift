@@ -43,7 +43,11 @@ class ItemCell: UICollectionViewListCell {
             content.secondaryTextProperties.color = .secondaryLabel
         }
         contentConfiguration = content
-        accessories = props.opens ? [.disclosureIndicator()] : []
+        var accessories: [UICellAccessory] = props.opens ? [.disclosureIndicator()] : []
+        if let badge = props.badge, badge > 0 {
+            accessories.append(.label(text: "\(badge)"))
+        }
+        self.accessories = accessories
     }
 
     /// Its title, with `control` at the trailing edge.
@@ -304,6 +308,7 @@ final class GridCell: FilledCell<UIStackView> {
     private let picture = UIImageView()
     private let label = UILabel()
     private let caption = UILabel()
+    private let count = UILabel()
 
     override func prepare() {
         content.axis = .vertical
@@ -323,9 +328,13 @@ final class GridCell: FilledCell<UIStackView> {
         caption.textColor = .secondaryLabel
         caption.numberOfLines = 2
         caption.textAlignment = .center
+        count.font = .preferredFont(forTextStyle: .caption1)
+        count.adjustsFontForContentSizeCategory = true
+        count.textColor = .secondaryLabel
         content.addArrangedSubview(picture)
         content.addArrangedSubview(label)
         content.addArrangedSubview(caption)
+        content.addArrangedSubview(count)
     }
 
     override func configure(_ props: Props, _: Node) {
@@ -334,6 +343,9 @@ final class GridCell: FilledCell<UIStackView> {
         label.text = props.title
         caption.text = props.detail
         caption.isHidden = props.detail == nil
+        let shown = props.badge.flatMap { $0 > 0 ? "\($0)" : nil }
+        count.text = shown
+        count.isHidden = shown == nil
     }
 }
 

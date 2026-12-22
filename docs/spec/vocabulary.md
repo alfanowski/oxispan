@@ -89,6 +89,8 @@ Properties carry meaning too.
 A brand reaches the app through the renderer's configuration, once for the whole app:
 an accent colour, icons and little else. Never through a page.
 
+A badge of zero shows nothing, as if it were not there.
+
 ## Rules the compiler enforces
 
 - A `list` is not page content until `otherwise` says what replaces it when it is empty

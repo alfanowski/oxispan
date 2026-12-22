@@ -15,6 +15,7 @@ pub struct Row {
     title: String,
     detail: Option<String>,
     symbol: Option<Symbol>,
+    badge: Option<u32>,
     open: Option<Rc<dyn Fn()>>,
     actions: Vec<Action>,
 }
@@ -25,6 +26,7 @@ pub fn row(title: impl Into<String>) -> Row {
         title: title.into(),
         detail: None,
         symbol: None,
+        badge: None,
         open: None,
         actions: Vec::new(),
     }
@@ -42,6 +44,13 @@ impl Row {
     #[must_use]
     pub fn symbol(mut self, symbol: Symbol) -> Self {
         self.symbol = Some(symbol);
+        self
+    }
+
+    /// How many things wait inside; zero shows nothing.
+    #[must_use]
+    pub fn badge(mut self, count: u32) -> Self {
+        self.badge = Some(count);
         self
     }
 
@@ -65,6 +74,7 @@ impl Row {
             Some(Prop::Title(self.title.clone())),
             self.detail.clone().map(Prop::Detail),
             self.symbol.map(Prop::Symbol),
+            self.badge.map(Prop::Badge),
             self.open.is_some().then_some(Prop::Opens(true)),
         ]
         .into_iter()

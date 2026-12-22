@@ -1,13 +1,16 @@
 use std::rc::Rc;
 
 use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind};
+use ferrux_protocol::{Event, Kind, Prop};
 
 use super::Page;
 use crate::host::{Describe, Host, Mount, Mounted};
 
 /// A navigation stack: a first page, and the ones on top of it.
-pub struct Stack(Box<Mount>);
+pub struct Stack {
+    mount: Box<Mount>,
+    badge: Option<u32>,
+}
 
 /// A stack that starts on `first` and shows a page for each step of `path`.
 ///
@@ -19,48 +22,65 @@ where
 {
     let path = path.clone();
     let page = Rc::new(page);
-    Stack(Box::new(move |host| {
-        let mut node = host.create(Kind::Stack);
-        let first = first.mount(host);
-        let first_id = first.id;
-        node.append(first);
+    Stack {
+        mount: Box::new(move |host| {
+            let mut node = host.create(Kind::Stack);
+            let first = first.mount(host);
+            let first_id = first.id;
+            node.append(first);
 
-        let (host, id) = (Rc::clone(host), node.id);
-        let (path, page) = (path.clone(), Rc::clone(&page));
-        let mut open: Vec<(R, Mounted)> = Vec::new();
-        node.keep(Effect::new(move || {
-            let routes = path.get();
-            let kept = open
-                .iter()
-                .zip(&routes)
-                .take_while(|((shown, _), route)| shown == *route)
-                .count();
-            while open.len() > kept {
-                if let Some((_, top)) = open.pop() {
-                    top.remove();
-                }
-            }
-            for (depth, route) in routes.into_iter().enumerate().skip(kept) {
-                let below = open.last().map_or(first_id, |(_, page)| page.id);
-                let mounted = untracked(|| page(&route)).mount(&host);
-                mounted.listen({
-                    let path = path.clone();
-                    move |event| {
-                        if matches!(event, Event::Left { .. }) {
-                            path.update(|path| path.truncate(depth));
-                        }
+            let (host, id) = (Rc::clone(host), node.id);
+            let (path, page) = (path.clone(), Rc::clone(&page));
+            let mut open: Vec<(R, Mounted)> = Vec::new();
+            node.keep(Effect::new(move || {
+                let routes = path.get();
+                let kept = open
+                    .iter()
+                    .zip(&routes)
+                    .take_while(|((shown, _), route)| shown == *route)
+                    .count();
+                while open.len() > kept {
+                    if let Some((_, top)) = open.pop() {
+                        top.remove();
                     }
-                });
-                mounted.place(id, Some(below));
-                open.push((route, mounted));
-            }
-        }));
-        node
-    }))
+                }
+                for (depth, route) in routes.into_iter().enumerate().skip(kept) {
+                    let below = open.last().map_or(first_id, |(_, page)| page.id);
+                    let mounted = untracked(|| page(&route)).mount(&host);
+                    mounted.listen({
+                        let path = path.clone();
+                        move |event| {
+                            if matches!(event, Event::Left { .. }) {
+                                path.update(|path| path.truncate(depth));
+                            }
+                        }
+                    });
+                    mounted.place(id, Some(below));
+                    open.push((route, mounted));
+                }
+            }));
+            node
+        }),
+        badge: None,
+    }
+}
+
+impl Stack {
+    /// How many things wait inside the tab this stack belongs to; zero shows
+    /// nothing.
+    #[must_use]
+    pub fn badge(mut self, count: u32) -> Self {
+        self.badge = Some(count);
+        self
+    }
 }
 
 impl Describe for Stack {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
-        self.0(host)
+        let node = (self.mount)(host);
+        if let Some(badge) = self.badge {
+            node.set(Prop::Badge(badge));
+        }
+        node
     }
 }

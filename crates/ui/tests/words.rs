@@ -5,7 +5,7 @@ mod device;
 use device::Device;
 use ferrux::{
     Load, Role, Row, Signal, Symbol, action, carousel, confirm, empty, failed, grid, list, page,
-    pages, progress, row, section, split,
+    pages, progress, row, section, split, stack, tabs,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -322,6 +322,72 @@ fn a_rows_actions_change_by_difference_and_run() {
     assert!(!device.has(Kind::Action, "Edit"));
     device.send(&Event::Activated { id });
     assert_eq!(events.get(), ["Delete", "Edit"]);
+}
+
+#[test]
+fn badges_show_a_count_and_hide_zero() {
+    let tiles = Signal::new(ready([1]));
+    edit(&tiles, |tiles| tiles[0].open = true);
+    let mut device = Device::page(
+        page("P").content(
+            list(
+                &tiles,
+                |tile| tile.id,
+                |tile| {
+                    let row = row(&tile.title);
+                    if tile.open {
+                        row.badge(3)
+                    } else if tile.symbol.is_some() {
+                        row.badge(0)
+                    } else {
+                        row
+                    }
+                },
+            )
+            .otherwise(
+                empty("Nothing"),
+                failed("Couldn't load", action("Try again", || {})),
+            ),
+        ),
+    );
+    let row_id = device.find(Kind::Row, "Tile 1");
+    assert_eq!(device.prop(row_id, PropKey::Badge), Some(&Prop::Badge(3)));
+
+    edit(&tiles, |tiles| tiles[0].open = false);
+    let none = Prop::Badge(0);
+    assert_eq!(
+        device.turn(),
+        [Op::Set {
+            id: row_id,
+            prop: none,
+        }]
+    );
+
+    edit(&tiles, |tiles| tiles[0].symbol = None);
+    let key = PropKey::Badge;
+    assert_eq!(device.turn(), [Op::Clear { id: row_id, key }]);
+
+    let open = Signal::new(0);
+    let nowhere = Signal::new(Vec::<()>::new());
+    let place = |title: &str| {
+        stack(page(title), &nowhere, |()| {
+            unreachable!("nothing is pushed")
+        })
+    };
+    let device = Device::launch(
+        &tabs(&open)
+            .tab("Home", Symbol::Home, place("Welcome"))
+            .badge(3)
+            .tab("Search", Symbol::Search, place("Find").badge(2))
+            .tab("Settings", Symbol::Settings, place("Options"))
+            .badge(0),
+    );
+    let home = device.find(Kind::Stack, "Home");
+    assert_eq!(device.prop(home, PropKey::Badge), Some(&Prop::Badge(3)));
+    let search = device.find(Kind::Stack, "Search");
+    assert_eq!(device.prop(search, PropKey::Badge), Some(&Prop::Badge(2)));
+    let settings = device.find(Kind::Stack, "Settings");
+    assert_eq!(device.prop(settings, PropKey::Badge), Some(&Prop::Badge(0)));
 }
 
 #[test]

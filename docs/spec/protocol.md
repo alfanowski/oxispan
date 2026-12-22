@@ -87,6 +87,12 @@ existing nodes, while a different closure only replaces the listener. Swiping a 
 its actions and VoiceOver exposes them as custom actions. An action's
 `Activated` is sent after its `Confirm` is answered yes; a no leaves the row untouched.
 
+## Badges
+
+`Badge` carries the count waiting inside a row or a tab. A renderer shows a count of one
+or more and shows nothing for zero; clearing the property removes it. A changed count is
+a single `Set`.
+
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 

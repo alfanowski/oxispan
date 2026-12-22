@@ -31,6 +31,7 @@ final class StackController: UINavigationController, UINavigationControllerDeleg
     private func name() {
         tabBarItem.title = node.props.title
         tabBarItem.image = node.props.symbol?.image
+        tabBarItem.badgeValue = node.props.badge.flatMap { $0 > 0 ? "\($0)" : nil }
     }
 
     private func reconcile() {
