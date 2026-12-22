@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Moment, Purpose, Role, Symbol};
+use crate::{Color, Date, Moment, Purpose, Role, Symbol};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -54,6 +54,36 @@ pub enum Prop {
     Amount(f64),
     /// Where a picture comes from.
     Source(Source),
+    /// How many things wait inside. `0` shows nothing.
+    Badge(u32),
+    /// A collection can be asked for again, and whether that is under way.
+    Refreshing(bool),
+    /// What is worth knowing about an action, for whoever has not used it.
+    Tip(String),
+    /// The part of a range that was chosen.
+    Span {
+        /// Where it starts.
+        from: f64,
+        /// Where it ends.
+        to: f64,
+    },
+    /// The days that were chosen, first and last included.
+    Period {
+        /// The first day.
+        from: Date,
+        /// The last day.
+        to: Date,
+    },
+    /// The days that have something in them, sorted and without repeats.
+    Marked(Vec<Date>),
+    /// The colour a picker holds.
+    Color(Color),
+    /// The typeface a picker holds, by family name.
+    Font(String),
+    /// Which options, counting from 0 and in order.
+    Chosen(Vec<u32>),
+    /// The short texts a token field holds, in order.
+    Tokens(Vec<String>),
 }
 
 /// Where a picture comes from.
@@ -99,6 +129,26 @@ pub enum PropKey {
     Amount = 13,
     /// [`Prop::Source`].
     Source = 14,
+    /// [`Prop::Badge`].
+    Badge = 15,
+    /// [`Prop::Refreshing`].
+    Refreshing = 16,
+    /// [`Prop::Tip`].
+    Tip = 17,
+    /// [`Prop::Span`].
+    Span = 18,
+    /// [`Prop::Period`].
+    Period = 19,
+    /// [`Prop::Marked`].
+    Marked = 20,
+    /// [`Prop::Color`].
+    Color = 21,
+    /// [`Prop::Font`].
+    Font = 22,
+    /// [`Prop::Chosen`].
+    Chosen = 23,
+    /// [`Prop::Tokens`].
+    Tokens = 40,
 }
 
 impl PropKey {
@@ -125,6 +175,16 @@ impl PropKey {
             12 => Self::Range,
             13 => Self::Amount,
             14 => Self::Source,
+            15 => Self::Badge,
+            16 => Self::Refreshing,
+            17 => Self::Tip,
+            18 => Self::Span,
+            19 => Self::Period,
+            20 => Self::Marked,
+            21 => Self::Color,
+            22 => Self::Font,
+            23 => Self::Chosen,
+            40 => Self::Tokens,
             _ => return None,
         })
     }
@@ -149,6 +209,16 @@ impl Prop {
             Self::Range { .. } => PropKey::Range,
             Self::Amount(_) => PropKey::Amount,
             Self::Source(_) => PropKey::Source,
+            Self::Badge(_) => PropKey::Badge,
+            Self::Refreshing(_) => PropKey::Refreshing,
+            Self::Tip(_) => PropKey::Tip,
+            Self::Span { .. } => PropKey::Span,
+            Self::Period { .. } => PropKey::Period,
+            Self::Marked(_) => PropKey::Marked,
+            Self::Color(_) => PropKey::Color,
+            Self::Font(_) => PropKey::Font,
+            Self::Chosen(_) => PropKey::Chosen,
+            Self::Tokens(_) => PropKey::Tokens,
         }
     }
 }

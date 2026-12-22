@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::{
-    Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
+    Color, Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -95,13 +95,36 @@ impl Writer {
         self.0.extend_from_slice(&number.to_le_bytes());
     }
 
+    pub(crate) fn date(&mut self, date: Date) {
+        self.varint(u64::from(date.year()));
+        self.byte(date.month());
+        self.byte(date.day());
+    }
+
+    pub(crate) fn color(&mut self, color: Color) {
+        self.0
+            .extend_from_slice(&[color.red, color.green, color.blue]);
+    }
+
+    pub(crate) fn texts(&mut self, texts: &[String]) {
+        self.length(texts.len());
+        for text in texts {
+            self.text(text);
+        }
+    }
+
+    pub(crate) fn indexes(&mut self, indexes: &[u32]) {
+        self.length(indexes.len());
+        for index in indexes {
+            self.varint(u64::from(*index));
+        }
+    }
+
     pub(crate) fn moment(&mut self, moment: Moment) {
         match moment {
             Moment::Date(date) => {
                 self.byte(0);
-                self.varint(u64::from(date.year()));
-                self.byte(date.month());
-                self.byte(date.day());
+                self.date(date);
             }
             Moment::Time(time) => {
                 self.byte(1);
@@ -114,22 +137,21 @@ impl Writer {
     pub(crate) fn prop(&mut self, prop: &Prop) {
         self.byte(prop.key().tag());
         match prop {
-            Prop::Title(text) | Prop::Detail(text) => self.text(text),
+            Prop::Title(text) | Prop::Detail(text) | Prop::Tip(text) | Prop::Font(text) => {
+                self.text(text);
+            }
             Prop::Symbol(symbol) => self.byte(symbol.tag()),
             Prop::Role(role) => self.byte(role.tag()),
             Prop::Purpose(purpose) => self.byte(purpose.tag()),
-            Prop::Enabled(flag) | Prop::Opens(flag) | Prop::On(flag) => self.flag(*flag),
+            Prop::Enabled(flag) | Prop::Opens(flag) | Prop::On(flag) | Prop::Refreshing(flag) => {
+                self.flag(*flag);
+            }
             Prop::Text { value, revision } => {
                 self.text(value);
                 self.varint(*revision);
             }
-            Prop::Options(options) => {
-                self.length(options.len());
-                for option in options {
-                    self.text(option);
-                }
-            }
-            Prop::Selected(index) => self.varint(u64::from(*index)),
+            Prop::Options(options) => self.texts(options),
+            Prop::Selected(number) | Prop::Badge(number) => self.varint(u64::from(*number)),
             Prop::Moment(moment) => self.moment(*moment),
             Prop::Range { min, max, step } => {
                 self.number(*min);
@@ -148,6 +170,23 @@ impl Writer {
                 self.byte(tag);
                 self.text(name);
             }
+            Prop::Span { from, to } => {
+                self.number(*from);
+                self.number(*to);
+            }
+            Prop::Period { from, to } => {
+                self.date(*from);
+                self.date(*to);
+            }
+            Prop::Marked(days) => {
+                self.length(days.len());
+                for day in days {
+                    self.date(*day);
+                }
+            }
+            Prop::Color(color) => self.color(*color),
+            Prop::Chosen(indexes) => self.indexes(indexes),
+            Prop::Tokens(tokens) => self.texts(tokens),
         }
     }
 }
@@ -237,13 +276,42 @@ impl<'a> Reader<'a> {
     }
 
     pub(crate) fn moment(&mut self) -> Result<Moment, DecodeError> {
-        let moment = if self.flag()? {
-            Time::new(self.byte()?, self.byte()?).map(Moment::Time)
+        if self.flag()? {
+            let time = Time::new(self.byte()?, self.byte()?);
+            time.map(Moment::Time).ok_or(DecodeError::Moment)
         } else {
-            let year = u16::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)?;
-            Date::new(year, self.byte()?, self.byte()?).map(Moment::Date)
-        };
-        moment.ok_or(DecodeError::Moment)
+            self.date().map(Moment::Date)
+        }
+    }
+
+    pub(crate) fn date(&mut self) -> Result<Date, DecodeError> {
+        let year = u16::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)?;
+        Date::new(year, self.byte()?, self.byte()?).ok_or(DecodeError::Moment)
+    }
+
+    pub(crate) fn color(&mut self) -> Result<Color, DecodeError> {
+        Ok(Color {
+            red: self.byte()?,
+            green: self.byte()?,
+            blue: self.byte()?,
+        })
+    }
+
+    /// As many as the message says, each read by `read`.
+    fn several<T>(
+        &mut self,
+        read: impl Fn(&mut Self) -> Result<T, DecodeError>,
+    ) -> Result<Vec<T>, DecodeError> {
+        let count = self.length()?;
+        (0..count).map(|_| read(self)).collect()
+    }
+
+    pub(crate) fn texts(&mut self) -> Result<Vec<String>, DecodeError> {
+        self.several(Self::text)
+    }
+
+    pub(crate) fn indexes(&mut self) -> Result<Vec<u32>, DecodeError> {
+        self.several(Self::index)
     }
 
     pub(crate) fn text(&mut self) -> Result<String, DecodeError> {
@@ -267,10 +335,7 @@ impl<'a> Reader<'a> {
                 revision: self.varint()?,
             },
             PropKey::On => Prop::On(self.flag()?),
-            PropKey::Options => {
-                let count = self.length()?;
-                Prop::Options((0..count).map(|_| self.text()).collect::<Result<_, _>>()?)
-            }
+            PropKey::Options => Prop::Options(self.texts()?),
             PropKey::Selected => Prop::Selected(self.index()?),
             PropKey::Moment => Prop::Moment(self.moment()?),
             PropKey::Range => Prop::Range {
@@ -287,6 +352,22 @@ impl<'a> Reader<'a> {
                 };
                 Prop::Source(source(self.text()?))
             }
+            PropKey::Badge => Prop::Badge(self.index()?),
+            PropKey::Refreshing => Prop::Refreshing(self.flag()?),
+            PropKey::Tip => Prop::Tip(self.text()?),
+            PropKey::Span => Prop::Span {
+                from: self.number()?,
+                to: self.number()?,
+            },
+            PropKey::Period => Prop::Period {
+                from: self.date()?,
+                to: self.date()?,
+            },
+            PropKey::Marked => Prop::Marked(self.several(Self::date)?),
+            PropKey::Color => Prop::Color(self.color()?),
+            PropKey::Font => Prop::Font(self.text()?),
+            PropKey::Chosen => Prop::Chosen(self.indexes()?),
+            PropKey::Tokens => Prop::Tokens(self.texts()?),
         })
     }
 }

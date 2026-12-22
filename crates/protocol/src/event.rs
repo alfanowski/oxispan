@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{DecodeError, Moment, NodeId};
+use crate::{Color, Date, DecodeError, Moment, NodeId};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -55,6 +55,64 @@ pub enum Event {
         /// The page or the sheet.
         id: NodeId,
     },
+    /// The user pulled a collection to ask for it again.
+    Refreshed {
+        /// The collection.
+        id: NodeId,
+    },
+    /// A range slider was let go.
+    Spanned {
+        /// The range slider.
+        id: NodeId,
+        /// Where the span starts now.
+        from: f64,
+        /// Where it ends now.
+        to: f64,
+    },
+    /// A first and a last day were picked.
+    PeriodPicked {
+        /// The date range.
+        id: NodeId,
+        /// The first day.
+        from: Date,
+        /// The last day.
+        to: Date,
+    },
+    /// The chosen options are not the same any more.
+    Chosen {
+        /// The filters.
+        id: NodeId,
+        /// All of them, counting from 0 and in order.
+        indexes: Vec<u32>,
+    },
+    /// A token was added or taken away.
+    TokensEdited {
+        /// The tokens.
+        id: NodeId,
+        /// All of them, after the edit.
+        tokens: Vec<String>,
+    },
+    /// A colour was picked.
+    ColorPicked {
+        /// The colour picker.
+        id: NodeId,
+        /// What it holds now.
+        color: Color,
+    },
+    /// A typeface was picked.
+    FontPicked {
+        /// The font picker.
+        id: NodeId,
+        /// Its family name.
+        family: String,
+    },
+    /// The user handed over what they had copied.
+    Pasted {
+        /// The paste control.
+        id: NodeId,
+        /// The text.
+        text: String,
+    },
 }
 
 const ACTIVATED: u8 = 0;
@@ -64,6 +122,14 @@ const LEFT: u8 = 3;
 const SELECTED: u8 = 4;
 const PICKED: u8 = 5;
 const SLID: u8 = 6;
+const REFRESHED: u8 = 7;
+const SPANNED: u8 = 8;
+const PERIOD_PICKED: u8 = 9;
+const CHOSEN: u8 = 10;
+const TOKENS_EDITED: u8 = 11;
+const COLOR_PICKED: u8 = 12;
+const FONT_PICKED: u8 = 13;
+const PASTED: u8 = 14;
 
 impl Event {
     /// The node it happened to.
@@ -75,7 +141,15 @@ impl Event {
             | Self::Selected { id, .. }
             | Self::Picked { id, .. }
             | Self::Slid { id, .. }
-            | Self::Left { id } => *id,
+            | Self::Left { id }
+            | Self::Refreshed { id }
+            | Self::Spanned { id, .. }
+            | Self::PeriodPicked { id, .. }
+            | Self::Chosen { id, .. }
+            | Self::TokensEdited { id, .. }
+            | Self::ColorPicked { id, .. }
+            | Self::FontPicked { id, .. }
+            | Self::Pasted { id, .. } => *id,
         }
     }
 
@@ -117,6 +191,47 @@ impl Event {
                 out.byte(LEFT);
                 out.id(*id);
             }
+            Self::Refreshed { id } => {
+                out.byte(REFRESHED);
+                out.id(*id);
+            }
+            Self::Spanned { id, from, to } => {
+                out.byte(SPANNED);
+                out.id(*id);
+                out.number(*from);
+                out.number(*to);
+            }
+            Self::PeriodPicked { id, from, to } => {
+                out.byte(PERIOD_PICKED);
+                out.id(*id);
+                out.date(*from);
+                out.date(*to);
+            }
+            Self::Chosen { id, indexes } => {
+                out.byte(CHOSEN);
+                out.id(*id);
+                out.indexes(indexes);
+            }
+            Self::TokensEdited { id, tokens } => {
+                out.byte(TOKENS_EDITED);
+                out.id(*id);
+                out.texts(tokens);
+            }
+            Self::ColorPicked { id, color } => {
+                out.byte(COLOR_PICKED);
+                out.id(*id);
+                out.color(*color);
+            }
+            Self::FontPicked { id, family } => {
+                out.byte(FONT_PICKED);
+                out.id(*id);
+                out.text(family);
+            }
+            Self::Pasted { id, text } => {
+                out.byte(PASTED);
+                out.id(*id);
+                out.text(text);
+            }
         }
         out.finish()
     }
@@ -151,6 +266,37 @@ impl Event {
             SLID => Self::Slid {
                 id: input.id()?,
                 amount: input.number()?,
+            },
+            REFRESHED => Self::Refreshed { id: input.id()? },
+            SPANNED => Self::Spanned {
+                id: input.id()?,
+                from: input.number()?,
+                to: input.number()?,
+            },
+            PERIOD_PICKED => Self::PeriodPicked {
+                id: input.id()?,
+                from: input.date()?,
+                to: input.date()?,
+            },
+            CHOSEN => Self::Chosen {
+                id: input.id()?,
+                indexes: input.indexes()?,
+            },
+            TOKENS_EDITED => Self::TokensEdited {
+                id: input.id()?,
+                tokens: input.texts()?,
+            },
+            COLOR_PICKED => Self::ColorPicked {
+                id: input.id()?,
+                color: input.color()?,
+            },
+            FONT_PICKED => Self::FontPicked {
+                id: input.id()?,
+                family: input.text()?,
+            },
+            PASTED => Self::Pasted {
+                id: input.id()?,
+                text: input.text()?,
             },
             tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
         };

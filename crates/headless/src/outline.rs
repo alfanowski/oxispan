@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use ferrux_protocol::{Moment, NodeId, Prop, Source};
+use ferrux_protocol::{Date, Moment, NodeId, Prop, Source};
 
 use crate::Headless;
 
@@ -32,22 +32,39 @@ impl Headless {
                 Prop::On(on) => f.write_str(if *on { " on" } else { " off" })?,
                 Prop::Options(options) => write!(f, " {options:?}")?,
                 Prop::Selected(index) => write!(f, " #{index}")?,
-                Prop::Moment(Moment::Date(date)) => {
-                    write!(
-                        f,
-                        " {:04}-{:02}-{:02}",
-                        date.year(),
-                        date.month(),
-                        date.day()
-                    )?;
-                }
+                Prop::Moment(Moment::Date(date)) => write!(f, " {}", day(*date))?,
                 Prop::Moment(Moment::Time(time)) => {
                     write!(f, " {:02}:{:02}", time.hour(), time.minute())?;
                 }
                 Prop::Range { min, max, .. } => write!(f, " {min}..{max}")?,
                 Prop::Amount(amount) => write!(f, " = {amount}")?,
                 Prop::Source(Source::Asset(name) | Source::Url(name)) => write!(f, " from {name}")?,
-                Prop::Opens(false) | Prop::Enabled(true) => {}
+                Prop::Badge(count @ 1..) => write!(f, " ({count})")?,
+                Prop::Refreshing(true) => f.write_str(" refreshing")?,
+                Prop::Tip(tip) => write!(f, " ? {tip}")?,
+                Prop::Span { from, to } => write!(f, " = {from}..{to}")?,
+                Prop::Period { from, to } => write!(f, " {}..{}", day(*from), day(*to))?,
+                Prop::Marked(days) => {
+                    for marked in days {
+                        write!(f, " *{}", day(*marked))?;
+                    }
+                }
+                Prop::Color(color) => write!(
+                    f,
+                    " #{:02x}{:02x}{:02x}",
+                    color.red, color.green, color.blue
+                )?,
+                Prop::Font(family) => write!(f, " = {family}")?,
+                Prop::Chosen(indexes) => {
+                    for index in indexes {
+                        write!(f, " #{index}")?;
+                    }
+                }
+                Prop::Tokens(tokens) => write!(f, " {tokens:?}")?,
+                Prop::Opens(false)
+                | Prop::Enabled(true)
+                | Prop::Badge(0)
+                | Prop::Refreshing(false) => {}
             }
         }
         writeln!(f)?;
@@ -56,4 +73,8 @@ impl Headless {
         }
         Ok(())
     }
+}
+
+fn day(date: Date) -> String {
+    format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day())
 }

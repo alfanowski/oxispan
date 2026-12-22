@@ -44,8 +44,15 @@ longest run of rows already in order stays, the others move.
 | `Toggled id on` | A toggle was switched |
 | `Selected id index` | An option was chosen, or a tab opened |
 | `Picked id moment` | A date or a time was picked |
-| `Slid id amount` | A slider was let go |
+| `Slid id amount` | A slider was let go, or a stepper changed |
 | `Left id` | The user left a page or a sheet |
+| `Spanned id from to` | A range slider was let go |
+| `PeriodPicked id from to` | A first and a last day were picked |
+| `Chosen id indexes` | The chosen filters changed |
+| `TokensEdited id tokens` | A token was added or taken away |
+| `ColorPicked id color` | A colour was picked |
+| `FontPicked id family` | A typeface was picked |
+| `Pasted id text` | The user handed over copied text |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
@@ -53,12 +60,16 @@ completes; one that is abandoned sends nothing.
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 
-A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
-only after a yes.
+A question asked by `Confirm` stays on the renderer's side. The action's `Activated`, or
+`Toggled` for a toggle action, is sent only after a yes.
+
+A toggle action is an `Action` with `On`; it reports `Toggled`, not `Activated`. A calendar
+reports `Picked` with a date only, and its marked days are sorted and without repeats.
 
 ## Text
 
-The renderer owns the text while it is being typed.
+The renderer owns the text while it is being typed. `Field`, `Editor` and `Search` all
+follow this rule; cancelling a search reports an empty text.
 
 1. Each field counts its own edits. `TextEdited` carries the count as `revision`.
 2. When the core writes to a field, it adds the last revision it had seen.
@@ -82,8 +93,10 @@ without a second transition.
 | Text | Length in bytes, then UTF-8 |
 | Boolean | One byte, `0` or `1` |
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
-| Date | `0`, year, month, day |
+| Date | `0`, year, month, day; always Gregorian |
 | Time | `1`, hour, minute |
+| Colour | Red, green, blue bytes, in sRGB |
+| Text, index or day list | Count, then each item |
 | Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |

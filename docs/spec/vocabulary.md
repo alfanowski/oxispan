@@ -3,8 +3,9 @@
 A component is here because at least one system **already has its own**. If a renderer had to
 be told how to draw it, it is not part of the vocabulary.
 
-This page describes the 21 that the core implements. The [catalogue](../catalog/README.md)
-holds the 73 that make the goal, and where each native component goes.
+This page describes the components that the core implements. The
+[catalogue](../catalog/README.md) holds the 73 that make the goal, and where each native
+component goes.
 
 ## Components
 
@@ -45,12 +46,24 @@ confirmed or corrected when its component is built.
 | `Choice` | One option out of several | A pop-up button | `ExposedDropdownMenuBox` | |
 | `DatePicker` | A date or a time | `UIDatePicker` | `DatePicker`, `TimePicker` | |
 | `Slider` | A value within a range | `UISlider` | `Slider` | |
+| `Editor` | Editable text of any length | `UITextView` | `BasicTextField` | |
+| `Search` | A page's search query | `UISearchController` | `SearchBar` | |
+| `Stepper` | An integer changed one step at a time | `UIStepper` | — | |
+| `RangeSlider` | A span within a range | — | `RangeSlider` | |
+| `DateRange` | A first and a last day | — | `DateRangePicker` | |
+| `Calendar` | A month of days, some marked, one chosen | `UICalendarView` | — | |
+| `ColorPicker` | A colour the user chooses | `UIColorWell` | — | |
+| `FontPicker` | A typeface the user chooses | `UIFontPickerViewController` | — | |
+| `Filters` | Any number of options out of several | A pop-up button | `FilterChip` | |
+| `Tokens` | Short texts added and taken away | `UISearchTextField` | `InputChip` | |
+| `Paste` | What the user copied, handed over with a tap | `UIPasteControl` | — | |
 
 ### Actions
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Action` | Something the user can do | `UIBarButtonItem`, `UIButton` | `Button`, `FloatingActionButton` | |
+| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton` | |
 | `Menu` | Actions behind one control | `UIMenu` | `DropdownMenu` | |
 | `Confirm` | A question before something is done | `UIAlertController` | `AlertDialog` | |
 
@@ -76,6 +89,16 @@ Properties carry meaning too.
 | `purpose` | `Email`, `Password`, `Search`… | A keyboard type |
 | `enabled` | Whether it answers now | An opacity |
 | `opens` | Whether it leads somewhere | A chevron |
+| `on` | Whether a toggle or toggle action is on | A tint |
+| `range`, `step` | What a value goes between, and by how much | A size |
+| `amount`, `span`, `period` | Where a value, span or range is | A position |
+| `marked` | Days that have something in them, sorted and without repeats | A dot |
+| `color`, `font` | What a picker holds | A page style |
+| `chosen`, `tokens` | Which options, or which texts, the user chose | An appearance |
+
+A row marked `—` is a word only one system has: its page says with `Elsewhere` what the
+other shows. A toggle action is an `Action` with `on`; it is allowed wherever an action is,
+and its question, if it has one, is asked before it turns.
 
 A brand reaches the app through the renderer's configuration, once for the whole app:
 an accent colour, icons and little else. Never through a page.

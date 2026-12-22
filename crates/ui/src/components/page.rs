@@ -3,6 +3,7 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
+use super::search::{Search, search};
 use super::{Action, List, Menu, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
@@ -27,6 +28,7 @@ type Present = dyn Fn(&mut Mounted);
 pub struct Page {
     title: Dynamic<String>,
     parts: Vec<Rc<dyn Describe>>,
+    search: Option<Search>,
     sheets: Vec<Rc<Present>>,
 }
 
@@ -35,6 +37,7 @@ pub fn page(title: impl Into<Dynamic<String>>) -> Page {
     Page {
         title: title.into(),
         parts: Vec::new(),
+        search: None,
         sheets: Vec::new(),
     }
 }
@@ -52,6 +55,13 @@ impl Page {
     #[must_use]
     pub fn action(mut self, action: impl PageAction + 'static) -> Self {
         self.parts.push(Rc::new(action));
+        self
+    }
+
+    /// Gives the page a search field that edits `query`.
+    #[must_use]
+    pub fn search(mut self, query: &Signal<String>) -> Self {
+        self.search = Some(search(query));
         self
     }
 
@@ -91,6 +101,9 @@ impl Describe for Page {
         node.bind(&self.title, Prop::Title);
         for part in &self.parts {
             node.append(part.mount(host));
+        }
+        if let Some(search) = &self.search {
+            node.append(search.mount(host));
         }
         for present in &self.sheets {
             present(&mut node);
