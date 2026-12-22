@@ -70,14 +70,24 @@ class ViewsTest {
     }
 
     @Test
+    fun slotStartsAndPausesWithItsHolders() {
+        val probe = Probe()
+        val slot = ViewSlot(probe)
+        slot.show()
+        slot.hide()
+        slot.show()
+        assertEquals(listOf("resume", "pause", "resume"), probe.calls)
+    }
+
+    @Test
     fun forgottenSlotIsReleasedWhenItsLastHolderGoes() {
         val probe = Probe()
         val slot = ViewSlot(probe)
         slot.show()
         slot.forget()
-        assertEquals(emptyList<String>(), probe.calls)
+        assertEquals(listOf("resume"), probe.calls)
         slot.hide()
-        assertEquals(listOf("release"), probe.calls)
+        assertEquals(listOf("resume", "release"), probe.calls)
     }
 
     @Test

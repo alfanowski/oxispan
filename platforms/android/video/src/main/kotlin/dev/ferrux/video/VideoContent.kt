@@ -51,7 +51,7 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     private var context: Context? = null
     private var appliedSource: Source? = null
     private var applied = false
-    private var paused = false
+    private var paused = true
     private var stopped = false
     private var suppress = false
     private var released = false

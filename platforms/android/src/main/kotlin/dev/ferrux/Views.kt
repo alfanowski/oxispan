@@ -9,9 +9,9 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 /**
  * One view word's content, made once for its node and kept while the node lives.
  *
- * The content is made in the shown state. While it is composed it stays drawn; the host pauses it
- * when it leaves composition or the foreground, and resumes it when it comes back, so it keeps
- * its place, its position and its camera.
+ * The content is made paused. While it is composed it stays drawn; the host starts it when
+ * composition and the foreground both hold, pauses it when either goes, and resumes it when both
+ * come back, so it keeps its place, its position and its camera.
  */
 interface ViewContent {
     /** Draws the view as its description says now, inside [padding] where it applies. */
@@ -84,7 +84,7 @@ class PinProps internal constructor(
 /** Keeps one view content through its compositions and lets its owner release it once. */
 internal class ViewSlot(val content: ViewContent, private val onRelease: () -> Unit = {}) {
     private var holders = 0
-    private var running = true
+    private var running = false
     private var forgotten = false
     private var released = false
 

@@ -101,7 +101,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private var reported: String? = null
     private var mainLink = false
     private var loadingStopped = false
-    private var paused = false
+    private var paused = true
     private var released = false
 
     private var generation by mutableIntStateOf(0)
