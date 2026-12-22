@@ -1,0 +1,18 @@
+[package]
+name = "notes"
+description = "A small Ferrux app, run without a screen."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrux-headless.workspace = true
+ferrux-protocol.workspace = true
+ferrux-ui.workspace = true

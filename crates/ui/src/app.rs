@@ -1,0 +1,56 @@
+//! The running application, as its renderer sees it.
+
+use std::rc::Rc;
+
+use ferrux_core::flush;
+use ferrux_protocol::{Batch, Event, NodeId};
+
+use crate::components::Stack;
+use crate::host::{Describe, Host, Mounted};
+
+/// A running application.
+///
+/// The renderer's loop is: [`dispatch`](Self::dispatch) what the user did,
+/// then show what [`turn`](Self::turn) returns.
+pub struct App {
+    host: Rc<Host>,
+    sequence: u64,
+    _root: Mounted,
+}
+
+impl App {
+    /// Starts the application on `stack`. The first turn describes it whole.
+    pub fn launch(stack: &Stack) -> Self {
+        let host = Host::new();
+        let root = stack.mount(&host);
+        root.place(NodeId::ROOT, None);
+        Self {
+            host,
+            sequence: 0,
+            _root: root,
+        }
+    }
+
+    /// Hands the application something the user did.
+    ///
+    /// An event for a node already gone is dropped: the user acted on what was
+    /// still on the screen.
+    pub fn dispatch(&self, event: &Event) {
+        self.host.dispatch(event);
+    }
+
+    /// Lets every change since the last turn take effect, and returns what the
+    /// renderer has to change, or `None` when that is nothing.
+    pub fn turn(&mut self) -> Option<Batch> {
+        flush();
+        let ops = self.host.take_ops();
+        if ops.is_empty() {
+            return None;
+        }
+        self.sequence += 1;
+        Some(Batch {
+            sequence: self.sequence,
+            ops,
+        })
+    }
+}

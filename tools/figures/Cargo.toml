@@ -1,0 +1,17 @@
+[package]
+name = "figures"
+description = "Draws the figures of the documentation, from the real code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrux-protocol.workspace = true
+ferrux-ui.workspace = true

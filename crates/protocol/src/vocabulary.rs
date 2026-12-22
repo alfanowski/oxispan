@@ -1,0 +1,135 @@
+//! The closed sets of meanings a page can be made of.
+
+/// Declares a closed set whose members are stable one-byte tags on the wire.
+macro_rules! vocabulary {
+    (
+        $(#[$meta:meta])*
+        $name:ident { $($(#[$doc:meta])* $member:ident = $tag:literal,)+ }
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[repr(u8)]
+        pub enum $name { $($(#[$doc])* $member = $tag,)+ }
+
+        impl $name {
+            /// Every member, in wire order.
+            pub const ALL: &[Self] = &[$(Self::$member,)+];
+
+            /// The member's stable tag on the wire.
+            pub const fn tag(self) -> u8 {
+                self as u8
+            }
+
+            /// The member with this tag, if there is one.
+            pub const fn from_tag(tag: u8) -> Option<Self> {
+                match tag {
+                    $($tag => Some(Self::$member),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+
+vocabulary! {
+    /// What a node is.
+    ///
+    /// A kind is admitted only if iOS and Android each already have a
+    /// component of their own for it (`docs/decisions/0001-semantic-vocabulary.md`).
+    Kind {
+        /// The application.
+        App = 0,
+        /// Its top-level destinations.
+        Tabs = 1,
+        /// A navigation stack; its children are pages, the last one on top.
+        Stack = 2,
+        /// One screen of content.
+        Page = 3,
+        /// A page presented over the others.
+        Sheet = 4,
+        /// Items that belong together, under an optional title.
+        Section = 5,
+        /// A keyed collection of rows.
+        List = 6,
+        /// One item of a list or a section.
+        Row = 7,
+        /// A paragraph.
+        Text = 8,
+        /// A picture.
+        Image = 9,
+        /// Editable text.
+        Field = 10,
+        /// A setting that is on or off.
+        Toggle = 11,
+        /// One option out of several.
+        Choice = 12,
+        /// A date or a time.
+        DatePicker = 13,
+        /// A value within a range.
+        Slider = 14,
+        /// Something the user can do.
+        Action = 15,
+        /// Actions grouped behind one control.
+        Menu = 16,
+        /// A question asked before something is done.
+        Confirm = 17,
+        /// Content that is on its way.
+        Loading = 18,
+        /// Content that arrived, and is nothing.
+        Empty = 19,
+        /// Content that could not be had.
+        Failed = 20,
+    }
+}
+
+vocabulary! {
+    /// How much an action matters, and what it risks.
+    Role {
+        /// The one thing the page is for.
+        Primary = 0,
+        /// Anything else the user can do.
+        Secondary = 1,
+        /// Something that loses data.
+        Destructive = 2,
+    }
+}
+
+vocabulary! {
+    /// What a field is for: it decides keyboard, autofill and masking.
+    Purpose {
+        /// Free text.
+        Plain = 0,
+        /// An email address.
+        Email = 1,
+        /// A password.
+        Password = 2,
+        /// A one-time code.
+        OneTimeCode = 3,
+        /// A number.
+        Number = 4,
+        /// A search query.
+        Search = 5,
+    }
+}
+
+vocabulary! {
+    /// An idea with a well-known icon, drawn from each system's own set.
+    Symbol {
+        /// Create something.
+        Add = 0,
+        /// Change something.
+        Edit = 1,
+        /// Remove something.
+        Delete = 2,
+        /// Look for something.
+        Search = 3,
+        /// Hand something to another app.
+        Share = 4,
+        /// Preferences.
+        Settings = 5,
+        /// A person.
+        Person = 6,
+        /// Try again.
+        Retry = 7,
+    }
+}

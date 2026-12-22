@@ -1,0 +1,23 @@
+[package]
+name = "ferrux-ui"
+description = "The semantic vocabulary of Ferrux: say what a page means, not how it looks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "ferrux"
+
+[dependencies]
+ferrux-core.workspace = true
+ferrux-protocol.workspace = true
+
+[dev-dependencies]
+ferrux-headless.workspace = true
