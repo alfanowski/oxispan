@@ -145,6 +145,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         }
         if (address != nextAddress) {
             address = nextAddress
+            rule.settle()
             rule.setAddress(nextAddress)
             failure = null
             reported = null
@@ -234,6 +235,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private fun loadTarget(view: WebView) {
         val target = address
         if (target == null || !WebNavigationRule.isWebAddress(target)) {
+            rule.settle()
             failure = view.context.getString(R.string.ferrux_bad_address)
             return
         }
