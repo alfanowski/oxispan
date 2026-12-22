@@ -2,6 +2,7 @@ package dev.ferrux
 
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -173,7 +174,7 @@ class WordsTest {
             Op.Place(6, 7, null),
         )
         val labels = rule.onNode(hasText("Note")).fetchSemanticsNode()
-            .config[SemanticsProperties.CustomActions].map { it.label }
+            .config[SemanticsActions.CustomActions].map { it.label }
         assertEquals(listOf("Edit", "Delete"), labels)
 
         rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }

@@ -56,7 +56,7 @@ private fun NoticeFlow(host: SnackbarHostState, notice: Node, renderer: Renderer
     val accessibility = LocalAccessibilityManager.current
     val action = notice.child(Kind.Action)
     val message = notice.props.title
-    val actionTitle = action?.props.title?.takeIf { it.isNotEmpty() }
+    val actionTitle = action?.props?.title?.takeIf { it.isNotEmpty() }
     val content = listOfNotNull(message, actionTitle).joinToString(", ")
     val asking = renderer.asking != null
     val lifetime = accessibility?.calculateRecommendedTimeoutMillis(

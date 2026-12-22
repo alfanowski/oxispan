@@ -3,5 +3,16 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Predictive back, on the versions of Android that still have to be asked for it. -->
-    <application android:enableOnBackInvokedCallback="true" />
+    <application android:enableOnBackInvokedCallback="true">
+        <!-- Serves the ask copies in the cache, and nothing else. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.ferrux.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/ferrux_file_paths" />
+        </provider>
+    </application>
 </manifest>

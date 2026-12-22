@@ -13,7 +13,7 @@ internal enum class Kind(private val tag: Int) {
     Loading(18), Empty(19), Failed(20), Elsewhere(21), Grid(22), Carousel(23), Pages(24), Split(25),
     Editor(26), Search(27), Stepper(28), RangeSlider(29), DateRange(30), Calendar(31),
     ColorPicker(32), FontPicker(33), Filters(34), Tokens(35), Progress(36), Notice(37), Paste(38),
-    Custom(100),
+    Ask(60), Custom(100),
 
     /** A component this renderer does not have: what is under its [Elsewhere] is shown instead. */
     Foreign(-1);
@@ -73,6 +73,16 @@ internal sealed interface Moment {
     data class Hour(val time: LocalTime) : Moment
 }
 
+/** A point on the Earth, in degrees. */
+data class Coordinate(val latitude: Double, val longitude: Double) {
+    init {
+        require(
+            latitude.isFinite() && longitude.isFinite() &&
+                latitude in -90.0..90.0 && longitude in -180.0..180.0,
+        ) { "a place is off the earth" }
+    }
+}
+
 /** A first and a last day, the first not after the last. */
 internal data class Period(val from: LocalDate, val to: LocalDate) {
     init {
@@ -119,6 +129,7 @@ internal data class Props(
     val font: String = "",
     val chosen: List<Int> = emptyList(),
     val tokens: List<String> = emptyList(),
+    val request: AskRequest? = null,
     val component: String = "",
     val data: WireValue = WireValue.Many(emptyList()),
 )

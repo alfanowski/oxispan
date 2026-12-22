@@ -8,6 +8,7 @@ import java.nio.ByteOrder
 import java.nio.charset.CharacterCodingException
 import java.time.DateTimeException
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 private const val WIRE_VERSION = 1
@@ -102,6 +103,7 @@ private class Reader(private val bytes: ByteArray) {
         22 -> saying(text()) { copy(font = it) }
         23 -> saying(indexes()) { copy(chosen = it) }
         40 -> saying(texts()) { copy(tokens = it) }
+        50 -> saying(request()) { copy(request = it) }
         90 -> saying(text()) { copy(component = it) }
         91 -> saying(value()) { copy(data = it) }
         else -> refuse("unknown property $key")
@@ -119,11 +121,12 @@ private class Reader(private val bytes: ByteArray) {
         17 -> saying(null) { copy(tip = null) }
         18 -> saying(null) { copy(span = null) }
         19 -> saying(null) { copy(period = null) }
-        20 -> saying(emptyList()) { copy(marked = it) }
+        20 -> saying<List<LocalDate>>(emptyList()) { copy(marked = it) }
         21 -> saying(null) { copy(color = null) }
         22 -> saying("") { copy(font = it) }
-        23 -> saying(emptyList()) { copy(chosen = it) }
-        40 -> saying(emptyList()) { copy(tokens = it) }
+        23 -> saying<List<Int>>(emptyList()) { copy(chosen = it) }
+        40 -> saying<List<String>>(emptyList()) { copy(tokens = it) }
+        50 -> saying(null) { copy(request = it) }
         else -> refuse("property $key cannot be cleared")
     }
 
@@ -210,15 +213,13 @@ private class Reader(private val bytes: ByteArray) {
         return if (step > 0) step else refuse("a step is not positive")
     }
 
-    private fun moment(): Moment = if (flag()) {
-        try {
-            Moment.Hour(LocalTime.of(byte(), byte()))
-        } catch (_: DateTimeException) {
-            refuse("there is no such time")
-        }
-    } else {
-        Moment.Day(date())
+    private fun time(): LocalTime = try {
+        LocalTime.of(byte(), byte())
+    } catch (_: DateTimeException) {
+        refuse("there is no such time")
     }
+
+    private fun moment(): Moment = if (flag()) Moment.Hour(time()) else Moment.Day(date())
 
     private fun date(): LocalDate {
         val year = varint()
@@ -247,6 +248,60 @@ private class Reader(private val bytes: ByteArray) {
     private fun indexes(): List<Int> = buildList { repeat(length()) { add(length()) } }
 
     private fun source(): Source = if (flag()) Source.Url(text()) else Source.Asset(text())
+
+    private fun optionalText(): String? = if (flag()) text() else null
+
+    private fun datetime(): LocalDateTime = LocalDateTime.of(date(), time())
+
+    private fun file(): AskFile = AskFile(text(), text(), text())
+
+    private fun files(): List<AskFile> = buildList { repeat(length()) { add(file()) } }
+
+    private fun contact(): AskContact = AskContact(text(), text(), texts(), texts())
+
+    private fun place(): AskPlace {
+        val name = text()
+        val coordinate = try {
+            Coordinate(number(), number())
+        } catch (_: IllegalArgumentException) {
+            refuse("a place is off the earth")
+        }
+        return AskPlace(name, coordinate)
+    }
+
+    private fun request(): AskRequest = when (val tag = byte()) {
+        0 -> AskRequest.Share(optionalText(), optionalText(), files())
+        1 -> AskRequest.Browse(text())
+        2 -> {
+            val limit = varint()
+            if (limit !in 1..0xffff_ffffL) refuse("a media limit is out of range")
+            AskRequest.PickMedia(limit)
+        }
+        3 -> AskRequest.TakePhoto
+        4 -> AskRequest.PickFile(flag())
+        5 -> AskRequest.Scan
+        6 -> AskRequest.ComposeMail(texts(), optionalText(), optionalText())
+        7 -> AskRequest.ComposeMessage(texts(), optionalText())
+        8 -> AskRequest.PickContact
+        9 -> AskRequest.ShowContact(contact())
+        10 -> {
+            val title = text()
+            val start = datetime()
+            val end = datetime()
+            val notes = optionalText()
+            if (start >= end) refuse("an event ends before it starts")
+            AskRequest.AddEvent(title, start, end, notes)
+        }
+        11 -> AskRequest.Preview(files())
+        12 -> AskRequest.SignIn(text())
+        13 -> AskRequest.AddPass(file())
+        14 -> AskRequest.Define(text())
+        15 -> AskRequest.CurrentLocation
+        16 -> AskRequest.EditVideo(file())
+        17 -> AskRequest.ShowPlace(place())
+        18 -> AskRequest.LookAround(place())
+        else -> refuse("unknown request $tag")
+    }
 
     /** The bytes choose how deep this goes, so it has an end of its own. */
     private fun value(depth: Int = 0): WireValue {
@@ -371,6 +426,10 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         override fun Writer.content() = this.text(text)
     }
 
+    class Answered(id: NodeId, private val answer: AskAnswer) : Event(30, id) {
+        override fun Writer.content() = askAnswer(answer)
+    }
+
     /** What a custom component has to tell. */
     class Reported(id: NodeId, private val event: Int, private val values: List<WireValue>) : Event(60, id) {
         override fun Writer.content() {
@@ -410,6 +469,79 @@ internal class Writer : ByteArrayOutputStream() {
         byte(value.dayOfMonth)
     }
 
+    fun optionalText(value: String?) {
+        byte(if (value == null) 0 else 1)
+        if (value != null) text(value)
+    }
+
+    fun texts(list: List<String>) {
+        varint(list.size.toLong())
+        for (value in list) text(value)
+    }
+
+    fun file(value: AskFile) {
+        text(value.path)
+        text(value.contentType)
+        text(value.name)
+    }
+
+    fun files(list: List<AskFile>) {
+        varint(list.size.toLong())
+        for (value in list) file(value)
+    }
+
+    fun contact(value: AskContact) {
+        text(value.identifier)
+        text(value.name)
+        texts(value.phoneNumbers)
+        texts(value.addresses)
+    }
+
+    fun place(value: AskPlace) {
+        text(value.name)
+        number(value.coordinate.latitude)
+        number(value.coordinate.longitude)
+    }
+
+    fun credential(value: AskCredential) {
+        text(value.identifier)
+        optionalText(value.name)
+        optionalText(value.email)
+        optionalText(value.token)
+        optionalText(value.code)
+    }
+
+    fun askAnswer(value: AskAnswer) {
+        when (value) {
+            is AskAnswer.Nothing -> byte(0)
+            is AskAnswer.Files -> {
+                byte(1)
+                files(value.files)
+            }
+            is AskAnswer.Contact -> {
+                byte(2)
+                contact(value.contact)
+            }
+            is AskAnswer.Place -> {
+                byte(3)
+                place(value.place)
+            }
+            is AskAnswer.Credential -> {
+                byte(4)
+                credential(value.credential)
+            }
+            is AskAnswer.Cancelled -> byte(5)
+            is AskAnswer.Refused -> {
+                byte(6)
+                byte(value.refusal.tag)
+            }
+            is AskAnswer.File -> {
+                byte(7)
+                file(value.file)
+            }
+        }
+    }
+
     fun values(list: List<WireValue>) {
         varint(list.size.toLong())
         for (value in list) {
@@ -439,3 +571,5 @@ internal class Writer : ByteArrayOutputStream() {
         }
     }
 }
+
+
