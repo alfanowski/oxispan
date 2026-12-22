@@ -176,7 +176,7 @@ private fun RevealingRow(
 }
 
 /** Closed where the row is, and open as far as its actions are wide. */
-private fun revealAnchors(width: Int) = DraggableAnchors {
+private fun revealAnchors(width: Int): DraggableAnchors<Reveal> = DraggableAnchors {
     Reveal.Closed at 0f
     Reveal.Open at -width.toFloat()
 }
