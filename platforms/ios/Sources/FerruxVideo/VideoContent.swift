@@ -22,7 +22,6 @@ private final class VideoContent: UIView, ViewContent, @MainActor AVPlayerViewCo
     private var observation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     private var controllerConstraints: [NSLayoutConstraint] = []
-    private var desired = false
     private var visible = false
     private var ended = false
     private var fullScreen = false
@@ -42,7 +41,6 @@ private final class VideoContent: UIView, ViewContent, @MainActor AVPlayerViewCo
     func show() {
         guard let node else { return }
         let props = node.props
-        desired = props.playing
         controller.view.accessibilityLabel = props.title
         if props.source != source { setSource(props.source) }
         applyPlayback()
@@ -136,8 +134,8 @@ private final class VideoContent: UIView, ViewContent, @MainActor AVPlayerViewCo
     }
 
     private func applyPlayback() {
-        guard let player, visible || presentedExternally else { return }
-        if desired {
+        guard let player, let node, visible || presentedExternally else { return }
+        if node.props.playing {
             if ended {
                 ended = false
                 player.seek(to: .zero)
@@ -157,13 +155,11 @@ private final class VideoContent: UIView, ViewContent, @MainActor AVPlayerViewCo
         }
         guard playing != node.props.playing else { return }
         node.props.playing = playing
-        desired = playing
         node.send(.played(node.id, playing))
     }
 
     private func endedPlayback() {
         ended = true
-        desired = false
         guard let node, node.props.playing else { return }
         node.props.playing = false
         node.send(.played(node.id, false))
