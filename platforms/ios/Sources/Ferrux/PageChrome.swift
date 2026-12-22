@@ -63,9 +63,9 @@ final class PageChrome: NSObject {
     private func barItem(_ node: Node, in host: UIViewController) -> UIBarButtonItem {
         let (props, item) = (node.props, UIBarButtonItem())
         let source = { [weak item] in item }
-        if let control = renderer.askControl(for: node, run: { [weak self, weak item] in
-            guard let self, let item else { return }
-            renderer.perform(node, from: host, source: item)
+        if let control = renderer.askControl(for: node, run: { [weak self, weak host, weak item] in
+            guard let self, let host, let item else { return }
+            self.renderer.perform(node, from: host, source: item)
         }) {
             item.customView = control
             item.accessibilityLabel = props.title

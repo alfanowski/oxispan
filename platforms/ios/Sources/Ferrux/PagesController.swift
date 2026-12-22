@@ -24,7 +24,7 @@ final class PagesController: UIViewController, UIPageViewControllerDataSource, U
     required init?(coder: NSCoder) { fatalError() }
 
     private func make(_ page: Node) -> (node: Node, controller: UINavigationController) {
-        let nav = UINavigationController(rootViewController: PageController(page, renderer: renderer))
+        let nav = UINavigationController(rootViewController: pageController(page, renderer: renderer))
         nav.navigationBar.prefersLargeTitles = true
         return (page, nav)
     }
