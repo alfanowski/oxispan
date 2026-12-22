@@ -35,8 +35,6 @@ private final class AppleSignInControl: UIControl {
     init(run: @escaping @MainActor () -> Void) {
         self.run = run
         super.init(frame: .zero)
-        isAccessibilityElement = true
-        accessibilityTraits = .button
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.rebuild()
         }
@@ -57,7 +55,6 @@ private final class AppleSignInControl: UIControl {
         self.dark = dark
         button?.removeFromSuperview()
         let button = ASAuthorizationAppleIDButton(type: .signIn, style: dark ? .white : .black)
-        button.isAccessibilityElement = false
         button.translatesAutoresizingMaskIntoConstraints = false
         button.addAction(UIAction { [weak self] _ in self?.run() }, for: .touchUpInside)
         addSubview(button)
@@ -73,11 +70,6 @@ private final class AppleSignInControl: UIControl {
 
     override var intrinsicContentSize: CGSize {
         button?.intrinsicContentSize ?? .zero
-    }
-
-    override func accessibilityActivate() -> Bool {
-        run()
-        return true
     }
 }
 
