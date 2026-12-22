@@ -8,14 +8,18 @@ import os
 /// answer cannot be delivered, and the directory starts empty on every launch.
 public enum AskFiles {
     private static let logger = Logger(subsystem: "dev.ferrux", category: "ask")
+    private nonisolated(unsafe) static var cleared = false
 
     public static var directory: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("ferrux", isDirectory: true)
     }
 
-    /// Empties the directory at launch, removing undelivered files and crash
-    /// leftovers from the run before.
+    /// Empties the directory once at launch, removing undelivered files and
+    /// crash leftovers from the run before.
+    @MainActor
     public static func reset() {
+        guard !cleared else { return }
+        cleared = true
         let manager = FileManager.default
         do {
             if manager.fileExists(atPath: directory.path) {
