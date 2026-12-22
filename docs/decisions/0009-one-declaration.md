@@ -22,6 +22,11 @@ The last one.
   of its geometry, and a `CONTRACT` that describes it all.
 - `ferrux-bindings` writes a C header, a Swift file and a Kotlin file from that constant. They are
   kept in the repository, and `--check` fails when they are old.
+- **Each contract has a fingerprint**, a hash of its names, its types and their order. The library
+  exports it and the bindings hold the one they were written from. A renderer compares the two when
+  a drawing is registered, before it uses any geometry or data, and stops with the name of the
+  component and the command to run. C would not notice: it reads whatever is where a parameter
+  should be.
 - **Both drawings are named in the declaration**, and the Rust side does not compile unless both
   are there. Rust is the one compiler that runs for either system.
 - **Geometry is `const fn`.** The compiler proves what a comment would only ask for: no
@@ -33,8 +38,10 @@ The last one.
 
 ## Costs
 
-- The bindings are a step that a build has to run. One that does not can have a header and a
-  library that disagree, which C does not notice.
+- The bindings are a step that a build has to run. One that does not is found out when the app
+  starts, not when it compiles.
+- The fingerprint is of the contract, not of how numbers are passed. If the macro or the generator
+  ever passes them in another way, the seed of the hash has to change with it.
 - Changing a drawing compiles its Rust crate again, because the crate looks at the file.
 - Looking for a name in a file is not proof that it is drawn. Swift and Kotlin give that, each
   for its own system.

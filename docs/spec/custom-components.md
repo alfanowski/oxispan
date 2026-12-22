@@ -1,8 +1,7 @@
 # Custom components
 
-Implemented in Rust, in the iOS renderer and in the Compose sources that the Android renderer will
-take in. The first one is a [line chart](../../crates/chart). What it costs on a frame has not been
-measured: that is the [second milestone](../roadmap.md).
+Implemented in Rust and in both renderers. The first one is a [line chart](../../crates/chart).
+What it costs on a frame has not been measured: that is the [second milestone](../roadmap.md).
 
 **Rust thinks. Native draws.**
 
@@ -46,7 +45,7 @@ ferrux_ffi::component! {
 
     drawn {
         ios: "../ios/App/SeatingPlanView.swift",
-        android: "../android/SeatingPlanView.kt",
+        android: "../android/src/main/kotlin/dev/ferrux/theatre/SeatingPlanView.kt",
     }
 
     /// Each seat: its name, and whether it is free. A free one can be chosen.
@@ -83,16 +82,22 @@ and arcs, then need clips, gradients, blur and text, and end as a small, worse S
 ## Both systems, or it does not build
 
 What must match is what the component **means**. The pixels, the gestures and the haptics are
-free to feel at home where they are. Three checks hold the two sides together:
+free to feel at home where they are. Four checks hold the sides together:
 
 | Mistake | Found by | Says |
 | --- | --- | --- |
 | One system is left out of `drawn` | Rust, whichever system is being built | ``Android does not draw `SeatingPlan`: a component is drawn on both systems, so add `android: "…"` `` |
-| A source is there, but draws something else | Rust, the same | ``nothing in ../android/SeatingPlanView.kt is a `SeatingPlanDrawing` `` |
+| A source is there, but draws something else | Rust, the same | ``nothing in ../android/…/SeatingPlanView.kt is a `SeatingPlanDrawing` `` |
 | A drawing misses a member, or its data has changed | Swift or Kotlin | The missing member |
+| The bindings are older than the library, or newer | The renderer, when the app starts | ``the bindings of SeatingPlan are not those of the Rust library: run `cargo run -p theatre --bin bindings`, then build again`` |
 
 The first two only look for the file and for the name in it. That is enough to stop an app from
 growing on one system alone, and the third does the rest when each system is built.
+
+The last one is there because C and JNI do not notice that a function has got other parameters. So
+each contract has a **fingerprint**: a hash of its names, its types and their order, without the
+comments. The library exports its own, `ferrux_contract_SeatingPlan`, the bindings hold the one they
+were written from, and the renderer compares the two before it uses anything of the component.
 
 ## A component of your own
 
@@ -101,7 +106,9 @@ growing on one system alone, and the third does the rest when each system is bui
 2. **Write the bindings.** Add a binary that calls `ferrux_bindings`, as
    [`bindings.rs`](../../examples/theatre/src/bin/bindings.rs) does, and run it. It writes a C
    header, a Swift file and a Kotlin file. Keep them in the repository, and have Xcode and Gradle
-   run the binary before they compile: with `--check` it only says whether they are up to date.
+   run the binary before they compile. In Gradle the `dev.ferrux.rust` plugin does it, when
+   `rust { bindings = "bindings" }` names the binary. With `--check` the binary only says whether
+   the files are up to date.
 
 3. **Draw it twice.** `SeatingPlanView` is a `UIView` in Swift and an `object` in Kotlin. Both
    are a `SeatingPlanDrawing`:
@@ -121,7 +128,14 @@ growing on one system alone, and the third does the rest when each system is bui
    }
    ```
 
-   In Xcode, the header is the app's bridging header.
+   ```kotlin
+   class MainActivity : FerruxActivity() {
+       override val drawings get() = Drawings.all
+   }
+   ```
+
+   In Xcode, the header is the app's bridging header. An app with charts also takes the
+   `FerruxChart` library, or the `:ferrux-chart` module.
 
 5. **Put it on a page.** The title is not optional: it is what a screen reader says first.
 
