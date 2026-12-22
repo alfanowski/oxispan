@@ -36,9 +36,10 @@ dependencies {
     implementation(libs.navigation3)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
-    // The ask directory's provider, and the system screens' Custom Tabs.
+    // The ask directory's provider, the system screens' Custom Tabs, and WebView profiles.
     implementation(libs.core)
     implementation(libs.browser)
+    implementation(libs.webkit)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.test)
