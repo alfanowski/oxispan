@@ -10,7 +10,7 @@ class ItemCell: UICollectionViewListCell {
         (self.node, self.renderer) = (node, renderer)
         configure(node.props, node)
         applyTip(node.props.tip)
-        accessibilityCustomActions = node.children
+        accessibilityCustomActions = node.kind == .row ? node.children
             .filter { $0.kind == .action && $0.props.enabled }
             .map { action in
                 UIAccessibilityCustomAction(name: action.props.title) { [weak self, weak action] _ in
@@ -18,7 +18,7 @@ class ItemCell: UICollectionViewListCell {
                     self.renderer?.perform(action, from: controller, source: nil)
                     return true
                 }
-            }
+            } : nil
     }
 
     private var enclosingController: UIViewController? {

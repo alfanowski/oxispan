@@ -34,10 +34,6 @@ final class PageController: UICollectionViewController, Owner {
         }
         registerCells()
         arrangeContent(animated: false)
-        let control = UIRefreshControl()
-        control.addAction(UIAction { [weak self] _ in self?.pullToRefresh() }, for: .valueChanged)
-        collectionView.refreshControl = control
-        refreshControl = control
         view.keyboardLayoutGuide.followsUndockedKeyboard = true
         syncRefresh()
         reconcileNotice()
@@ -112,8 +108,23 @@ final class PageController: UICollectionViewController, Owner {
     /// The core owns the spinner: it ends when `Refreshing` says so, whether
     /// the pull was reported or the refresh began from the core.
     private func syncRefresh() {
-        guard isViewLoaded, let control = refreshControl else { return }
-        if refreshTarget?.props.refreshing == true {
+        guard isViewLoaded else { return }
+        guard let target = refreshTarget else {
+            if let control = collectionView.refreshControl {
+                control.endRefreshing()
+                collectionView.refreshControl = nil
+            }
+            refreshControl = nil
+            return
+        }
+        if collectionView.refreshControl == nil {
+            let control = UIRefreshControl()
+            control.addAction(UIAction { [weak self] _ in self?.pullToRefresh() }, for: .valueChanged)
+            collectionView.refreshControl = control
+            refreshControl = control
+        }
+        guard let control = refreshControl else { return }
+        if target.props.refreshing == true {
             if !control.isRefreshing { control.beginRefreshing() }
         } else if control.isRefreshing {
             control.endRefreshing()
