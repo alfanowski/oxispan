@@ -14,16 +14,15 @@ component goes.
   <img src="../figures/components-light.svg" alt="The 21 components in five families. All of them work in the core." width="100%">
 </picture>
 
-The native columns are the intended mapping. No renderer exists yet, and each will be
-confirmed or corrected when its component is built.
+The native columns name the component each renderer uses.
 
 ### Structure
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `App` | The application | `UIWindow` | `ComponentActivity` | |
-| `Tabs` | Top-level destinations | `UITabBarController` | `NavigationBar` | |
-| `Stack` | Pages on top of each other | `UINavigationController` | Navigation | |
+| `Tabs` | Top-level destinations | `UITabBarController` | `NavigationSuiteScaffold` | |
+| `Stack` | Pages on top of each other | `UINavigationController` | `NavDisplay` | |
 | `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
@@ -41,13 +40,13 @@ confirmed or corrected when its component is built.
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
-| `Field` | Editable text | `UITextField` | `TextField` | |
+| `Field` | Editable text | `UITextField` | `OutlinedTextField`, `OutlinedSecureTextField` | |
 | `Toggle` | On or off | `UISwitch` | `Switch` | |
 | `Choice` | One option out of several | A pop-up button | `ExposedDropdownMenuBox` | |
 | `DatePicker` | A date or a time | `UIDatePicker` | `DatePicker`, `TimePicker` | |
 | `Slider` | A value within a range | `UISlider` | `Slider` | |
-| `Editor` | Editable text of any length | `UITextView` | `BasicTextField` | |
-| `Search` | A page's search query | `UISearchController` | `SearchBar` | |
+| `Editor` | Editable text of any length | `UITextView` | `OutlinedTextField` | |
+| `Search` | A page's search query | `UISearchController` | `SearchTopAppBar` | |
 | `Stepper` | An integer changed one step at a time | `UIStepper` | — | |
 | `RangeSlider` | A span within a range | — | `RangeSlider` | |
 | `DateRange` | A first and a last day | — | `DateRangePicker` | |
@@ -55,7 +54,7 @@ confirmed or corrected when its component is built.
 | `ColorPicker` | A colour the user chooses | `UIColorWell` | — | |
 | `FontPicker` | A typeface the user chooses | `UIFontPickerViewController` | — | |
 | `Filters` | Any number of options out of several | A pop-up button | `FilterChip` | |
-| `Tokens` | Short texts added and taken away | `UISearchTextField` | `InputChip` | |
+| `Tokens` | Short texts added and taken away | `UISearchTextField` | `InputChip`, `OutlinedTextField` | |
 | `Paste` | What the user copied, handed over with a tap | `UIPasteControl` | — | |
 
 ### Actions
@@ -63,7 +62,7 @@ confirmed or corrected when its component is built.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Action` | Something the user can do | `UIBarButtonItem`, `UIButton` | `Button`, `FloatingActionButton` | |
-| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton` | |
+| Toggle action | An action that stays on or off | `UIBarButtonItem`, `UIButton` | `ToggleButton`, `ToggleFloatingActionButton`, `CheckableDropdownMenuItem` | |
 | `Menu` | Actions behind one control | `UIMenu` | `DropdownMenu` | |
 | `Confirm` | A question before something is done | `UIAlertController` | `AlertDialog` | |
 
@@ -71,7 +70,7 @@ confirmed or corrected when its component is built.
 
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
-| `Loading` | On its way | `UIActivityIndicatorView` | `CircularProgressIndicator` | |
+| `Loading` | On its way | `UIActivityIndicatorView` | `LoadingIndicator` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 | `Failed` | Could not be had | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 
