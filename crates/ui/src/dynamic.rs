@@ -26,18 +26,19 @@ impl<T: Clone> Dynamic<T> {
     }
 }
 
-impl<T: PartialEq> Dynamic<T> {
-    /// Whether a new binding can keep the one that follows the old value.
-    ///
-    /// Two fixed values can be compared and written in place; a live value
-    /// can only be kept if it is the very same closure. A fixed value changed
-    /// later is just a new value; a live closure replaced by another needs a
-    /// new effect, so the two are not compatible.
-    pub(crate) fn compatible(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Fixed(_), Self::Fixed(_)) => true,
-            (Self::Live(first), Self::Live(second)) => Rc::ptr_eq(first, second),
-            _ => false,
+impl<T: 'static> Dynamic<T> {
+    /// Whether the value is fixed and can be written in place.
+    pub(crate) fn fixed(&self) -> bool {
+        matches!(self, Self::Fixed(_))
+    }
+}
+
+impl<T: Clone + 'static> Dynamic<T> {
+    /// The same value, with `map` applied to it.
+    pub fn map<U: 'static>(self, map: impl Fn(T) -> U + 'static) -> Dynamic<U> {
+        match self {
+            Self::Fixed(value) => Dynamic::Fixed(map(value)),
+            Self::Live(compute) => Dynamic::Live(Rc::new(move || map(compute()))),
         }
     }
 }
@@ -62,6 +63,12 @@ impl From<bool> for Dynamic<bool> {
 
 impl From<f64> for Dynamic<f64> {
     fn from(value: f64) -> Self {
+        Self::Fixed(value)
+    }
+}
+
+impl From<u32> for Dynamic<u32> {
+    fn from(value: u32) -> Self {
         Self::Fixed(value)
     }
 }

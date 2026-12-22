@@ -5,7 +5,7 @@ use ferrux_protocol::{Event, Kind, Prop, Role, Symbol};
 
 use super::Confirm;
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Field, Host, Mounted, update_props};
 
 /// Something the user can do.
 #[derive(Clone)]
@@ -71,56 +71,58 @@ impl Action {
         self
     }
 
-    /// The properties it says, as they are now.
-    pub(crate) fn props(&self) -> Vec<Prop> {
-        let title = untracked(|| self.title.get());
-        let enabled = untracked(|| self.enabled.get());
-        let tip = self.tip.as_ref().map(|tip| untracked(|| tip.get()));
-        let mut props = vec![Prop::Title(title)];
-        if let Some(symbol) = self.symbol {
-            props.push(Prop::Symbol(symbol));
-        }
-        props.push(Prop::Role(self.role));
-        if let Some(tip) = tip {
-            props.push(Prop::Tip(tip));
-        }
-        props.push(Prop::Enabled(enabled));
-        props
+    fn fields(&self) -> [Field<'_>; 5] {
+        [
+            Field::Text(&self.title, Prop::Title),
+            self.symbol
+                .map_or(Field::Absent, |symbol| Field::Value(Prop::Symbol(symbol))),
+            Field::Value(Prop::Role(self.role)),
+            self.tip
+                .as_ref()
+                .map_or(Field::Absent, |tip| Field::Text(tip, Prop::Tip)),
+            Field::Flag(&self.enabled, Prop::Enabled),
+        ]
     }
 
-    /// Whether `other` can take this action's place without rebuilding its
-    /// node: every live binding must be the same closure, and the question
-    /// must stay in the same shape.
-    pub(crate) fn compatible(&self, other: &Self) -> bool {
-        self.title.compatible(&other.title)
-            && self.enabled.compatible(&other.enabled)
-            && match (&self.tip, &other.tip) {
-                (Some(first), Some(second)) => first.compatible(second),
-                (None, None) => true,
-                _ => false,
-            }
-            && match (&self.confirm, &other.confirm) {
-                (Some(first), Some(second)) => first.compatible(second),
-                (None, None) => true,
-                _ => false,
-            }
+    /// The properties it says, as they are now.
+    pub(crate) fn props(&self) -> Vec<Prop> {
+        self.fields()
+            .into_iter()
+            .filter_map(|field| field.prop())
+            .collect()
+    }
+
+    /// Whether everything it says is fixed, so a row can write it in place.
+    pub(crate) fn fixed(&self) -> bool {
+        self.fields().iter().all(Field::fixed) && self.confirm.as_ref().is_none_or(Confirm::fixed)
     }
 
     /// Turns `node`, which runs `previous`, into this action, in place.
     ///
-    /// The caller has checked [`compatible`](Self::compatible); a different
-    /// closure or question shape is rebuilt by the row instead.
+    /// The caller has checked that both actions are fixed; a live value is
+    /// mounted again by the row instead.
     pub(crate) fn update(&self, node: &mut Mounted, previous: &Self) {
-        debug_assert!(previous.compatible(self));
-        let old = previous.props();
-        let new = self.props();
-        crate::host::update_props(node, &old, &new);
-        if let (Some(old_confirm), Some(confirm)) = (&previous.confirm, &self.confirm)
-            && let Some(child) = node.children_mut().first_mut()
-        {
-            let old = old_confirm.props();
-            let new = confirm.props();
-            crate::host::update_props(child, &old, &new);
+        debug_assert!(previous.fixed() && self.fixed());
+        update_props(node, &previous.props(), &self.props());
+        match (&previous.confirm, &self.confirm) {
+            (Some(old), Some(new)) => {
+                if let Some(child) = node.children_mut().first_mut() {
+                    new.update(child, old);
+                }
+            }
+            (old, new) => {
+                if old.is_some()
+                    && let Some(child) = node.children_mut().pop()
+                {
+                    child.remove();
+                }
+                if let Some(new) = new {
+                    let host = Rc::clone(node.host());
+                    let fresh = untracked(|| new.mount(&host));
+                    fresh.place(node.id, None);
+                    node.children_mut().push(fresh);
+                }
+            }
         }
         self.listen(node);
     }
@@ -140,15 +142,9 @@ impl Action {
 impl Describe for Action {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Action);
-        node.bind(&self.title, Prop::Title);
-        if let Some(symbol) = self.symbol {
-            node.set(Prop::Symbol(symbol));
+        for field in self.fields() {
+            field.bind(&mut node);
         }
-        node.set(Prop::Role(self.role));
-        if let Some(tip) = &self.tip {
-            node.bind(tip, Prop::Tip);
-        }
-        node.bind(&self.enabled, Prop::Enabled);
         if let Some(confirm) = &self.confirm {
             node.append(confirm.mount(host));
         }

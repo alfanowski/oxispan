@@ -1,14 +1,14 @@
 //! The keyed reconciliation that every collection shares.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
 use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind, NodeId, Prop};
+use ferrux_protocol::{Event, Kind, NodeId, Op, Prop};
 
 use crate::components::{Empty, Failed, Load, Row};
-use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 use crate::order::staying;
 
@@ -83,14 +83,7 @@ where
     ) -> Mounted {
         let mut node = host.create(kind);
         if let Some(refresh) = refresh {
-            let refreshing = Dynamic::from(refresh.signal.clone());
-            node.bind(&refreshing, Prop::Refreshing);
-            let ask = Rc::clone(&refresh.ask);
-            node.listen(move |event| {
-                if matches!(event, Event::Refreshed { .. }) {
-                    ask();
-                }
-            });
+            bind_refresh(&mut node, refresh);
         }
         let source = self.source.clone();
         let (empty, failed) = (empty.clone(), failed.clone());
@@ -130,6 +123,40 @@ where
         }));
         node
     }
+}
+
+/// Keeps `Refreshing` equal to the signal, and always answers a pull with the
+/// value it has once the ask has run, even when it did not change.
+fn bind_refresh(node: &mut Mounted, refresh: &Refresh) {
+    let refreshing = refresh.signal.clone();
+    let ask = Rc::clone(&refresh.ask);
+    let shown = Rc::new(Cell::new(None::<bool>));
+    let (host, id) = (Rc::clone(node.host()), node.id);
+
+    node.listen({
+        let (host, refreshing, shown) = (Rc::clone(&host), refreshing.clone(), Rc::clone(&shown));
+        move |event| {
+            if matches!(event, Event::Refreshed { .. }) {
+                ask();
+                let value = untracked(|| refreshing.get());
+                host.push(Op::Set {
+                    id,
+                    prop: Prop::Refreshing(value),
+                });
+                shown.set(Some(value));
+            }
+        }
+    });
+    node.keep(Effect::new(move || {
+        let value = refreshing.get();
+        if shown.get() != Some(value) {
+            shown.set(Some(value));
+            host.push(Op::Set {
+                id,
+                prop: Prop::Refreshing(value),
+            });
+        }
+    }));
 }
 
 /// What a collection shows in place of its rows.

@@ -4,12 +4,13 @@ use ferrux_core::{Effect, Signal, untracked};
 use ferrux_protocol::{Event, Kind, Prop};
 
 use super::Page;
+use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mount, Mounted};
 
 /// A navigation stack: a first page, and the ones on top of it.
 pub struct Stack {
     mount: Box<Mount>,
-    badge: Option<u32>,
+    badge: Option<Dynamic<u32>>,
 }
 
 /// A stack that starts on `first` and shows a page for each step of `path`.
@@ -67,19 +68,19 @@ where
 
 impl Stack {
     /// How many things wait inside the tab this stack belongs to; zero shows
-    /// nothing.
+    /// nothing. It follows the state like any other value.
     #[must_use]
-    pub fn badge(mut self, count: u32) -> Self {
-        self.badge = Some(count);
+    pub fn badge(mut self, count: impl Into<Dynamic<u32>>) -> Self {
+        self.badge = Some(count.into());
         self
     }
 }
 
 impl Describe for Stack {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
-        let node = (self.mount)(host);
-        if let Some(badge) = self.badge {
-            node.set(Prop::Badge(badge));
+        let mut node = (self.mount)(host);
+        if let Some(badge) = &self.badge {
+            node.bind(badge, Prop::Badge);
         }
         node
     }

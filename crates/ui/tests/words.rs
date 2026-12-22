@@ -4,16 +4,17 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Load, Role, Row, Signal, Symbol, action, carousel, confirm, empty, failed, grid, list, notice,
-    page, pages, progress, row, section, split, stack, tabs,
+    Load, Role, Row, Signal, Source, Symbol, action, carousel, confirm, empty, failed, grid, list,
+    notice, page, pages, progress, row, section, split, stack, tabs,
 };
-use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Tile {
     id: u32,
     title: String,
     symbol: Option<Symbol>,
+    source: Option<Source>,
     open: bool,
 }
 
@@ -22,6 +23,7 @@ fn tile(id: u32) -> Tile {
         id,
         title: format!("Tile {id}"),
         symbol: Some(Symbol::Document),
+        source: None,
         open: false,
     }
 }
@@ -30,6 +32,10 @@ fn tile_row(tile: &Tile) -> Row {
     let row = match tile.symbol {
         Some(symbol) => row(&tile.title).symbol(symbol),
         None => row(&tile.title),
+    };
+    let row = match &tile.source {
+        Some(source) => row.picture(source.clone()),
+        None => row,
     };
     if tile.open { row.on_open(|| {}) } else { row }
 }
@@ -136,17 +142,10 @@ fn a_carousel_is_the_same_collection_along_one_line() {
 #[test]
 fn pages_follow_their_signal_and_announce_a_swipe() {
     let current = Signal::new(0_usize);
-    let mut device = Device::launch(
-        &pages(&current)
-            .page("First", page("One"))
-            .page("Second", page("Two")),
-    );
+    let mut device = Device::launch(&pages(&current).page(page("One")).page(page("Two")));
     let id = device.find(Kind::Pages, "");
     assert_eq!(device.screen.titles(id), ["One", "Two"]);
-    assert_eq!(
-        device.prop(id, PropKey::Options),
-        Some(&Prop::Options(vec!["First".into(), "Second".into()]))
-    );
+    assert_eq!(device.prop(id, PropKey::Options), None);
     assert_eq!(device.prop(id, PropKey::Selected), Some(&Prop::Selected(0)));
 
     assert_eq!(device.send(&Event::Selected { id, index: 1 }), []);
@@ -379,11 +378,9 @@ fn badges_show_a_count_and_hide_zero() {
     };
     let device = Device::launch(
         &tabs(&open)
-            .tab("Home", Symbol::Home, place("Welcome"))
-            .badge(3)
+            .tab("Home", Symbol::Home, place("Welcome").badge(3))
             .tab("Search", Symbol::Search, place("Find").badge(2))
-            .tab("Settings", Symbol::Settings, place("Options"))
-            .badge(0),
+            .tab("Settings", Symbol::Settings, place("Options").badge(0)),
     );
     let home = device.find(Kind::Stack, "Home");
     assert_eq!(device.prop(home, PropKey::Badge), Some(&Prop::Badge(3)));
@@ -466,6 +463,366 @@ fn a_notice_follows_its_subject_and_leaves_when_it_goes() {
     subject.set(Some(3));
     device.turn();
     device.find(Kind::Notice, "Deleted 3");
+}
+
+#[test]
+fn a_rows_picture_is_a_source_in_every_collection() {
+    let tiles = Signal::new(ready([1]));
+    let mut device = Device::page(page("P").content(
+        grid(&tiles, |tile| tile.id, tile_row).otherwise(
+            empty("Nothing"),
+            failed("Couldn't load", action("Try again", || {})),
+        ),
+    ));
+    let collection = device.find(Kind::Grid, "");
+    let row = device.screen.view(collection).expect("the grid").children()[0];
+    assert_eq!(device.prop(row, PropKey::Source), None);
+
+    edit(&tiles, |tiles| {
+        tiles[0].source = Some(Source::Asset("cover".into()));
+    });
+    let picture = Prop::Source(Source::Asset("cover".into()));
+    assert_eq!(
+        device.turn(),
+        [Op::Set {
+            id: row,
+            prop: picture.clone(),
+        }]
+    );
+
+    // The same row says the source in a carousel and in a list too.
+    let tiles = Signal::new(Load::Ready(vec![Tile {
+        source: Some(Source::Asset("cover".into())),
+        ..tile(1)
+    }]));
+    let device = Device::page(
+        page("P")
+            .content(carousel(&tiles, |tile| tile.id, tile_row).otherwise(
+                empty("Nothing"),
+                failed("Couldn't load", action("Try again", || {})),
+            ))
+            .content(list(&tiles, |tile| tile.id, tile_row).otherwise(
+                empty("Nothing"),
+                failed("Couldn't load", action("Try again", || {})),
+            )),
+    );
+    for kind in [Kind::Carousel, Kind::List] {
+        let collection = device.find(kind, "");
+        let row = device
+            .screen
+            .view(collection)
+            .expect("a collection")
+            .children()[0];
+        assert_eq!(device.prop(row, PropKey::Source), Some(&picture));
+    }
+}
+
+#[test]
+fn a_pull_always_ends_the_spinner() {
+    let tiles = Signal::new(ready([1]));
+    let refreshing = Signal::new(false);
+    let asked = Signal::new(0_u32);
+    let ask = {
+        let asked = asked.clone();
+        move || asked.update(|count| *count += 1)
+    };
+    let mut device = Device::page(
+        page("P").content(
+            list(&tiles, |tile| tile.id, tile_row)
+                .refresh(&refreshing, ask)
+                .otherwise(
+                    empty("Nothing"),
+                    failed("Couldn't load", action("Try again", || {})),
+                ),
+        ),
+    );
+    let id = device.find(Kind::List, "");
+    let ended = Prop::Refreshing(false);
+    assert_eq!(
+        device.send(&Event::Refreshed { id }),
+        [Op::Set {
+            id,
+            prop: ended.clone(),
+        }]
+    );
+    assert_eq!(asked.get(), 1);
+
+    // Switching it on and off before the turn still answers with its value.
+    let flicker = Signal::new(false);
+    let ask = {
+        let flicker = flicker.clone();
+        move || {
+            flicker.set(true);
+            flicker.set(false);
+        }
+    };
+    let mut device = Device::page(
+        page("P").content(
+            list(&tiles, |tile| tile.id, tile_row)
+                .refresh(&flicker, ask)
+                .otherwise(
+                    empty("Nothing"),
+                    failed("Couldn't load", action("Try again", || {})),
+                ),
+        ),
+    );
+    let id = device.find(Kind::List, "");
+    assert_eq!(
+        device.send(&Event::Refreshed { id }),
+        [Op::Set { id, prop: ended }]
+    );
+}
+
+#[test]
+fn two_refreshable_lists_on_a_page_answer_together() {
+    let tiles = Signal::new(ready([1]));
+    let (first_refreshing, second_refreshing) = (Signal::new(false), Signal::new(false));
+    let (first_asked, second_asked) = (Signal::new(0_u32), Signal::new(0_u32));
+    let first_ask = {
+        let (refreshing, asked) = (first_refreshing.clone(), first_asked.clone());
+        move || {
+            asked.update(|count| *count += 1);
+            refreshing.set(true);
+        }
+    };
+    let second_ask = {
+        let (refreshing, asked) = (second_refreshing.clone(), second_asked.clone());
+        move || {
+            asked.update(|count| *count += 1);
+            refreshing.set(true);
+        }
+    };
+    let mut device = Device::page(
+        page("P")
+            .content(
+                list(&tiles, |tile| tile.id, tile_row)
+                    .refresh(&first_refreshing, first_ask)
+                    .otherwise(
+                        empty("Nothing"),
+                        failed("Couldn't load", action("Try again", || {})),
+                    ),
+            )
+            .content(
+                list(&tiles, |tile| tile.id, tile_row)
+                    .refresh(&second_refreshing, second_ask)
+                    .otherwise(
+                        empty("Nothing"),
+                        failed("Couldn't load", action("Try again", || {})),
+                    ),
+            ),
+    );
+    let count = u32::try_from(device.screen.len()).expect("a small tree");
+    let lists: Vec<NodeId> = (1..count)
+        .map(NodeId)
+        .filter(|id| {
+            device
+                .screen
+                .view(*id)
+                .is_some_and(|view| view.kind() == Kind::List)
+        })
+        .collect();
+    assert_eq!(lists.len(), 2);
+    for id in &lists {
+        device.app.dispatch(&Event::Refreshed { id: *id });
+    }
+    let ops = device.turn();
+    assert_eq!((first_asked.get(), second_asked.get()), (1, 1));
+    for id in lists {
+        assert!(
+            ops.contains(&Op::Set {
+                id,
+                prop: Prop::Refreshing(true),
+            }),
+            "{ops:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tab_badge_follows_a_count() {
+    let open = Signal::new(0);
+    let count = Signal::new(2_u32);
+    let nowhere = Signal::new(Vec::<()>::new());
+    let place = |title: &str| {
+        stack(page(title), &nowhere, |()| {
+            unreachable!("nothing is pushed")
+        })
+    };
+    let mut device = Device::launch(
+        &tabs(&open)
+            .tab("Home", Symbol::Home, place("Welcome").badge(count.clone()))
+            .tab("Search", Symbol::Search, place("Find")),
+    );
+    let home = device.find(Kind::Stack, "Home");
+    assert_eq!(device.prop(home, PropKey::Badge), Some(&Prop::Badge(2)));
+
+    count.set(5);
+    let five = Prop::Badge(5);
+    assert_eq!(
+        device.turn(),
+        [Op::Set {
+            id: home,
+            prop: five
+        }]
+    );
+
+    count.set(0);
+    let none = Prop::Badge(0);
+    assert_eq!(
+        device.turn(),
+        [Op::Set {
+            id: home,
+            prop: none
+        }]
+    );
+}
+
+#[derive(Clone, PartialEq)]
+struct Step {
+    id: u32,
+    title: String,
+    actions: usize,
+    confirm: bool,
+    live: bool,
+}
+
+fn step_row(step: &Step) -> Row {
+    let mut result = row(&step.title);
+    for index in 0..step.actions {
+        let title = format!("Action {index}");
+        let action = if step.live {
+            action(move || title.clone(), || {})
+        } else {
+            action(title, || {})
+        };
+        let action = if step.confirm {
+            action.confirm(confirm(format!("Sure {index}?")))
+        } else {
+            action
+        };
+        result = result.action(action);
+    }
+    result
+}
+
+fn step_device(steps: &Signal<Load<Vec<Step>>>) -> Device {
+    Device::page(
+        page("P").content(list(steps, |step| step.id, step_row).otherwise(
+            empty("Nothing"),
+            failed("Couldn't load", action("Try again", || {})),
+        )),
+    )
+}
+
+fn change_step(steps: &Signal<Load<Vec<Step>>>, change: impl FnOnce(&mut Step)) {
+    steps.update(|load| {
+        if let Load::Ready(steps) = load {
+            change(&mut steps[0]);
+        }
+    });
+}
+
+fn step_signal(live: bool) -> Signal<Load<Vec<Step>>> {
+    Signal::new(Load::Ready(vec![Step {
+        id: 1,
+        title: "Step".into(),
+        actions: 1,
+        confirm: false,
+        live,
+    }]))
+}
+
+#[test]
+fn a_fixed_action_changes_shape_in_place() {
+    let signal = step_signal(false);
+    let mut device = step_device(&signal);
+    let first = device.find(Kind::Action, "Action 0");
+
+    // Adding a Confirm keeps the action.
+    change_step(&signal, |step| step.confirm = true);
+    let ops = device.turn();
+    assert_eq!(device.find(Kind::Action, "Action 0"), first);
+    assert!(device.has(Kind::Confirm, "Sure 0?"));
+    assert!(
+        ops.iter().any(|op| matches!(
+            op,
+            Op::Create {
+                kind: Kind::Confirm,
+                ..
+            }
+        )),
+        "{ops:?}"
+    );
+
+    // Removing it keeps the action too.
+    change_step(&signal, |step| step.confirm = false);
+    let ops = device.turn();
+    assert_eq!(device.find(Kind::Action, "Action 0"), first);
+    assert!(!device.has(Kind::Confirm, "Sure 0?"));
+    assert!(
+        !ops.iter()
+            .any(|op| matches!(op, Op::Remove { id } if *id == first)),
+        "{ops:?}"
+    );
+
+    // More actions add one without touching the first.
+    change_step(&signal, |step| step.actions = 2);
+    let ops = device.turn();
+    let second = device.find(Kind::Action, "Action 1");
+    assert_eq!(device.find(Kind::Action, "Action 0"), first);
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Create { kind: Kind::Action, id } if *id == second)),
+        "{ops:?}"
+    );
+
+    // Fewer actions remove the last and keep the first.
+    change_step(&signal, |step| step.actions = 1);
+    assert_eq!(device.turn(), [Op::Remove { id: second }]);
+    assert_eq!(device.find(Kind::Action, "Action 0"), first);
+    assert!(!device.has(Kind::Action, "Action 1"));
+}
+
+#[test]
+fn a_live_action_is_mounted_again() {
+    let signal = step_signal(true);
+    let mut device = step_device(&signal);
+    let live = device.find(Kind::Action, "Action 0");
+
+    // With a question a live action is mounted again.
+    change_step(&signal, |step| step.confirm = true);
+    let ops = device.turn();
+    let with = device.find(Kind::Action, "Action 0");
+    assert_ne!(with, live);
+    assert!(device.has(Kind::Confirm, "Sure 0?"));
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Remove { id } if *id == live)),
+        "{ops:?}"
+    );
+
+    // Without a question too.
+    change_step(&signal, |step| step.confirm = false);
+    let ops = device.turn();
+    let bare = device.find(Kind::Action, "Action 0");
+    assert_ne!(bare, with);
+    assert!(!device.has(Kind::Confirm, "Sure 0?"));
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Remove { id } if *id == with)),
+        "{ops:?}"
+    );
+
+    // Any change to the row mounts a live action again.
+    change_step(&signal, |step| step.title = "Other".into());
+    let ops = device.turn();
+    let again = device.find(Kind::Action, "Action 0");
+    assert_ne!(again, bare);
+    assert!(
+        ops.iter()
+            .any(|op| matches!(op, Op::Remove { id } if *id == bare)),
+        "{ops:?}"
+    );
 }
 
 #[test]

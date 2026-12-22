@@ -1,10 +1,9 @@
 use std::rc::Rc;
 
-use ferrux_core::untracked;
 use ferrux_protocol::{Kind, Prop};
 
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Field, Host, Mounted, update_props};
 
 /// A question asked before an [`Action`](super::Action) is done.
 ///
@@ -32,30 +31,36 @@ impl Confirm {
         self
     }
 
-    pub(crate) fn props(&self) -> Vec<Prop> {
-        let mut props = vec![Prop::Title(untracked(|| self.title.get()))];
-        if let Some(detail) = &self.detail {
-            props.push(Prop::Detail(untracked(|| detail.get())));
-        }
-        props
+    fn fields(&self) -> [Field<'_>; 2] {
+        [
+            Field::Text(&self.title, Prop::Title),
+            self.detail
+                .as_ref()
+                .map_or(Field::Absent, |detail| Field::Text(detail, Prop::Detail)),
+        ]
     }
 
-    pub(crate) fn compatible(&self, other: &Self) -> bool {
-        self.title.compatible(&other.title)
-            && match (&self.detail, &other.detail) {
-                (Some(first), Some(second)) => first.compatible(second),
-                (None, None) => true,
-                _ => false,
-            }
+    pub(crate) fn props(&self) -> Vec<Prop> {
+        self.fields()
+            .into_iter()
+            .filter_map(|field| field.prop())
+            .collect()
+    }
+
+    pub(crate) fn fixed(&self) -> bool {
+        self.fields().iter().all(Field::fixed)
+    }
+
+    pub(crate) fn update(&self, node: &mut Mounted, previous: &Self) {
+        update_props(node, &previous.props(), &self.props());
     }
 }
 
 impl Describe for Confirm {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Confirm);
-        node.bind(&self.title, Prop::Title);
-        if let Some(detail) = &self.detail {
-            node.bind(detail, Prop::Detail);
+        for field in self.fields() {
+            field.bind(&mut node);
         }
         node
     }

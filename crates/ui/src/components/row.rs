@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use ferrux_core::untracked;
-use ferrux_protocol::{Event, Kind, Prop, Symbol};
+use ferrux_protocol::{Event, Kind, Prop, Source, Symbol};
 
 use super::Action;
 use crate::host::{Describe, Host, Mounted, update_props};
@@ -15,6 +15,7 @@ pub struct Row {
     title: String,
     detail: Option<String>,
     symbol: Option<Symbol>,
+    picture: Option<Source>,
     badge: Option<u32>,
     open: Option<Rc<dyn Fn()>>,
     actions: Vec<Action>,
@@ -26,6 +27,7 @@ pub fn row(title: impl Into<String>) -> Row {
         title: title.into(),
         detail: None,
         symbol: None,
+        picture: None,
         badge: None,
         open: None,
         actions: Vec::new(),
@@ -44,6 +46,14 @@ impl Row {
     #[must_use]
     pub fn symbol(mut self, symbol: Symbol) -> Self {
         self.symbol = Some(symbol);
+        self
+    }
+
+    /// Where its picture comes from, shown as a grid or carousel cell and at
+    /// the start of a list row.
+    #[must_use]
+    pub fn picture(mut self, source: Source) -> Self {
+        self.picture = Some(source);
         self
     }
 
@@ -74,6 +84,7 @@ impl Row {
             Some(Prop::Title(self.title.clone())),
             self.detail.clone().map(Prop::Detail),
             self.symbol.map(Prop::Symbol),
+            self.picture.clone().map(Prop::Source),
             self.badge.map(Prop::Badge),
             self.open.is_some().then_some(Prop::Opens(true)),
         ]
@@ -112,7 +123,7 @@ impl Row {
             let old_action = previous.actions.get(index);
             let existing = old_children.next();
             let child = match (old_action, existing) {
-                (Some(old_action), Some(mut existing)) if old_action.compatible(action) => {
+                (Some(old_action), Some(mut existing)) if old_action.fixed() && action.fixed() => {
                     action.update(&mut existing, old_action);
                     existing
                 }

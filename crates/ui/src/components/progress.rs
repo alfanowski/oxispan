@@ -36,14 +36,7 @@ impl Describe for Progress {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Progress);
         node.bind(&self.title, Prop::Title);
-        let fraction = match &self.fraction {
-            Dynamic::Fixed(value) => Dynamic::Fixed(pin(*value)),
-            Dynamic::Live(compute) => {
-                let compute = Rc::clone(compute);
-                Dynamic::Live(Rc::new(move || pin(compute())))
-            }
-        };
-        node.bind(&fraction, Prop::Amount);
+        node.bind(&self.fraction.clone().map(pin), Prop::Amount);
         node
     }
 }

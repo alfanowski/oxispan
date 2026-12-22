@@ -12,7 +12,6 @@ struct Tab {
     title: Dynamic<String>,
     symbol: Symbol,
     stack: Stack,
-    badge: Option<u32>,
 }
 
 /// The application's top-level destinations, each with its own stack.
@@ -38,22 +37,7 @@ impl Tabs {
             title: title.into(),
             symbol,
             stack,
-            badge: None,
         });
-        self
-    }
-
-    /// Gives the tab just added a badge; zero shows nothing.
-    ///
-    /// # Panics
-    ///
-    /// When there is no tab yet.
-    #[must_use]
-    pub fn badge(mut self, count: u32) -> Self {
-        self.tabs
-            .last_mut()
-            .expect("a badge names the tab just added")
-            .badge = Some(count);
         self
     }
 }
@@ -65,9 +49,6 @@ impl Describe for Tabs {
             let mut destination = tab.stack.mount(host);
             destination.bind(&tab.title, Prop::Title);
             destination.set(Prop::Symbol(tab.symbol));
-            if let Some(badge) = tab.badge {
-                destination.set(Prop::Badge(badge));
-            }
             node.append(destination);
         }
         let count = self.tabs.len();
