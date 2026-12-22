@@ -48,6 +48,8 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
     private var ended = false
     private var released = false
     private var hasSource by mutableStateOf(false)
+    private var savedPosition = 0L
+    private var stopped = false
 
     private val listener = object : Player.Listener {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -55,6 +57,7 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (suppress) return
             if (playbackState == Player.STATE_ENDED) {
                 ended = true
                 report(false)
@@ -79,9 +82,18 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
             }
             if (released) return@LaunchedEffect
             val p = ensurePlayer(context)
-            if (!sourceApplied || appliedSource != source) setSource(p, context, source)
+            if (!sourceApplied || appliedSource != source) {
+                setSource(p, context, source)
+            } else if (stopped) {
+                stopped = false
+                suppressed {
+                    p.seekTo(savedPosition)
+                    p.prepare()
+                }
+            }
             applyPlayback(p, playing)
         }
+        if (!live || released) return
         Box(modifier.fillMaxSize().semantics { contentDescription = description }) {
             val p = player
             if (p != null && hasSource) {
@@ -110,6 +122,8 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
         appliedSource = source
         sourceApplied = true
         hasSource = source != null
+        savedPosition = 0L
+        stopped = false
         suppressed {
             ended = false
             if (source == null) {
@@ -136,7 +150,13 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
 
     private fun silence() {
         val p = player ?: return
-        if (p.playWhenReady) suppressed { p.pause() }
+        if (p.playbackState == Player.STATE_IDLE) return
+        savedPosition = p.currentPosition
+        suppressed {
+            if (p.playWhenReady) p.pause()
+            p.stop()
+        }
+        stopped = true
     }
 
     private inline fun suppressed(action: () -> Unit) {
@@ -189,5 +209,6 @@ private class VideoContent(private val video: VideoProps) : ViewContent {
         appliedSource = null
         sourceApplied = false
         hasSource = false
+        stopped = false
     }
 }

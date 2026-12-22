@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -18,8 +19,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,8 +41,28 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.util.UUID
 
+private const val PROFILE_PREFIX = "ferrux-web-"
+
 /** WebView profiles keep one page's cookies and data apart from the default store, where supported. */
-private val supportsProfiles: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+private val supportsProfiles: Boolean by lazy {
+    val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+    if (supported) {
+        val store = ProfileStore.getInstance()
+        // A process killed before its nodes went leaves its ephemeral profiles behind; no page of
+        // this process has used one yet, so every one with our prefix is stale.
+        for (name in store.getAllProfileNames()) {
+            if (!name.startsWith(PROFILE_PREFIX)) continue
+            try {
+                store.deleteProfile(name)
+            } catch (_: IllegalStateException) {
+                Log.w("Ferrux", "a stale web profile was still in memory and could not be deleted")
+            } catch (_: UnsupportedOperationException) {
+                Log.w("Ferrux", "web profiles went away while a stale profile was being deleted")
+            }
+        }
+    }
+    supported
+}
 
 /**
  * `Web`: a WebView with the spec's navigation rules, without a JavaScript bridge, file or content
@@ -79,20 +103,28 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         LaunchedEffect(context, version, live, message, props.address, props.hosts, props.persistent) {
             if (live) show(context, props.address, props.hosts, props.persistent)
         }
-        if (!live) return
-        BackHandler(enabled = canGoBack) { webView?.goBack() }
-        if (message != null) {
-            Unavailable(message, modifier = modifier.fillMaxSize()) {
-                Button(onClick = ::retry) { Text(stringResource(R.string.ferrux_refresh)) }
-            }
-            return
+        LaunchedEffect(message) {
+            webView?.visibility = if (message == null) View.VISIBLE else View.INVISIBLE
         }
-        key(version) {
-            AndroidView(
-                factory = { obtain(it) },
-                modifier = modifier.fillMaxSize(),
-                onRelease = ::releaseView,
-            )
+        if (!live || released) return
+        BackHandler(enabled = canGoBack) { webView?.goBack() }
+        Box(modifier.fillMaxSize()) {
+            if (message == null || webView != null) {
+                key(version) {
+                    AndroidView(
+                        factory = { obtain(it) },
+                        modifier = Modifier.fillMaxSize(),
+                        onRelease = ::releaseView,
+                    )
+                }
+            }
+            if (message != null) {
+                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface)) {
+                    Unavailable(message, modifier = Modifier.fillMaxSize()) {
+                        Button(onClick = ::retry) { Text(stringResource(R.string.ferrux_refresh)) }
+                    }
+                }
+            }
         }
     }
 
@@ -172,7 +204,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private fun createWebView(context: Context): WebView {
         val view = WebView(context)
         if (!persistent && supportsProfiles) {
-            val name = profile ?: "ferrux-web-${UUID.randomUUID()}".also { profile = it }
+            val name = profile ?: "$PROFILE_PREFIX${UUID.randomUUID()}".also { profile = it }
             WebViewCompat.setProfile(view, name)
         }
         view.settings.apply {
@@ -181,6 +213,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             safeBrowsingEnabled = true
+            // New windows arrive as main-frame navigations: the rule keeps an inside one in the
+            // main frame, opens a followed outside one in the browser and cancels a scripted one.
             setSupportMultipleWindows(false)
         }
         // Before any other CookieManager call: they have no effect afterwards.
@@ -189,11 +223,12 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         webView = view
         host = context
         canGoBack = false
+        if (failure != null) view.visibility = View.INVISIBLE
         return view
     }
 
     private fun releaseView(view: WebView) {
-        (view.parent as? ViewGroup)?.removeView(view)
+        if (view === webView) (view.parent as? ViewGroup)?.removeView(view)
     }
 
     private fun loadTarget(view: WebView) {
@@ -333,6 +368,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             canGoBack = view?.canGoBack() == true
         }
 
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            canGoBack = view?.canGoBack() == true
+        }
+
         override fun onPageFinished(view: WebView?, url: String?) {
             val target = view ?: return
             canGoBack = target.canGoBack()
@@ -365,8 +404,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             failure = message
         }
 
-        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, error: SslError?) {
-            handler?.cancel()
+        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler, error: SslError?) {
+            handler.cancel()
             failure = view?.context?.getString(R.string.ferrux_page_failed).orEmpty()
             rule.settle()
             loading = false

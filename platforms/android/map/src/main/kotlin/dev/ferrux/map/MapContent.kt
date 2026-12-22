@@ -1,6 +1,8 @@
 package dev.ferrux.map
 
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +72,7 @@ private val loggedServices = AtomicBoolean(false)
 
 /** Why the map cannot be drawn here, or null when it can. Logs each cause once per process. */
 private fun whyUnavailable(context: Context): String? {
-    if (context.applicationInfo.metaData?.getString(MAPS_KEY).isNullOrBlank()) {
+    if (mapsKey(context).isNullOrBlank()) {
         if (loggedKey.compareAndSet(false, true)) {
             Log.w("Ferrux", "Map needs the app's meta-data $MAPS_KEY in its manifest")
         }
@@ -84,6 +86,20 @@ private fun whyUnavailable(context: Context): String? {
         return "This map needs Google Play services"
     }
     return null
+}
+
+private fun mapsKey(context: Context): String? {
+    val manager = context.packageManager
+    val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        manager.getApplicationInfo(
+            context.packageName,
+            PackageManager.ApplicationInfoFlags.of(PackageManager.GET_META_DATA.toLong()),
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        manager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+    }
+    return info.metaData?.getString(MAPS_KEY)
 }
 
 /**
@@ -112,9 +128,10 @@ private class MapContent(private val map: MapProps) : ViewContent {
             MapStandIn(reason, modifier)
             return
         }
+        val live = active
+        if (!live || released) return
         val title = map.description
         val pins = map.pins
-        val live = active
         val state = rememberCameraPositionState {
             savedCamera?.let { position = it }
         }
@@ -139,16 +156,18 @@ private class MapContent(private val map: MapProps) : ViewContent {
             // The map draws its pins in a surface a screen reader cannot walk: these are their titles.
             Column(Modifier.align(Alignment.TopStart)) {
                 for (pin in pins) {
-                    Box(
-                        Modifier.size(48.dp).semantics {
-                            contentDescription = pin.title
-                            role = Role.Button
-                            onClick(label = pin.title) {
-                                pin.chosen()
-                                true
-                            }
-                        },
-                    )
+                    key(pin.key) {
+                        Box(
+                            Modifier.size(48.dp).semantics {
+                                contentDescription = pin.title
+                                role = Role.Button
+                                onClick(label = pin.title) {
+                                    pin.chosen()
+                                    true
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }

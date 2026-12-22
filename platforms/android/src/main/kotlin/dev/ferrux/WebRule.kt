@@ -1,6 +1,7 @@
 package dev.ferrux
 
 import java.net.URI
+import java.net.URISyntaxException
 import java.util.Locale
 
 /** Which frame asked to navigate. */
@@ -69,7 +70,7 @@ internal class WebNavigationRule(address: String?, hosts: List<String>) {
     } else {
         try {
             URI(value)
-        } catch (_: Exception) {
+        } catch (_: URISyntaxException) {
             null
         }
     }
@@ -81,7 +82,7 @@ internal class WebNavigationRule(address: String?, hosts: List<String>) {
         fun isWebAddress(address: String?): Boolean {
             val uri = try {
                 address?.let(::URI)
-            } catch (_: Exception) {
+            } catch (_: URISyntaxException) {
                 null
             } ?: return false
             val scheme = uri.scheme?.lowercase(Locale.ROOT)

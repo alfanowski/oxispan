@@ -75,6 +75,7 @@ internal fun Content(
         }
         return
     }
+    if (page.children.any { it.kind in FillingKinds }) return
     val groups = page.children.filter { it.kind in ContentKinds }
     val refreshable = groups.filter { it.kind != Kind.Section && it.props.refreshing != null }
     if (refreshable.isEmpty()) {

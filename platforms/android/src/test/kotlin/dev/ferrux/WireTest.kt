@@ -120,7 +120,7 @@ class WireTest {
         op(1, 1, 23, 2, 0, 0xac, 2) // Chosen [0, 300].
         op(1, 1, 40, 2, 5, *"draft".map { it.code }.toIntArray(), 2, 0xc3, 0xa8) // Tokens.
         op(1, 1, 70, 19, *"https://example.com".map { it.code }.toIntArray()) // Address.
-        op(1, 1, 71, 2, 7, *"example".map { it.code }.toIntArray(), 11, *"docs.example".map { it.code }.toIntArray())
+        op(1, 1, 71, 2, 7, *"example".map { it.code }.toIntArray(), 12, *"docs.example".map { it.code }.toIntArray())
         op(1, 1, 72, 1) // Persistent.
         op(1, 1, 73, 0) // Playing.
         op(1, 1, 74, *double(45.0703), *double(7.6869)) // Coordinate.
