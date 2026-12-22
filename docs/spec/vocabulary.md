@@ -25,6 +25,7 @@ confirmed or corrected when its component is built.
 | `Stack` | Pages on top of each other | `UINavigationController` | Navigation | |
 | `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn` | |
 | `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow` | |
+| `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
 ### Content

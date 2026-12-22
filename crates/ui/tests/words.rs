@@ -3,7 +3,9 @@
 mod device;
 
 use device::Device;
-use ferrux::{Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, pages, row};
+use ferrux::{
+    Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, pages, row, split,
+};
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
@@ -155,6 +157,34 @@ fn pages_follow_their_signal_and_announce_a_swipe() {
 
     device.send(&Event::Selected { id, index: 9 });
     assert_eq!(current.get(), 0, "there is no tenth page");
+}
+
+#[test]
+fn a_split_opens_beside_the_first_and_stands_in_for_nothing() {
+    let open = Signal::new(None::<u32>);
+    let mut device = Device::launch(&split(
+        page("First"),
+        &open,
+        |value| page(format!("Detail {value}")),
+        empty("Nothing open"),
+    ));
+    let split = device.find(Kind::Split, "");
+    assert_eq!(device.screen.titles(split), ["First", "Nothing open"]);
+    assert!(!device.has(Kind::Page, "Detail 1"));
+
+    open.set(Some(1));
+    device.turn();
+    assert!(device.has(Kind::Page, "Detail 1") && !device.has(Kind::Empty, "Nothing open"));
+
+    open.set(Some(2));
+    device.turn();
+    assert!(device.has(Kind::Page, "Detail 2") && !device.has(Kind::Page, "Detail 1"));
+
+    let detail = device.find(Kind::Page, "Detail 2");
+    device.send(&Event::Left { id: detail });
+    device.turn();
+    assert_eq!(open.get(), None);
+    assert!(device.has(Kind::Empty, "Nothing open") && !device.has(Kind::Page, "Detail 2"));
 }
 
 #[test]

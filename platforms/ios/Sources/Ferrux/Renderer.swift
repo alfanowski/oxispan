@@ -30,6 +30,7 @@ final class Renderer: Owner {
         case .stack: StackController(node, renderer: self)
         case .page: PageController(node, renderer: self)
         case .pages: PagesController(node, renderer: self)
+        case .split: SplitController(node, renderer: self)
         default: fatalError("Ferrux: a \(node.kind) is not a screen")
         }
     }

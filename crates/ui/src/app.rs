@@ -5,7 +5,7 @@ use std::rc::Rc;
 use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event, NodeId};
 
-use crate::components::{Pages, Stack, Tabs};
+use crate::components::{Pages, Split, Stack, Tabs};
 use crate::host::{Describe, Host, Mounted};
 
 /// What an application can start on: a [`Stack`], several under [`Tabs`], or
@@ -13,6 +13,7 @@ use crate::host::{Describe, Host, Mounted};
 pub trait Root: Describe {}
 
 impl Root for Pages {}
+impl Root for Split {}
 impl Root for Stack {}
 impl Root for Tabs {}
 

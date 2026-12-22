@@ -63,6 +63,10 @@ instead of its rows, and `Grid` and `Carousel` keep its cells inside a grid or a
 its `Selected` is the page on the screen. A swipe reports `Selected` only once it has
 settled; a cancelled swipe reports nothing.
 
+`Split` starts on its first `Page` child, then holds either the page for the open value or
+an `Empty` stand-in when nothing is open. It sends `Left` for the open page when the user
+goes back by hand, and the core answers by removing it and placing the stand-in.
+
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 

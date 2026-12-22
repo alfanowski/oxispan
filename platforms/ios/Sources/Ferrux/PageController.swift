@@ -164,20 +164,7 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     private func standIn(_ node: Node) -> UIContentUnavailableConfiguration {
-        guard node.kind != .loading else { return .loading() }
-        var content = UIContentUnavailableConfiguration.empty()
-        content.text = node.props.title
-        content.secondaryText = node.props.detail
-        if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
-        if let action = node.child(.action) {
-            content.button = .borderless()
-            content.button.title = action.props.title
-            content.button.image = action.props.symbol?.image
-            content.button.imagePadding = 6
-            content.buttonProperties.isEnabled = action.props.enabled
-            content.buttonProperties.primaryAction = renderer.element(for: action, in: self) { nil } as? UIAction
-        }
-        return content
+        standInConfiguration(node, renderer: renderer, controller: self)
     }
 
     private func layout(ofSection index: Int, in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection? {
@@ -363,6 +350,29 @@ final class SheetController: UINavigationController, UIAdaptivePresentationContr
 
     /// Only after a dismissal by hand, and only once it is over.
     func presentationControllerDidDismiss(_: UIPresentationController) { onLeave() }
+}
+
+/// What a page shows when it has no content: a stand-in, perhaps with an action.
+@MainActor
+func standInConfiguration(
+    _ node: Node,
+    renderer: Renderer,
+    controller: UIViewController
+) -> UIContentUnavailableConfiguration {
+    guard node.kind != .loading else { return .loading() }
+    var content = UIContentUnavailableConfiguration.empty()
+    content.text = node.props.title
+    content.secondaryText = node.props.detail
+    if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
+    if let action = node.child(.action) {
+        content.button = .borderless()
+        content.button.title = action.props.title
+        content.button.image = action.props.symbol?.image
+        content.button.imagePadding = 6
+        content.buttonProperties.isEnabled = action.props.enabled
+        content.buttonProperties.primaryAction = renderer.element(for: action, in: controller) { nil } as? UIAction
+    }
+    return content
 }
 
 /// What a section shows around its items.
