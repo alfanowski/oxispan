@@ -13,6 +13,9 @@ publish.workspace = true
 ferrux-protocol.workspace = true
 ferrux-ui.workspace = true
 
+[dev-dependencies]
+ferrux-headless.workspace = true
+
 # As in the workspace, except that a C boundary cannot forbid `unsafe`.
 [lints.rust]
 missing_docs = "warn"
