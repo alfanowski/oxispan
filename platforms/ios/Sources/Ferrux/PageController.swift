@@ -30,7 +30,6 @@ final class PageController: UICollectionViewController, Owner {
     override func viewDidLoad() {
         super.viewDidLoad()
         collectionView.keyboardDismissMode = .interactive
-        collectionView.selfSizingInvalidation = .enabled
         collectionView.collectionViewLayout = UICollectionViewCompositionalLayout { [weak self] index, environment in
             self?.layout(ofSection: index, in: environment)
         }
