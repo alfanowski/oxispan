@@ -93,7 +93,10 @@ impl Action {
 
     /// Whether both actions say the same, fixed, words.
     pub(crate) fn says_same(&self, other: &Self) -> bool {
-        self.title.same(&other.title)
+        matches!(
+            (&self.behavior, &other.behavior),
+            (Behavior::Run(_), Behavior::Run(_)) | (Behavior::Toggle(_), Behavior::Toggle(_))
+        ) && self.title.same(&other.title)
             && self.symbol == other.symbol
             && self.role == other.role
             && self.tip.as_ref().map_or(other.tip.is_none(), |tip| {

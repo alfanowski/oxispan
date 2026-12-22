@@ -160,6 +160,7 @@ final class NoticeController: UIViewController, Owner {
     @objc private func syncTimer() {
         running?.cancel()
         running = nil
+        guard !dismissed else { return }
         let onScreen = viewIfLoaded?.window != nil && UIApplication.shared.applicationState == .active
         let needsTime = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
         guard onScreen, !needsTime else { return }
