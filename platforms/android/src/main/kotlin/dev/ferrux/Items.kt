@@ -1,6 +1,5 @@
 package dev.ferrux
 
-import android.annotation.SuppressLint
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +65,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -77,7 +75,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -108,8 +105,8 @@ internal fun Item(node: Node, renderer: Renderer, modifier: Modifier) {
         Kind.Action -> ActionButton(item, renderer, modifier.inset())
         Kind.Menu -> MenuItem(item, renderer, modifier)
         Kind.Custom -> CustomItem(item, renderer, modifier)
-        Kind.Loading -> Box(modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { LoadingIndicator() }
-        Kind.Empty, Kind.Failed -> StandIn(item, renderer, modifier)
+        Kind.Progress -> ProgressItem(item, modifier)
+        Kind.Loading, Kind.Empty, Kind.Failed -> StandIn(item, renderer, modifier)
         else -> error("a ${item.kind} is not an item")
     }
 }
@@ -119,48 +116,20 @@ internal fun Modifier.inset(): Modifier = padding(horizontal = 16.dp, vertical =
 
 /** The page or the sheet behind an item shows through it. */
 @Composable
-private fun seeThrough() = ListItemDefaults.colors(
+internal fun seeThrough() = ListItemDefaults.colors(
     containerColor = Color.Transparent,
     contentColor = MaterialTheme.colorScheme.onSurface,
 )
 
+/** A picture as wide as the page, in its own proportions. */
 @Composable
-private fun RowItem(row: Node, renderer: Renderer, modifier: Modifier) {
-    val props = row.props
-    val symbol = slot(props.symbol) { SymbolIcon(it) }
-    val detail = slot(props.detail) { Text(it) }
-    if (props.opens) {
-        ListItem(
-            onClick = { renderer.perform(row) },
-            modifier = modifier,
-            leadingContent = symbol,
-            supportingContent = detail,
-            colors = seeThrough(),
-        ) { Text(props.title) }
-    } else {
-        ListItem(modifier, leadingContent = symbol, supportingContent = detail, colors = seeThrough()) {
-            Text(props.title)
-        }
-    }
-}
-
-/** A picture as wide as the page, in its own proportions. One of the app's own is a drawable. */
-@SuppressLint("DiscouragedApi") // The name comes from Rust, so there is no `R.drawable` to write.
-@Composable
-private fun ImageItem(image: Node, modifier: Modifier) {
-    val (resources, owner) = LocalResources.current to LocalContext.current.packageName
-    val model: Any? = when (val source = image.props.source) {
-        is Source.Asset -> remember(resources, source) { resources.getIdentifier(source.name, "drawable", owner) }
-        is Source.Url -> source.address
-        null -> null
-    }
-    AsyncImage(
-        model = model,
-        contentDescription = image.props.title,
-        modifier = modifier.fillMaxWidth().inset().clip(MaterialTheme.shapes.medium),
-        contentScale = ContentScale.FillWidth,
-    )
-}
+private fun ImageItem(image: Node, modifier: Modifier) = Picture(
+    source = image.props.source,
+    symbol = null,
+    description = image.props.title,
+    modifier = modifier.fillMaxWidth().inset().clip(MaterialTheme.shapes.medium),
+    contentScale = ContentScale.FillWidth,
+)
 
 /** Reports each change of typed text, and once more when the input method has finished composing it. */
 @Composable
@@ -606,9 +575,13 @@ private fun MenuItem(menu: Node, renderer: Renderer, modifier: Modifier) {
     ) { Text(props.title) }
 }
 
-/** `Empty` and `Failed`: what there is to know, and the way out. */
+/** `Loading`, `Empty` and `Failed`: the one place a collection or a page shows what stands in for its items. */
 @Composable
-private fun StandIn(state: Node, renderer: Renderer, modifier: Modifier) {
+internal fun StandIn(state: Node, renderer: Renderer, modifier: Modifier) {
+    if (state.kind == Kind.Loading) {
+        Box(modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { LoadingIndicator() }
+        return
+    }
     val (colors, type) = MaterialTheme.colorScheme to MaterialTheme.typography
     Column(
         modifier.fillMaxWidth().padding(32.dp),
