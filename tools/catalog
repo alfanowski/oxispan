@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Checks that docs/catalog leaves out no native component.
+
+Reads the class names from the iOS SDK of the installed Xcode, and the
+composables from the API files that AndroidX publishes, then compares them with
+the tables. It needs macOS, Xcode and the network, so CI does not run it: run it
+when a new SDK comes out.
+"""
+
+import re
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+DOCS = Path(__file__).resolve().parent.parent / "docs" / "catalog"
+
+FRAMEWORKS = """UIKit MapKit WebKit AVKit PhotosUI QuickLook SafariServices MessageUI
+ContactsUI EventKitUI StoreKit PencilKit LinkPresentation CoreLocationUI
+AuthenticationServices VisionKit PassKit GameKit""".split()
+
+ANDROIDX = "https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/"
+LIBRARIES = [
+    "material3/material3",
+    "material3/material3-adaptive-navigation-suite",
+    "foundation/foundation",
+]
+
+
+def ios():
+    sdk = subprocess.run(
+        ["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"],
+        check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    parents, roots = {}, {"UIView", "UIViewController"}
+    for name in FRAMEWORKS:
+        headers = Path(sdk, "System/Library/Frameworks", f"{name}.framework/Headers")
+        for header in headers.rglob("*.h"):
+            text = header.read_text(errors="replace")
+            for name, parent in re.findall(r"^@interface +(\w+) *(?:<[^>]*>)? *: *(\w+)", text, re.M):
+                # Some headers declare the class twice, once for the Mac.
+                if not parent.startswith("NS"):
+                    parents[name] = parent
+
+    def is_interface(name):
+        while name in parents and name not in roots:
+            name = parents[name]
+        return name in roots
+
+    return {name for name in parents if name not in roots and is_interface(name)}
+
+
+def android():
+    found = set()
+    for library in LIBRARIES:
+        with urllib.request.urlopen(f"{ANDROIDX}{library}/api/current.txt", timeout=60) as page:
+            found |= set(re.findall(
+                r"@androidx\.compose\.runtime\.Composable[^;]* void ([A-Z][A-Za-z]+)\(",
+                page.read().decode(),
+            ))
+    return found
+
+
+def written(platform):
+    table = (DOCS / f"{platform}.md").read_text().split("## Beyond")[0]
+    rows = (line for line in table.splitlines() if line.startswith("| "))
+    return set(re.findall(r"`(\w+)`", "\n".join(row.split("|")[3] for row in rows)))
+
+
+def main():
+    complete = True
+    for platform, native in (("ios", ios()), ("android", android())):
+        listed = written(platform)
+        print(f"{platform}: {len(native)} native, {len(native - listed)} missing, {len(listed - native)} gone")
+        for name in sorted(native ^ listed):
+            print("  missing" if name in native else "  gone", name)
+        complete = complete and native == listed
+    sys.exit(not complete)
+
+
+if __name__ == "__main__":
+    main()

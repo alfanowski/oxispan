@@ -50,7 +50,7 @@ pub(crate) fn draw(theme: &Theme) -> String {
     let mut svg = Svg::new(
         960.0,
         580.0,
-        "The 21 components in five families; all of them work in the core",
+        "The 21 components in five families, all working in the core",
     );
     let colours = [
         theme.straw,

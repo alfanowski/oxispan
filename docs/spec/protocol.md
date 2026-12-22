@@ -42,13 +42,19 @@ longest run of rows already in order stays, the others move.
 | `Activated id` | A row or an action was activated |
 | `TextEdited id text revision` | A field's text changed under the user's hands |
 | `Toggled id on` | A toggle was switched |
-| `Left id` | The user left a page |
+| `Selected id index` | An option was chosen, or a tab opened |
+| `Picked id moment` | A date or a time was picked |
+| `Slid id amount` | A slider was let go |
+| `Left id` | The user left a page or a sheet |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
 
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
+
+A question asked by `Confirm` stays on the renderer's side. The action's `Activated` is sent
+only after a yes.
 
 ## Text
 
@@ -75,6 +81,9 @@ without a second transition.
 | Integer, id, length | Unsigned LEB128 |
 | Text | Length in bytes, then UTF-8 |
 | Boolean | One byte, `0` or `1` |
+| Amount | IEEE 754 double, little-endian; never infinite, never NaN |
+| Date | `0`, year, month, day |
+| Time | `1`, hour, minute |
 | Kind, property key, symbol, role, purpose, op, event | One byte, a tag that never changes meaning |
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
@@ -90,7 +99,7 @@ mismatch is a build mistake and is refused.
 
 ## The boundary
 
-Designed, not implemented. Three C functions are enough:
+Designed, not implemented: today `Runtime` does the same for a caller in Rust. Three C functions are enough:
 
 | Function | Does |
 | --- | --- |
@@ -98,4 +107,4 @@ Designed, not implemented. Three C functions are enough:
 | `dispatch` | Hands over one event; returns at once |
 | `shutdown` | Stops the core thread |
 
-[decision 6](../decisions/0006-byte-boundary.md) explains why this and not generated bindings.
+[Decision 6](../decisions/0006-byte-boundary.md) explains why this and not generated bindings.

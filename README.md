@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="#how-it-works">How it works</a> &nbsp;&nbsp;
+  <a href="docs/catalog/README.md">Catalogue</a> &nbsp;&nbsp;
   <a href="docs/spec/README.md">Specification</a> &nbsp;&nbsp;
   <a href="docs/decisions/README.md">Decisions</a> &nbsp;&nbsp;
   <a href="docs/roadmap.md">Roadmap</a>
@@ -54,35 +55,139 @@ Forget to say what an empty list shows, and it does not compile.
   <img src="docs/figures/turn-light.svg" alt="A tap on Add reaches the core as a 3 byte event. The handler, the signal and the effect run on the core thread, and 4 changes in 32 bytes come back. The main thread keeps drawing frames throughout." width="100%">
 </picture>
 
-**Rust decides, native touches.** State and logic live on their own thread. Scrolling,
-gestures, animation and the text being typed belong to the system, and by design never wait
-for Rust.
+### 1. State knows who reads it
 
-**Only what changed travels.** Each property knows which state it reads, so there is no
-tree to compare:
+A `Signal` holds a value. A property described with a closure becomes an effect, and remembers
+the signals it read:
+
+```rust
+let count = Signal::new(2);
+
+let title = {
+    let count = count.clone();
+    move || format!("{} notes", count.get())
+};
+let add = move || count.update(|count| *count += 1);
+
+page(title).action(action("Add", add))
+```
+
+Changing `count` marks one effect, the title. The page is never described again and there is no
+tree to compare. Ten changes in one turn still make one batch.
+
+### 2. A turn becomes bytes
+
+The user taps *Add*. The renderer sends three bytes:
+
+```text
+01        protocol version
+00        Activated
+03        node 3, the action
+```
+
+The handler runs, the effect runs, and one operation comes back:
+
+```text
+01        protocol version
+02        batch number 2
+01        one operation
+01        Set
+02        node 2, the page
+00        its title
+07 33 20 6e 6f 74 65 73        "3 notes"
+```
+
+There are five operations in all: `Create`, `Set`, `Clear`, `Place` and `Remove`. No JSON, no
+reflection, and no generated code to keep in step. A test holds these very bytes.
+[The whole protocol](docs/spec/protocol.md) fits on one page.
+
+### 3. The cost follows the change
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/change-dark.svg">
   <img src="docs/figures/change-light.svg" alt="Changing one row sends 15 or 16 bytes whether the list has 10 rows or 10,000. Sending the whole page again would take 368,335 bytes at 10,000 rows." width="100%">
 </picture>
 
-These are sizes, not speed: nothing has run on a phone, so there is no speed to claim. The
-[roadmap](docs/roadmap.md) says what will be measured, and which results would end the
-project.
+Rows are matched by key, and a row is described again only if its data changed. When a list is
+reordered, the longest run already in order stays still and only the others move.
 
-**Custom components think in Rust and draw in native.** A chart's scales and geometry are
-written and tested once. Its pixels, gestures and accessibility are Swift and Kotlin, so it
-feels right on both. [How that will work](docs/spec/custom-components.md).
+The core does compare the items of a list that changed, one by one: the bytes are constant, that
+work is not. And these are sizes, not speed. Nothing has run on a phone, so there is no speed to
+claim. The [roadmap](docs/roadmap.md) says what will be measured, and which results would end
+the project.
+
+### 4. Each thread owns its things
+
+| | Core thread, Rust | Main thread, UIKit or Compose |
+| --- | --- | --- |
+| **Owns** | State, logic, the tree of meanings | Views, scrolling, gestures, animation, the text being typed |
+| **Never** | Touches a view | Waits for the core |
+
+Signals cannot leave the core thread, and the compiler checks it, so there are no locks. Slow
+work goes elsewhere and comes back:
+
+```rust
+spawn(
+    || std::fs::read_to_string("names.txt"),   // on another thread
+    move |file| names.set(parse(file)),        // back on the core thread
+);
+```
+
+Typing is the classic trap: a late answer from the core must not erase a letter. Each field
+counts its own edits, each write carries the count it was based on, and
+[a stale write is dropped](docs/spec/protocol.md#text).
+
+## What the compiler will not let you forget
+
+| If you forget | You get |
+| --- | --- |
+| What a list shows when it is empty, or fails | A compile error |
+| What the user can do after a failure | A compile error |
+| What a picture shows, for whoever cannot see it | A compile error |
+| To stay on the core thread with a signal | A compile error |
 
 ## The elements
 
-Everything is made of 21 components. One is admitted only if both systems already have their
-own.
+These 21 components are written and tested in the core:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/figures/components-dark.svg">
-  <img src="docs/figures/components-light.svg" alt="The 21 components in five families: structure, content, input, actions and states. The 12 that work in the core are filled." width="100%">
+  <img src="docs/figures/components-light.svg" alt="The 21 components in five families: structure, content, input, actions and states. All of them work in the core." width="100%">
 </picture>
+
+They are the beginning. **The goal is every native component of both systems**, and that list is
+not written from memory: 120 views and controllers from the iOS SDK and 219 composables from
+Material 3 and Compose Foundation, each with its place in the [catalogue](docs/catalog/README.md).
+Together they make 73 words, since many are the same meaning in a different look.
+
+When only one system has a component, Ferrux asks what to show on the other.
+[It will not guess](docs/decisions/0007-every-native-component.md).
+
+## Your own components
+
+**Rust thinks, native draws.** For what no system has:
+
+| | Written in | How often |
+| --- | --- | --- |
+| Scales, geometry, state, what a touch means | Rust | Once |
+| Pixels, gestures, animation, accessibility | Swift and Kotlin | Once each |
+
+The two sides meet in a typed contract. If one platform is missing, the app does not build. Both
+must mean the same thing, and each may feel at home. This part is
+[designed, not written](docs/spec/custom-components.md).
+
+## Where it stands
+
+| | |
+| --- | --- |
+| Signals, effects, the core thread | Written and tested |
+| Wire protocol | Written and tested, corrupted messages included |
+| First 21 components, in the core | Written and tested |
+| Reference renderer, without a screen | Written and tested |
+| iOS renderer, in UIKit | Next |
+| Android renderer, in Jetpack Compose | Not started |
+| The other 52 words | Not started |
+| Custom components, hot reload | Designed |
 
 ## Try it
 
@@ -122,11 +227,13 @@ ferrux
 ├── examples
 │   └── notes       the app above
 ├── docs
+│   ├── catalog     every native component, and where it goes
 │   ├── spec        precise enough to write a renderer from
 │   ├── decisions   why it is this way, and what would change our mind
 │   └── roadmap.md
 └── tools
     ├── check       everything CI checks, in one command
+    ├── catalog     looks for native components we forgot
     └── figures     draws the pictures on this page from the real code
 ```
 

@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        A component is admitted only if both systems already have their own.
-        If one of them does not, it is a custom component: see `docs/spec/custom-components.md`.
+        A component is admitted if at least one system already has its own.
+        If neither does, it is a custom component: see `docs/spec/custom-components.md`.
   - type: input
     id: meaning
     attributes:
@@ -17,14 +17,14 @@ body:
   - type: input
     id: ios
     attributes:
-      label: The iOS component
+      label: The iOS component, or what to show in its place
       placeholder: UIDatePicker
     validations:
       required: true
   - type: input
     id: android
     attributes:
-      label: The Android component
+      label: The Android component, or what to show in its place
       placeholder: Material 3 DatePicker
     validations:
       required: true

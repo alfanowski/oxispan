@@ -268,3 +268,24 @@ fn a_live_title_sends_only_real_changes() {
     assert_eq!(device.turn().len(), 1);
     assert!(device.has(Kind::Page, "Many"));
 }
+
+/// The README shows these bytes. When this fails, both change.
+#[test]
+fn the_bytes_in_the_readme() {
+    let count = Signal::new(2);
+    let title = {
+        let count = count.clone();
+        move || format!("{} notes", count.get())
+    };
+    let add = move || count.update(|count| *count += 1);
+    let mut device = Device::page(page(title).action(action("Add", add)));
+
+    let event = Event::Activated {
+        id: device.find(Kind::Action, "Add"),
+    };
+    assert_eq!(event.encode(), [1, 0, 3]);
+
+    device.app.dispatch(&event);
+    let batch = device.app.turn().expect("the title changed");
+    assert_eq!(batch.encode(), b"\x01\x02\x01\x01\x02\x00\x073 notes");
+}

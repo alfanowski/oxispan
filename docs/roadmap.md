@@ -11,7 +11,8 @@ There are no dates. A milestone is over when its question has an answer.
 
 - [x] Wire protocol, with every message tested against truncation and corruption
 - [x] Signals and effects
-- [x] 12 of 21 components
+- [x] The first 21 components
+- [x] The core thread, and work that comes back to it
 - [x] A reference renderer that enforces the protocol
 
 ## 1. The hard screen
@@ -63,9 +64,9 @@ this part.
 
 *Would someone choose it?*
 
-- The other 9 components
+- The 52 words left in the [catalogue](catalog/README.md)
 - Hot reload
-- Tabs, deep links, state restored after the system kills the app
+- Deep links, state restored after the system kills the app
 - Errors that name the page and the component
 
 The answer comes from building one complete, real app with it, and counting the custom

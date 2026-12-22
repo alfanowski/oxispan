@@ -5,7 +5,8 @@ Ferrux is at the design stage. Right now, a good argument against a
 
 ## Before writing code
 
-- **A new component?** Open a "New component" issue first. It has to exist on both systems.
+- **A new component?** Open a "New component" issue first. It has to exist on
+  at least one system. Look in the [catalogue](../docs/catalog/README.md) for its place.
 - **A colour, a size, a bit of space?** Read
   [decision 2](../docs/decisions/0002-no-graphic-parameters.md). The answer is no, but the need behind the
   question is interesting.
@@ -37,6 +38,7 @@ tools/check   # formatting, lints, tests, documentation: the same as CI
 | `platforms` | The native renderers |
 | `examples` | Small apps, run without a screen |
 | `tools/figures` | Draws every figure in the documentation from the real code: `cargo run -p figures` |
+| `tools/catalog` | Checks that no native component is missing from the catalogue. Needs Xcode |
 | `docs` | Specification, decisions, roadmap |
 
 ## Commits and pull requests

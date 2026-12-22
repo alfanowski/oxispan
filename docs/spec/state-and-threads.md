@@ -16,8 +16,11 @@
 The core is single-threaded on purpose. Signals cannot leave their thread, which the
 compiler checks, so there are no locks and no half-updated state to see.
 
-**Implemented:** the core side, driven by whoever calls it.
-**Designed:** the thread itself, and handing results of background work back to it.
+`Runtime` owns the core thread. Events that pile up while it works share the next turn.
+
+Slow work goes elsewhere and comes back: `spawn(work, then)` runs `work` on another thread, and
+`then` with its result on the core thread. Only `then` can touch signals, and the compiler makes
+sure of it.
 
 ## Signals and effects
 
