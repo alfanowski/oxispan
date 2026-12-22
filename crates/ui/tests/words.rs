@@ -4,8 +4,8 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, page, pages, progress, row,
-    section, split,
+    Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, list, page, pages, progress,
+    row, section, split,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -207,6 +207,56 @@ fn progress_follows_its_fraction_within_none_and_all() {
     fraction.set(-3.0);
     let none = Prop::Amount(0.0);
     assert_eq!(device.turn(), [Op::Set { id, prop: none }]);
+}
+
+#[test]
+fn a_list_and_a_grid_are_refreshable_when_they_say_so() {
+    let tiles = Signal::new(ready([1, 2]));
+    let refreshing = Signal::new(false);
+    let asked = Signal::new(0_u32);
+    let ask = {
+        let (refreshing, asked) = (refreshing.clone(), asked.clone());
+        move || {
+            asked.update(|count| *count += 1);
+            refreshing.set(true);
+        }
+    };
+    let mut device = Device::page(
+        page("P").content(
+            list(&tiles, |tile| tile.id, tile_row)
+                .refresh(&refreshing, ask)
+                .otherwise(
+                    empty("Nothing"),
+                    failed("Couldn't load", action("Try again", || {})),
+                ),
+        ),
+    );
+    let id = device.find(Kind::List, "");
+    assert_eq!(
+        device.prop(id, PropKey::Refreshing),
+        Some(&Prop::Refreshing(false))
+    );
+
+    let started = Prop::Refreshing(true);
+    assert_eq!(
+        device.send(&Event::Refreshed { id }),
+        [Op::Set { id, prop: started }]
+    );
+    assert_eq!(asked.get(), 1);
+
+    refreshing.set(false);
+    let stopped = Prop::Refreshing(false);
+    assert_eq!(device.turn(), [Op::Set { id, prop: stopped }]);
+
+    // Without a refresh, the collection says nothing about being refreshed.
+    let device = Device::page(
+        page("P").content(grid(&tiles, |tile| tile.id, tile_row).otherwise(
+            empty("Nothing"),
+            failed("Couldn't load", action("Try again", || {})),
+        )),
+    );
+    let id = device.find(Kind::Grid, "");
+    assert_eq!(device.prop(id, PropKey::Refreshing), None);
 }
 
 #[test]

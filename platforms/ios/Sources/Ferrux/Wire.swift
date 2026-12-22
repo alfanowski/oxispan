@@ -141,6 +141,9 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 15: let badge = try integer(); return .set(id) { $0.badge = badge }
+        case 16: let refreshing = try flag(); return .set(id) { $0.refreshing = refreshing }
+        case 17: let tip = try text(); return .set(id) { $0.tip = tip }
         default: throw .unknown("property", key)
         }
     }
@@ -154,6 +157,9 @@ private struct Reader {
         case 5: return { $0.opens = blank.opens }
         case 10: return { $0.selected = nil }
         case 13: return { $0.amount = blank.amount }
+        case 15: return { $0.badge = nil }
+        case 16: return { $0.refreshing = nil }
+        case 17: return { $0.tip = nil }
         default: throw .unknown("property to clear", key)
         }
     }
@@ -168,6 +174,7 @@ enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case refreshed(NodeId)
 
     var bytes: [UInt8] {
         var out = Writer()
@@ -196,6 +203,7 @@ enum Event {
         case .slid(let id, let amount):
             out.start(6, id)
             withUnsafeBytes(of: amount.bitPattern.littleEndian) { out.bytes += $0 }
+        case .refreshed(let id): out.start(7, id)
         }
         return out.bytes
     }

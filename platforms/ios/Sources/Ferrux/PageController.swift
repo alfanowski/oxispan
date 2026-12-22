@@ -12,6 +12,7 @@ final class PageController: UICollectionViewController, Owner {
     private var isChangingSheet = false
     /// The sheet the user has dismissed, until the core removes it.
     private var left: NodeId?
+    private var refreshControl: UIRefreshControl?
 
     init(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
@@ -32,11 +33,17 @@ final class PageController: UICollectionViewController, Owner {
         }
         registerCells()
         arrangeContent(animated: false)
+        let control = UIRefreshControl()
+        control.addAction(UIAction { [weak self] _ in self?.pullToRefresh() }, for: .valueChanged)
+        collectionView.refreshControl = control
+        refreshControl = control
+        syncRefresh()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         reconcileSheet()
+        syncRefresh()
     }
 
     func update(_ changes: Changes) {
@@ -52,6 +59,29 @@ final class PageController: UICollectionViewController, Owner {
             refresh(changes.said)
         }
         reconcileSheet()
+        syncRefresh()
+    }
+
+    /// The collection on this page that can be refreshed.
+    private var refreshTarget: Node? {
+        let refreshable = sections.filter { $0.props.refreshing != nil }
+        return refreshable.first { $0.props.refreshing == true } ?? refreshable.first
+    }
+
+    private func pullToRefresh() {
+        guard let target = refreshTarget else { return }
+        renderer.send(.refreshed(target.id))
+    }
+
+    /// The core owns the spinner: it ends when `Refreshing` says so, whether
+    /// the pull was reported or the refresh began from the core.
+    private func syncRefresh() {
+        guard isViewLoaded, let control = refreshControl else { return }
+        if refreshTarget?.props.refreshing == true {
+            if !control.isRefreshing { control.beginRefreshing() }
+        } else if control.isRefreshing {
+            control.endRefreshing()
+        }
     }
 
     // MARK: Actions

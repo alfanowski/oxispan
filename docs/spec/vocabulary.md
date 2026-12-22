@@ -81,6 +81,10 @@ Properties carry meaning too.
 | `purpose` | `Email`, `Password`, `Search`… | A keyboard type |
 | `enabled` | Whether it answers now | An opacity |
 | `opens` | Whether it leads somewhere | A chevron |
+| `refresh` | Whether a collection can be pulled to ask for it again, and whether that is under way | A pull control |
+| `badge` | How many things wait inside; zero shows nothing | A red circle |
+| `tip` | Help for whoever has not used it yet | A tooltip style |
+| `actions` | What swiping a row offers, also as VoiceOver custom actions | Gesture buttons alone |
 
 A brand reaches the app through the renderer's configuration, once for the whole app:
 an accent colour, icons and little else. Never through a page.
@@ -88,7 +92,7 @@ an accent colour, icons and little else. Never through a page.
 ## Rules the compiler enforces
 
 - A `list` is not page content until `otherwise` says what replaces it when it is empty
-  and when it fails.
+  and when it fails; the same holds for a `grid` and a `carousel`.
 - A `failed` state takes an action. A failure with nothing to do about it is a dead end.
 - An `image` takes a description. For whoever cannot see it, that is the picture.
 - A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections and

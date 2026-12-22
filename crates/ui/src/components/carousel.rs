@@ -40,7 +40,7 @@ where
     pub fn otherwise(self, empty: Empty, failed: Failed) -> Carousel {
         let keyed = self.keyed;
         Carousel(Rc::new(move |host| {
-            keyed.mount(host, Kind::Carousel, &empty, &failed)
+            keyed.mount(host, Kind::Carousel, &empty, &failed, None)
         }))
     }
 }

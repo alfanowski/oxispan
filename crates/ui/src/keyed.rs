@@ -5,9 +5,10 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Kind, NodeId};
+use ferrux_protocol::{Event, Kind, NodeId, Prop};
 
 use crate::components::{Empty, Failed, Load, Row};
+use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 use crate::order::staying;
 
@@ -16,6 +17,30 @@ pub(crate) struct Keyed<T, K> {
     source: Signal<Load<Vec<T>>>,
     key: Rc<dyn Fn(&T) -> K>,
     row: Rc<dyn Fn(&T) -> Row>,
+}
+
+/// A collection that can be asked for again, and whether that is under way.
+pub(crate) struct Refresh {
+    pub(crate) signal: Signal<bool>,
+    pub(crate) ask: Rc<dyn Fn()>,
+}
+
+impl Clone for Refresh {
+    fn clone(&self) -> Self {
+        Self {
+            signal: self.signal.clone(),
+            ask: Rc::clone(&self.ask),
+        }
+    }
+}
+
+/// Builds a refresh from the signal that says whether it is under way and
+/// what to do when the user asks for more.
+pub(crate) fn refresh(refreshing: &Signal<bool>, ask: impl Fn() + 'static) -> Refresh {
+    Refresh {
+        signal: refreshing.clone(),
+        ask: Rc::new(ask),
+    }
 }
 
 impl<T, K> Clone for Keyed<T, K> {
@@ -54,8 +79,19 @@ where
         kind: Kind,
         empty: &Empty,
         failed: &Failed,
+        refresh: Option<&Refresh>,
     ) -> Mounted {
         let mut node = host.create(kind);
+        if let Some(refresh) = refresh {
+            let refreshing = Dynamic::from(refresh.signal.clone());
+            node.bind(&refreshing, Prop::Refreshing);
+            let ask = Rc::clone(&refresh.ask);
+            node.listen(move |event| {
+                if matches!(event, Event::Refreshed { .. }) {
+                    ask();
+                }
+            });
+        }
         let source = self.source.clone();
         let (empty, failed) = (empty.clone(), failed.clone());
         let mut rows = Rows {

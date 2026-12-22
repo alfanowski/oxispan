@@ -76,4 +76,7 @@ struct Props {
     var step: Double?
     var amount = 0.0
     var source: Source?
+    var badge: Int?
+    var refreshing: Bool?
+    var tip: String?
 }

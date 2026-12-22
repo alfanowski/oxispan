@@ -46,6 +46,7 @@ longest run of rows already in order stays, the others move.
 | `Picked id moment` | A date or a time was picked |
 | `Slid id amount` | A slider was let go |
 | `Left id` | The user left a page or a sheet |
+| `Refreshed id` | The user pulled a collection to ask for it again |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
 completes; one that is abandoned sends nothing.
@@ -69,6 +70,14 @@ goes back by hand, and the core answers by removing it and placing the stand-in.
 
 `Progress` says its `Title` and its `Amount`, a fraction from 0 to 1 that the core keeps
 within that range. A renderer shows it as a bar and announces its percentage.
+
+## Refresh
+
+`Prop::Refreshing` is present on a collection only when it can be refreshed; its
+`bool` says whether a refresh is under way. The renderer begins or ends its pull control
+whenever the core sends that value, even if the pull itself was never reported. A pull
+reports `Refreshed` for the collection. The core runs the ask and answers with
+`Refreshing(true)`, then `Refreshing(false)` when it is done.
 
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.

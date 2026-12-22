@@ -6,13 +6,14 @@ use ferrux_protocol::Kind;
 
 use super::{Empty, Failed, Load, Row};
 use crate::host::{Describe, Host, Mount, Mounted};
-use crate::keyed::{Keyed, keyed};
+use crate::keyed::{Keyed, Refresh, keyed, refresh};
 
 /// A grid that has not said yet what it shows instead of its cells: see
 /// [`otherwise`](Self::otherwise).
 #[must_use = "a grid is not one until it says what stands in for its cells"]
 pub struct GridCells<T, K> {
     keyed: Keyed<T, K>,
+    refresh: Option<Refresh>,
 }
 
 /// A grid of `source`: one cell per item, told apart by `key`.
@@ -26,6 +27,7 @@ pub fn grid<T, K>(
 ) -> GridCells<T, K> {
     GridCells {
         keyed: keyed(source, key, cell),
+        refresh: None,
     }
 }
 
@@ -34,12 +36,19 @@ where
     T: Clone + PartialEq + 'static,
     K: Clone + Eq + Hash + 'static,
 {
+    /// Lets the user pull the grid to ask for it again while `refreshing` is
+    /// under way. `ask` runs on every pull.
+    pub fn refresh(mut self, refreshing: &Signal<bool>, ask: impl Fn() + 'static) -> Self {
+        self.refresh = Some(refresh(refreshing, ask));
+        self
+    }
+
     /// What the grid shows when there are no items, and when they could not be
     /// had.
     pub fn otherwise(self, empty: Empty, failed: Failed) -> Grid {
-        let keyed = self.keyed;
+        let (keyed, refresh) = (self.keyed, self.refresh);
         Grid(Rc::new(move |host| {
-            keyed.mount(host, Kind::Grid, &empty, &failed)
+            keyed.mount(host, Kind::Grid, &empty, &failed, refresh.as_ref())
         }))
     }
 }
