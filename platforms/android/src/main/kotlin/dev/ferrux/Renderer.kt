@@ -18,9 +18,11 @@ internal class Renderer(
 
     init {
         check(this.drawings.size == drawings.size) { "two drawings are of the same component" }
-        Native.load()
-        // Before the core starts, so that nothing is said through bindings that are out of date.
-        for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
+        if (this.drawings.isNotEmpty()) {
+            Native.load()
+            // Before the core starts, so that nothing is said through bindings that are out of date.
+            for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
+        }
         link = open(tree::apply)
     }
 

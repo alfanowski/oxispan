@@ -28,6 +28,10 @@ internal interface Link {
  * where [show] receives each batch. The library is loaded already.
  */
 internal class Core(show: (Batch) -> Unit) : Link {
+    init {
+        Native.load()
+    }
+
     private val main = Handler(Looper.getMainLooper())
 
     private var runtime = Native.start { bytes ->
