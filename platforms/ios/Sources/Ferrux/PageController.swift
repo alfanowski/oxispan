@@ -46,6 +46,7 @@ final class PageController: UICollectionViewController, Owner, PageScreen {
         } else {
             refresh(changes.said)
         }
+        chrome.reconcileSheet()
     }
 
     // MARK: Content

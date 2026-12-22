@@ -52,6 +52,7 @@ final class ContentController: UIViewController, Owner, PageScreen {
         if changes.arranged.contains(content.id) || touched.contains(where: { isUnder($0, content) }) {
             show()
         }
+        chrome.reconcileSheet()
     }
 
     private func show() {

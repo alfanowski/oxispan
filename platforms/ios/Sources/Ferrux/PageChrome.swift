@@ -34,7 +34,6 @@ final class PageChrome: NSObject {
         if changes.arranged.contains(node.id) || node.child(.search).map({ changes.said.contains($0.id) }) == true {
             reconcileSearch()
         }
-        reconcileSheet()
         return touched
     }
 
