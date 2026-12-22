@@ -95,8 +95,13 @@ an accent colour, icons and little else. Never through a page.
   and when it fails; the same holds for a `grid` and a `carousel`.
 - A `failed` state takes an action. A failure with nothing to do about it is a dead end.
 - An `image` takes a description. For whoever cannot see it, that is the picture.
-- A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections and
-  lists, offers actions and menus, and can present a sheet. Nothing else nests.
+- A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections,
+  lists, grids and carousels, offers actions and menus, can present a sheet and can show a
+  notice. Nothing else nests.
+- A `row` may carry its own actions, given by swiping and to VoiceOver as custom actions.
+  A destructive action with a `Confirm` asks first and puts the row back when the answer
+  is no.
+- A `grid` or a `carousel` cell is a picture with a title, and may open.
 
 ## When something is missing
 

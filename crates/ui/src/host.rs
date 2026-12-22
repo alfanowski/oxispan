@@ -74,6 +74,10 @@ impl Mounted {
         &self.host
     }
 
+    pub(crate) fn children_mut(&mut self) -> &mut Vec<Mounted> {
+        &mut self.children
+    }
+
     pub(crate) fn set(&self, prop: Prop) {
         self.host.push(Op::Set { id: self.id, prop });
     }
@@ -211,6 +215,25 @@ impl Drop for Mounted {
 
 /// A description already closed over what it needs.
 pub(crate) type Mount = dyn Fn(&Rc<Host>) -> Mounted;
+
+/// Makes `node` say `current`, in place of the properties in `previous`.
+///
+/// A property that disappeared is cleared, and only the properties that
+/// differ are sent. A node has a bounded number of properties, so the pair of
+/// scans is a constant per changed node.
+pub(crate) fn update_props(node: &Mounted, previous: &[Prop], current: &[Prop]) {
+    for prop in previous {
+        let key = prop.key();
+        if current.iter().all(|new| new.key() != key) {
+            node.host.push(Op::Clear { id: node.id, key });
+        }
+    }
+    for prop in current {
+        if !previous.contains(prop) {
+            node.set(prop.clone());
+        }
+    }
+}
 
 /// Something that can become a node, any number of times.
 pub trait Describe {

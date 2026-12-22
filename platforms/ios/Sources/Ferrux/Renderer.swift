@@ -36,19 +36,31 @@ final class Renderer: Owner {
     }
 
     /// Does `action`, after its question if it has one.
-    func perform(_ action: Node, from controller: UIViewController, source: (any UIPopoverPresentationControllerSourceItem)?) {
+    func perform(
+        _ action: Node,
+        from controller: UIViewController,
+        source: (any UIPopoverPresentationControllerSourceItem)?,
+        completion: ((Bool) -> Void)? = nil
+    ) {
         let id = action.id
-        guard let question = action.child(.confirm) else { return send(.activated(id)) }
+        guard let question = action.child(.confirm) else {
+            send(.activated(id))
+            completion?(true)
+            return
+        }
         let alert = UIAlertController(
             title: question.props.title,
             message: question.props.detail,
-            preferredStyle: source == nil ? .alert : .actionSheet
+            preferredStyle: source == nil || completion != nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
         alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak self] _ in
             self?.send(.activated(id))
+            completion?(true)
         })
-        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { _ in
+            completion?(false)
+        })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
     }

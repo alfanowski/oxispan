@@ -216,7 +216,7 @@ where
     fn refresh(&self, mut entry: Entry<T, K>, item: &T) -> Entry<T, K> {
         if entry.item != *item {
             let row = untracked(|| (self.row)(item));
-            row.update(&entry.node, &entry.row);
+            row.update(&mut entry.node, &entry.row);
             entry.row = row;
             entry.item = item.clone();
         }

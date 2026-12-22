@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use ferrux_core::untracked;
 use ferrux_protocol::{Kind, Prop};
 
 use crate::dynamic::Dynamic;
@@ -29,6 +30,23 @@ impl Confirm {
     pub fn detail(mut self, detail: impl Into<Dynamic<String>>) -> Self {
         self.detail = Some(detail.into());
         self
+    }
+
+    pub(crate) fn props(&self) -> Vec<Prop> {
+        let mut props = vec![Prop::Title(untracked(|| self.title.get()))];
+        if let Some(detail) = &self.detail {
+            props.push(Prop::Detail(untracked(|| detail.get())));
+        }
+        props
+    }
+
+    pub(crate) fn compatible(&self, other: &Self) -> bool {
+        self.title.compatible(&other.title)
+            && match (&self.detail, &other.detail) {
+                (Some(first), Some(second)) => first.compatible(second),
+                (None, None) => true,
+                _ => false,
+            }
     }
 }
 

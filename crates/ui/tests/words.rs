@@ -4,8 +4,8 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Load, Row, Signal, Symbol, action, carousel, empty, failed, grid, list, page, pages, progress,
-    row, section, split,
+    Load, Role, Row, Signal, Symbol, action, carousel, confirm, empty, failed, grid, list, page,
+    pages, progress, row, section, split,
 };
 use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
@@ -257,6 +257,71 @@ fn a_list_and_a_grid_are_refreshable_when_they_say_so() {
     );
     let id = device.find(Kind::Grid, "");
     assert_eq!(device.prop(id, PropKey::Refreshing), None);
+}
+
+#[test]
+fn a_rows_actions_change_by_difference_and_run() {
+    let events = Signal::new(Vec::<&'static str>::new());
+    let tiles = Signal::new(ready([1]));
+    edit(&tiles, |tiles| tiles[0].open = true);
+    let writes = events.clone();
+    let mut device = Device::page(
+        page("P").content(
+            list(
+                &tiles,
+                |tile| tile.id,
+                move |tile| {
+                    let Some(symbol) = tile.symbol else {
+                        return row(&tile.title);
+                    };
+                    let name = match symbol {
+                        Symbol::Delete => "Delete",
+                        Symbol::Edit => "Edit",
+                        _ => "Other",
+                    };
+                    let events = writes.clone();
+                    let action = action(name, move || events.update(|events| events.push(name)))
+                        .role(Role::Destructive);
+                    let action = if tile.open {
+                        action.confirm(confirm(format!("{name} it?")))
+                    } else {
+                        action
+                    };
+                    row(&tile.title).action(action)
+                },
+            )
+            .otherwise(
+                empty("Nothing"),
+                failed("Couldn't load", action("Try again", || {})),
+            ),
+        ),
+    );
+    device.find(Kind::Confirm, "Delete it?");
+    let id = device.find(Kind::Action, "Delete");
+    assert_eq!(device.send(&Event::Activated { id }), []);
+    assert_eq!(events.get(), ["Delete"]);
+
+    // The same action renamed, keeping its node and its question.
+    edit(&tiles, |tiles| tiles[0].symbol = Some(Symbol::Edit));
+    let ops = device.turn();
+    assert!(
+        matches!(
+            &ops[..],
+            [Op::Set { prop: Prop::Title(one), .. }, Op::Set { prop: Prop::Title(two), .. }]
+                if one == "Edit" && two == "Edit it?"
+        ),
+        "{ops:?}"
+    );
+    assert_eq!(device.send(&Event::Activated { id }), []);
+    assert_eq!(events.get(), ["Delete", "Edit"]);
+
+    // Taken away, the action and its listener are gone.
+    edit(&tiles, |tiles| tiles[0].symbol = None);
+    let ops = device.turn();
+    assert!(matches!(&ops[..], [Op::Remove { .. }]), "{ops:?}");
+    assert!(!device.has(Kind::Action, "Edit"));
+    device.send(&Event::Activated { id });
+    assert_eq!(events.get(), ["Delete", "Edit"]);
 }
 
 #[test]

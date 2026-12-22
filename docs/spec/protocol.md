@@ -79,6 +79,14 @@ whenever the core sends that value, even if the pull itself was never reported. 
 reports `Refreshed` for the collection. The core runs the ask and answers with
 `Refreshing(true)`, then `Refreshing(false)` when it is done.
 
+## Row actions
+
+A row's own actions are its `Action` children, in order. When the row changes, what
+changed is sent by difference: a different title, role, symbol or question updates the
+existing nodes, while a different closure only replaces the listener. Swiping a row shows
+its actions and VoiceOver exposes them as custom actions. An action's
+`Activated` is sent after its `Confirm` is answered yes; a no leaves the row untouched.
+
 An event can cross a removal on the way. The core drops events for nodes that are gone,
 and asks again whether an action is enabled before running it.
 

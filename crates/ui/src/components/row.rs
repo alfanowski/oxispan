@@ -1,8 +1,10 @@
 use std::rc::Rc;
 
-use ferrux_protocol::{Event, Kind, Op, Prop, Symbol};
+use ferrux_core::untracked;
+use ferrux_protocol::{Event, Kind, Prop, Symbol};
 
-use crate::host::{Describe, Host, Mounted};
+use super::Action;
+use crate::host::{Describe, Host, Mounted, update_props};
 
 /// One item of a list or a section.
 ///
@@ -14,6 +16,7 @@ pub struct Row {
     detail: Option<String>,
     symbol: Option<Symbol>,
     open: Option<Rc<dyn Fn()>>,
+    actions: Vec<Action>,
 }
 
 /// A row called `title`.
@@ -23,6 +26,7 @@ pub fn row(title: impl Into<String>) -> Row {
         detail: None,
         symbol: None,
         open: None,
+        actions: Vec::new(),
     }
 }
 
@@ -48,6 +52,13 @@ impl Row {
         self
     }
 
+    /// Adds one of the row's own actions, given by swiping and to `VoiceOver`.
+    #[must_use]
+    pub fn action(mut self, action: Action) -> Self {
+        self.actions.push(action);
+        self
+    }
+
     /// What it says, in key order.
     fn props(&self) -> impl Iterator<Item = Prop> {
         [
@@ -70,29 +81,57 @@ impl Row {
     }
 
     /// Turns `node`, which shows `previous`, into this row.
-    pub(crate) fn update(&self, node: &Mounted, previous: &Self) {
+    pub(crate) fn update(&self, node: &mut Mounted, previous: &Self) {
         let old: Vec<Prop> = previous.props().collect();
         let new: Vec<Prop> = self.props().collect();
-        for prop in &old {
-            let key = prop.key();
-            if new.iter().all(|prop| prop.key() != key) {
-                node.host().push(Op::Clear { id: node.id, key });
-            }
-        }
-        for prop in new {
-            if !old.contains(&prop) {
-                node.set(prop);
-            }
-        }
+        update_props(node, &old, &new);
+        self.sync_actions(node, previous);
         // Two closures cannot be compared, and swapping one costs no op.
         self.listen(node);
+    }
+
+    /// Keeps the row's action children equal to `self.actions`, touching only
+    /// the actions that changed.
+    fn sync_actions(&self, node: &mut Mounted, previous: &Self) {
+        let host = Rc::clone(node.host());
+        let parent = node.id;
+        let mut old_children = std::mem::take(node.children_mut()).into_iter();
+        let mut children = Vec::with_capacity(self.actions.len());
+        let mut above = None;
+        for (index, action) in self.actions.iter().enumerate() {
+            let old_action = previous.actions.get(index);
+            let existing = old_children.next();
+            let child = match (old_action, existing) {
+                (Some(old_action), Some(mut existing)) if old_action.compatible(action) => {
+                    action.update(&mut existing, old_action);
+                    existing
+                }
+                (_, existing) => {
+                    if let Some(old) = existing {
+                        old.remove();
+                    }
+                    let fresh = untracked(|| action.mount(&host));
+                    fresh.place(parent, above);
+                    fresh
+                }
+            };
+            above = Some(child.id);
+            children.push(child);
+        }
+        for gone in old_children {
+            gone.remove();
+        }
+        *node.children_mut() = children;
     }
 }
 
 impl Describe for Row {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
-        let node = host.create(Kind::Row);
+        let mut node = host.create(Kind::Row);
         self.props().for_each(|prop| node.set(prop));
+        for action in &self.actions {
+            node.append(action.mount(host));
+        }
         self.listen(&node);
         node
     }

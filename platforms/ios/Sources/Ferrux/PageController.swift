@@ -56,7 +56,7 @@ final class PageController: UICollectionViewController, Owner {
         if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
             arrangeContent(animated: view.window != nil, changed: changes.said)
         } else {
-            refresh(changes.said)
+            refresh(changes.said.union(changes.arranged))
         }
         reconcileSheet()
         syncRefresh()
@@ -209,7 +209,32 @@ final class PageController: UICollectionViewController, Owner {
         var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
         list.headerMode = section.props.title.isEmpty ? .none : .supplementary
         list.footerMode = section.props.detail == nil ? .none : .supplementary
+        list.trailingSwipeActionsConfigurationProvider = { [weak self] path in
+            self?.swipeConfiguration(at: path)
+        }
         return .list(using: list, layoutEnvironment: environment)
+    }
+
+    /// The actions of the row at `path`, as swipe actions that restore it when
+    /// a destructive one is declined.
+    private func swipeConfiguration(at path: IndexPath) -> UISwipeActionsConfiguration? {
+        guard let id = items.itemIdentifier(for: path), let row = renderer.node(id) else { return nil }
+        let nodes = row.children.filter { $0.kind == .action && $0.props.enabled }
+        guard !nodes.isEmpty else { return nil }
+        let actions = nodes.map { action -> UIContextualAction in
+            let style: UIContextualAction.Style = action.props.role == .destructive ? .destructive : .normal
+            let contextual = UIContextualAction(style: style, title: action.props.title) {
+                [weak self] _, _, done in
+                guard let self else {
+                    done(false)
+                    return
+                }
+                renderer.perform(action, from: self, source: nil, completion: done)
+            }
+            contextual.image = action.props.symbol?.image
+            return contextual
+        }
+        return UISwipeActionsConfiguration(actions: actions)
     }
 
     /// A grid whose column count follows the width.

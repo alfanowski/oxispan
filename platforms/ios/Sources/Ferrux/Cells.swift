@@ -8,6 +8,24 @@ class ItemCell: UICollectionViewListCell {
     final func show(_ node: Node, renderer: Renderer) {
         (self.node, self.renderer) = (node, renderer)
         configure(node.props, node)
+        accessibilityCustomActions = node.children
+            .filter { $0.kind == .action && $0.props.enabled }
+            .map { action in
+                UIAccessibilityCustomAction(name: action.props.title) { [weak self, weak action] _ in
+                    guard let self, let action, let controller = self.enclosingController else { return false }
+                    self.renderer?.perform(action, from: controller, source: nil)
+                    return true
+                }
+            }
+    }
+
+    private var enclosingController: UIViewController? {
+        var current = node
+        while let node = current {
+            if let owner = node.owner as? UIViewController { return owner }
+            current = node.parent
+        }
+        return nil
     }
 
     func configure(_ props: Props, _ node: Node) {

@@ -26,6 +26,22 @@ impl<T: Clone> Dynamic<T> {
     }
 }
 
+impl<T: PartialEq> Dynamic<T> {
+    /// Whether a new binding can keep the one that follows the old value.
+    ///
+    /// Two fixed values can be compared and written in place; a live value
+    /// can only be kept if it is the very same closure. A fixed value changed
+    /// later is just a new value; a live closure replaced by another needs a
+    /// new effect, so the two are not compatible.
+    pub(crate) fn compatible(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Fixed(_), Self::Fixed(_)) => true,
+            (Self::Live(first), Self::Live(second)) => Rc::ptr_eq(first, second),
+            _ => false,
+        }
+    }
+}
+
 impl From<&str> for Dynamic<String> {
     fn from(value: &str) -> Self {
         Self::Fixed(value.to_owned())
