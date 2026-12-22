@@ -13,11 +13,15 @@ package typealias AskHandler = @MainActor (AskRequest) -> AskScreen?
 /// An alternative control for an action, when the system requires one.
 package typealias AskControl = @MainActor (AskRequest, @escaping @MainActor () -> Void) -> UIControl?
 
+/// A view drawn by an optional framework, made for one node.
+package typealias ViewMake = @MainActor (Node) -> any ViewContent
+
 /// What the renderer can show: the core's UIKit screens, then each module's.
 @MainActor
 public final class Registry {
     private var asks: [AskHandler] = []
     private var controls: [AskControl] = []
+    private var views: [Kind: ViewMake] = [:]
 
     init(modules: [any Module.Type]) {
         register(uikitAsk)
@@ -32,6 +36,18 @@ public final class Registry {
     /// Adds an alternative control for an action.
     package func register(control: @escaping AskControl) {
         controls.append(control)
+    }
+
+    /// Adds the view content of a kind.
+    package func register(_ kind: Kind, _ make: @escaping ViewMake) {
+        views[kind] = make
+    }
+
+    func content(for node: Node) -> any ViewContent {
+        guard let make = views[node.kind] else {
+            fatalError("Ferrux: \(node.kind) has no content; link its module and name it in FerruxApp.modules")
+        }
+        return make(node)
     }
 
     func screen(for request: AskRequest) -> AskScreen? {

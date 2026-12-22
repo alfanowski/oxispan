@@ -2,11 +2,11 @@ import UIKit
 import LinkPresentation
 import Ferrux
 
-/// Links LinkPresentation and registers the link preview cell.
-public enum LinkPreviewViews {
-    /// Call once, before the app starts.
-    @MainActor public static func register() {
-        Views.register(.linkPreview) { LinkPreviewContent(node: $0) }
+/// Links the framework and registers the linkPreview view.
+@MainActor
+public enum LinkPreviewViews: Module {
+    public static func register(in registry: Registry) {
+        registry.register(.linkPreview) { LinkPreviewContent(node: $0) }
     }
 }
 

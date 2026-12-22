@@ -21,38 +21,6 @@ extension ViewContent {
     package func resume() {}
 }
 
-/// The cells of the optional frameworks. Each module registers its own.
-@MainActor
-package enum Views {
-    package typealias Make = @MainActor (Node) -> any ViewContent
-    private static var makers: [Kind: Make] = [:]
-
-    package static func register(_ kind: Kind, _ make: @escaping Make) {
-        makers[kind] = make
-    }
-
-    static func make(_ node: Node) -> any ViewContent {
-        guard let make = makers[node.kind] else {
-            let family = family(of: node.kind)
-            fatalError(
-                "Ferrux: \(node.kind) needs \(family.module); import \(family.module) and call \(family.call) before the app starts"
-            )
-        }
-        return make(node)
-    }
-
-    private static func family(of kind: Kind) -> (module: String, call: String) {
-        switch kind {
-        case .web: ("FerruxWeb", "WebViews.register()")
-        case .video: ("FerruxVideo", "VideoViews.register()")
-        case .map: ("FerruxMap", "MapViews.register()")
-        case .linkPreview: ("FerruxLinkPreview", "LinkPreviewViews.register()")
-        case .drawing: ("FerruxDrawing", "DrawingViews.register()")
-        default: ("Ferrux", "Views.register(\(kind))")
-        }
-    }
-}
-
 /// Where a node keeps the view its content made, and the only place that
 /// hosts it.
 @MainActor
@@ -117,7 +85,14 @@ final class ContentHost: UIView {
 extension Node {
     /// The content of this node, made the first time it is shown.
     func revealedContent() -> any ViewContent {
-        let content = self.content ?? Views.make(self)
+        if let content {
+            content.show()
+            return content
+        }
+        guard let renderer else {
+            fatalError("Ferrux: \(kind) is not in a running app")
+        }
+        let content = renderer.content(for: self)
         self.content = content
         content.show()
         return content

@@ -28,7 +28,8 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `PageChrome` | What every page has around its content: title, actions, search, sheet, notices |
 | `PagesController`, `SplitController` | Pages side by side with a page control, and a split with a stand-in |
 | `Ask`, `AskFiles`, `AskUIKit` | The ask shape, its files, its coordinator base and the system screens that need only UIKit |
-| `Registry`, `Views` | The one registration optional frameworks use, and the host of a view content |
+| `Registry` | The one registration optional modules use, for system screens and view content |
+| `Views` | The protocol and host of a view that an optional module draws |
 | `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
 
 `FerruxChart` is a library apart, for apps that use the `ferrux-chart` crate. To see it, and a
@@ -78,15 +79,26 @@ Contacts, EventKit and the rest:
 | `FerruxAskMap` | `show_place`, `look_around` | MapKit |
 | `FerruxAskPreview` | `preview` | QuickLook |
 
-Each module conforms to `Module` and registers its request handler into the renderer's own
-`Registry`. An app names the modules it links on `FerruxApp`; there is no global state:
+The view words draw with frameworks that are optional the same way:
+
+| Product | Words | Framework |
+| --- | --- | --- |
+| `FerruxWeb` | `web` | WebKit |
+| `FerruxVideo` | `video` | AVKit |
+| `FerruxMap` | `map`, `pin` | MapKit |
+| `FerruxLinkPreview` | `link_preview` | LinkPresentation |
+| `FerruxDrawing` | `drawing` | PencilKit |
+
+Every module conforms to `Module` and registers its screens or view content into the renderer's
+own `Registry`. An app names the modules it links on `FerruxApp`; there is no global state:
 
 ```swift
 import Ferrux
 import FerruxAskPhotos
+import FerruxWeb
 
 @main final class NotesApp: FerruxApp {
-    override var modules: [any Module.Type] { [AskPhotos.self] }
+    override var modules: [any Module.Type] { [AskPhotos.self, WebViews.self] }
 }
 ```
 
@@ -115,27 +127,9 @@ drawing that is missing does not compile:
 `tools/check-ios` uses the app as a person would: back swipes, abandoned ones too, typing, a
 sheet dragged away, every control in the settings.
 
-## Optional frameworks
-
-WebKit, AVKit, MapKit, LinkPresentation and PencilKit live in optional targets of the package.
-An app imports and registers only the ones its pages use; an app that does not use one never
-links it:
-
-```swift
-import Ferrux
-import FerruxWeb
-
-@main final class NotesApp: FerruxApp {
-    override init() {
-        WebViews.register()
-        super.init()
-    }
-}
-```
-
-Each target registers its content in `Sources/Ferrux/Views.swift`. The other modules expose
-`VideoViews`, `MapViews`, `LinkPreviewViews` and `DrawingViews`. Each word's content belongs to
-its node, so a reused cell only hosts its view.
+Each view word's content belongs to its node, so a reused cell only hosts its view. A kind
+whose module is not named stops with a sentence that says to link its module and add it to
+`FerruxApp.modules`.
 
 ## Type-check
 

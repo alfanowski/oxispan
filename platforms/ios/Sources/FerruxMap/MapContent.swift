@@ -2,11 +2,11 @@ import UIKit
 import MapKit
 import Ferrux
 
-/// Links MapKit and registers the map cell.
-public enum MapViews {
-    /// Call once, before the app starts.
-    @MainActor public static func register() {
-        Views.register(.map) { MapContent(node: $0) }
+/// Links the framework and registers the map view.
+@MainActor
+public enum MapViews: Module {
+    public static func register(in registry: Registry) {
+        registry.register(.map) { MapContent(node: $0) }
     }
 }
 

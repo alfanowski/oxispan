@@ -24,6 +24,11 @@ final class Renderer: Owner {
 
     func node(_ id: NodeId) -> Node? { tree[id] }
 
+    /// The view content of a word an optional module draws.
+    func content(for node: Node) -> any ViewContent {
+        registry.content(for: node)
+    }
+
     /// The drawing that the app registered for `component`.
     func drawing(of component: String) -> any Drawing.Type {
         guard let drawing = drawings[component] else {

@@ -2,11 +2,11 @@ import UIKit
 import PencilKit
 import Ferrux
 
-/// Links PencilKit and registers the drawing cell.
-public enum DrawingViews {
-    /// Call once, before the app starts.
-    @MainActor public static func register() {
-        Views.register(.drawing) { DrawingContent(node: $0) }
+/// Links the framework and registers the drawing view.
+@MainActor
+public enum DrawingViews: Module {
+    public static func register(in registry: Registry) {
+        registry.register(.drawing) { DrawingContent(node: $0) }
     }
 }
 

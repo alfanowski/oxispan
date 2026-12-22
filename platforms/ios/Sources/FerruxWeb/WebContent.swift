@@ -2,11 +2,11 @@ import UIKit
 import WebKit
 import Ferrux
 
-/// Links WebKit and registers the web cell.
-public enum WebViews {
-    /// Call once, before the app starts.
-    @MainActor public static func register() {
-        Views.register(.web) { WebContent(node: $0) }
+/// Links the framework and registers the web view.
+@MainActor
+public enum WebViews: Module {
+    public static func register(in registry: Registry) {
+        registry.register(.web) { WebContent(node: $0) }
     }
 }
 

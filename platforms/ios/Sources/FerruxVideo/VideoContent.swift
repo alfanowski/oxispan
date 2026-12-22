@@ -2,11 +2,11 @@ import UIKit
 import AVKit
 import Ferrux
 
-/// Links AVKit and registers the video cell.
-public enum VideoViews {
-    /// Call once, before the app starts.
-    @MainActor public static func register() {
-        Views.register(.video) { VideoContent(node: $0) }
+/// Links the framework and registers the video view.
+@MainActor
+public enum VideoViews: Module {
+    public static func register(in registry: Registry) {
+        registry.register(.video) { VideoContent(node: $0) }
     }
 }
 
