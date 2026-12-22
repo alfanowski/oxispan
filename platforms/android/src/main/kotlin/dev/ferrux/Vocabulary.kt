@@ -110,7 +110,7 @@ internal data class Props(
     val amount: Double = 0.0,
     val source: Source? = null,
     val badge: Long = 0,
-    val refreshing: Boolean = false,
+    val refreshing: Boolean? = null,
     val tip: String? = null,
     val span: ClosedFloatingPointRange<Double>? = null,
     val period: Period? = null,

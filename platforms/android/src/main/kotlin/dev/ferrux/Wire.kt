@@ -115,7 +115,7 @@ private class Reader(private val bytes: ByteArray) {
         10 -> saying(null) { copy(selected = null) }
         13 -> saying(Props().amount) { copy(amount = it) }
         15 -> saying(Props().badge) { copy(badge = it) }
-        16 -> saying(Props().refreshing) { copy(refreshing = it) }
+        16 -> saying<Boolean?>(null) { copy(refreshing = it) }
         17 -> saying(null) { copy(tip = null) }
         18 -> saying(null) { copy(span = null) }
         19 -> saying(null) { copy(period = null) }
