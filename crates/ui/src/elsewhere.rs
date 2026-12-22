@@ -16,11 +16,13 @@ use crate::host::{Describe, Host, Mounted};
 pub struct OnlyOn<T>(T);
 
 impl<T> OnlyOn<T> {
+    #[expect(dead_code, reason = "the words only one system has will use it")]
     pub(crate) fn new(component: T) -> Self {
         Self(component)
     }
 
     /// Changes the component, for the options of its own.
+    #[expect(dead_code, reason = "the words only one system has will use it")]
     pub(crate) fn map(self, change: impl FnOnce(T) -> T) -> Self {
         Self(change(self.0))
     }
