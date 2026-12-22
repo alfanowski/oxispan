@@ -1,0 +1,165 @@
+//! The core thread, and how work done elsewhere comes back to it.
+
+use std::any::Any;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+
+use ferrux_protocol::{Batch, Event};
+
+use crate::App;
+
+/// What reaches the core thread from the others.
+enum Message {
+    Event(Event),
+    /// The work with this number is done, and this came of it.
+    Done(u64, Box<dyn Any + Send>),
+    /// Nobody holds the runtime any more.
+    Stop,
+}
+
+type Continuation = Box<dyn FnOnce(Box<dyn Any + Send>)>;
+
+/// The core thread's own things.
+struct Local {
+    outbox: Sender<Message>,
+    next: u64,
+    waiting: HashMap<u64, Continuation>,
+}
+
+thread_local! {
+    static LOCAL: RefCell<Option<Local>> = const { RefCell::new(None) };
+}
+
+/// An application on a thread of its own.
+///
+/// Clones speak to the same one. When the last is dropped, the thread deals
+/// with what it has already received, then stops. The result of any work still
+/// under way is lost.
+#[derive(Clone)]
+pub struct Runtime(Arc<Handle>);
+
+struct Handle(Sender<Message>);
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        // Fails only if the core thread is gone already.
+        let _ = self.0.send(Message::Stop);
+    }
+}
+
+impl Runtime {
+    /// Starts the core thread, where `launch` builds the application and
+    /// everything it holds.
+    ///
+    /// `show` receives each batch, on the core thread: a renderer hands it
+    /// over to its own and returns.
+    ///
+    /// # Panics
+    ///
+    /// When the system cannot start a thread.
+    pub fn start(
+        launch: impl FnOnce() -> App + Send + 'static,
+        show: impl Fn(Batch) + Send + 'static,
+    ) -> Self {
+        let (outbox, inbox) = channel();
+        let results = outbox.clone();
+        thread::Builder::new()
+            .name("ferrux".into())
+            .spawn(move || {
+                LOCAL.set(Some(Local {
+                    outbox: results,
+                    next: 0,
+                    waiting: HashMap::new(),
+                }));
+                run(launch(), &inbox, show);
+            })
+            .expect("the system can start a thread");
+        Self(Arc::new(Handle(outbox)))
+    }
+
+    /// Hands over something the user did, and returns at once.
+    pub fn dispatch(&self, event: Event) {
+        // Fails only if the core thread panicked: there is nobody to tell.
+        let _ = self.0.0.send(Message::Event(event));
+    }
+}
+
+fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
+    loop {
+        if let Some(batch) = app.turn() {
+            show(batch);
+        }
+        let Ok(first) = inbox.recv() else { return };
+        // What has piled up meanwhile belongs to the same turn.
+        for message in std::iter::once(first).chain(inbox.try_iter()) {
+            match message {
+                Message::Stop => return,
+                Message::Event(event) => app.dispatch(&event),
+                Message::Done(number, result) => {
+                    let then =
+                        LOCAL.with_borrow_mut(|local| local.as_mut()?.waiting.remove(&number));
+                    if let Some(then) = then {
+                        then(result);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Runs `work` on another thread, and `then` with its result back on the core
+/// thread, where signals can be changed.
+///
+/// ```no_run
+/// use ferrux::{Load, Signal, spawn};
+///
+/// fn load(names: &Signal<Load<Vec<String>>>) {
+///     let names = names.clone();
+///     spawn(
+///         || std::fs::read_to_string("names.txt"),
+///         move |file| {
+///             names.set(match file {
+///                 Ok(text) => Load::Ready(text.lines().map(str::to_owned).collect()),
+///                 Err(_) => Load::Failed,
+///             });
+///         },
+///     );
+/// }
+/// ```
+///
+/// If `work` panics, `then` never runs.
+///
+/// # Panics
+///
+/// When it is not called on the core thread of a [`Runtime`], or when the
+/// system cannot start a thread.
+pub fn spawn<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    then: impl FnOnce(T) + 'static,
+) {
+    let (outbox, number) = LOCAL.with_borrow_mut(|local| {
+        let local = local
+            .as_mut()
+            .expect("spawn is called on the core thread of a runtime");
+        let number = local.next;
+        local.next += 1;
+        local.waiting.insert(
+            number,
+            Box::new(move |result| {
+                if let Ok(result) = result.downcast() {
+                    then(*result);
+                }
+            }),
+        );
+        (local.outbox.clone(), number)
+    });
+    thread::Builder::new()
+        .name("ferrux work".into())
+        .spawn(move || {
+            let _ = outbox.send(Message::Done(number, Box::new(work())));
+        })
+        .expect("the system can start a thread");
+}

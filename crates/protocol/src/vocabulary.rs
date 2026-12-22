@@ -131,5 +131,29 @@ vocabulary! {
         Person = 6,
         /// Try again.
         Retry = 7,
+        /// The starting place.
+        Home = 8,
+        /// Something written.
+        Document = 9,
+        /// Days and dates.
+        Calendar = 10,
+        /// Something the user marked as theirs.
+        Favorite = 11,
+        /// Something that asks for attention.
+        Notifications = 12,
+        /// Take a picture.
+        Camera = 13,
+        /// What did not fit.
+        More = 14,
+        /// Something is complete.
+        Done = 15,
+        /// Something to know.
+        Info = 16,
+        /// Bring something here.
+        Download = 17,
+        /// Somewhere else.
+        Link = 18,
+        /// A place.
+        Location = 19,
     }
 }

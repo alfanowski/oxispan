@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::{NodeId, Prop, PropKey, Purpose, Role, Symbol, WIRE_VERSION};
+use crate::{
+    Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
+};
 
 /// Why some bytes are not a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,6 +26,10 @@ pub enum DecodeError {
     Overflow,
     /// A string that is not UTF-8.
     Text,
+    /// A number that is not finite.
+    Number,
+    /// A day or a time that does not exist.
+    Moment,
 }
 
 impl fmt::Display for DecodeError {
@@ -37,6 +43,8 @@ impl fmt::Display for DecodeError {
             Self::UnknownTag { what, tag } => write!(f, "unknown {what} tag {tag}"),
             Self::Overflow => f.write_str("an integer is out of range"),
             Self::Text => f.write_str("a string is not UTF-8"),
+            Self::Number => f.write_str("a number is not finite"),
+            Self::Moment => f.write_str("there is no such day or time"),
         }
     }
 }
@@ -83,6 +91,26 @@ impl Writer {
         self.0.extend_from_slice(text.as_bytes());
     }
 
+    pub(crate) fn number(&mut self, number: f64) {
+        self.0.extend_from_slice(&number.to_le_bytes());
+    }
+
+    pub(crate) fn moment(&mut self, moment: Moment) {
+        match moment {
+            Moment::Date(date) => {
+                self.byte(0);
+                self.varint(u64::from(date.year()));
+                self.byte(date.month());
+                self.byte(date.day());
+            }
+            Moment::Time(time) => {
+                self.byte(1);
+                self.byte(time.hour());
+                self.byte(time.minute());
+            }
+        }
+    }
+
     pub(crate) fn prop(&mut self, prop: &Prop) {
         self.byte(prop.key().tag());
         match prop {
@@ -94,6 +122,31 @@ impl Writer {
             Prop::Text { value, revision } => {
                 self.text(value);
                 self.varint(*revision);
+            }
+            Prop::Options(options) => {
+                self.length(options.len());
+                for option in options {
+                    self.text(option);
+                }
+            }
+            Prop::Selected(index) => self.varint(u64::from(*index)),
+            Prop::Moment(moment) => self.moment(*moment),
+            Prop::Range { min, max, step } => {
+                self.number(*min);
+                self.number(*max);
+                self.flag(step.is_some());
+                if let Some(step) = step {
+                    self.number(*step);
+                }
+            }
+            Prop::Amount(amount) => self.number(*amount),
+            Prop::Source(source) => {
+                let (tag, name) = match source {
+                    Source::Asset(name) => (0, name),
+                    Source::Url(address) => (1, address),
+                };
+                self.byte(tag);
+                self.text(name);
             }
         }
     }
@@ -167,10 +220,30 @@ impl<'a> Reader<'a> {
         usize::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)
     }
 
+    pub(crate) fn index(&mut self) -> Result<u32, DecodeError> {
+        u32::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)
+    }
+
     pub(crate) fn id(&mut self) -> Result<NodeId, DecodeError> {
-        u32::try_from(self.varint()?)
-            .map(NodeId)
-            .map_err(|_| DecodeError::Overflow)
+        self.index().map(NodeId)
+    }
+
+    pub(crate) fn number(&mut self) -> Result<f64, DecodeError> {
+        let mut bytes = [0; 8];
+        bytes.copy_from_slice(self.take(8)?);
+        Some(f64::from_le_bytes(bytes))
+            .filter(|number| number.is_finite())
+            .ok_or(DecodeError::Number)
+    }
+
+    pub(crate) fn moment(&mut self) -> Result<Moment, DecodeError> {
+        let moment = if self.flag()? {
+            Time::new(self.byte()?, self.byte()?).map(Moment::Time)
+        } else {
+            let year = u16::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)?;
+            Date::new(year, self.byte()?, self.byte()?).map(Moment::Date)
+        };
+        moment.ok_or(DecodeError::Moment)
     }
 
     pub(crate) fn text(&mut self) -> Result<String, DecodeError> {
@@ -194,6 +267,26 @@ impl<'a> Reader<'a> {
                 revision: self.varint()?,
             },
             PropKey::On => Prop::On(self.flag()?),
+            PropKey::Options => {
+                let count = self.length()?;
+                Prop::Options((0..count).map(|_| self.text()).collect::<Result<_, _>>()?)
+            }
+            PropKey::Selected => Prop::Selected(self.index()?),
+            PropKey::Moment => Prop::Moment(self.moment()?),
+            PropKey::Range => Prop::Range {
+                min: self.number()?,
+                max: self.number()?,
+                step: self.flag()?.then(|| self.number()).transpose()?,
+            },
+            PropKey::Amount => Prop::Amount(self.number()?),
+            PropKey::Source => {
+                let source = if self.flag()? {
+                    Source::Url
+                } else {
+                    Source::Asset
+                };
+                Prop::Source(source(self.text()?))
+            }
         })
     }
 }

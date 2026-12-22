@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use ferrux_protocol::{NodeId, Prop};
+use ferrux_protocol::{Moment, NodeId, Prop, Source};
 
 use crate::Headless;
 
@@ -30,6 +30,23 @@ impl Headless {
                 Prop::Opens(true) => f.write_str(" ›")?,
                 Prop::Enabled(false) => f.write_str(" disabled")?,
                 Prop::On(on) => f.write_str(if *on { " on" } else { " off" })?,
+                Prop::Options(options) => write!(f, " {options:?}")?,
+                Prop::Selected(index) => write!(f, " #{index}")?,
+                Prop::Moment(Moment::Date(date)) => {
+                    write!(
+                        f,
+                        " {:04}-{:02}-{:02}",
+                        date.year(),
+                        date.month(),
+                        date.day()
+                    )?;
+                }
+                Prop::Moment(Moment::Time(time)) => {
+                    write!(f, " {:02}:{:02}", time.hour(), time.minute())?;
+                }
+                Prop::Range { min, max, .. } => write!(f, " {min}..{max}")?,
+                Prop::Amount(amount) => write!(f, " = {amount}")?,
+                Prop::Source(Source::Asset(name) | Source::Url(name)) => write!(f, " from {name}")?,
                 Prop::Opens(false) | Prop::Enabled(true) => {}
             }
         }

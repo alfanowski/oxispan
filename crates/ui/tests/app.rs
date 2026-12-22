@@ -1,63 +1,13 @@
 //! Whole applications, driven through the wire and checked by the reference
 //! renderer.
 
+mod device;
+
+use device::Device;
 use ferrux::{
-    App, Load, Page, Row, Signal, Stack, action, empty, failed, field, list, page, row, section,
-    stack, toggle,
+    Load, Page, Row, Signal, action, empty, failed, field, list, page, row, section, stack, toggle,
 };
-use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
-
-/// An application and its renderer, talking in bytes as on a device.
-struct Device {
-    app: App,
-    screen: Headless,
-}
-
-impl Device {
-    fn launch(stack: &Stack) -> Self {
-        let mut device = Self {
-            app: App::launch(stack),
-            screen: Headless::new(),
-        };
-        device.turn();
-        device
-    }
-
-    fn page(page: Page) -> Self {
-        Self::launch(&stack(page, &Signal::new(Vec::<()>::new()), |()| {
-            unreachable!("nothing is pushed")
-        }))
-    }
-
-    /// Runs one turn and returns the ops it took.
-    fn turn(&mut self) -> Vec<Op> {
-        let Some(batch) = self.app.turn() else {
-            return Vec::new();
-        };
-        let batch = Batch::decode(&batch.encode()).expect("the batch is well formed");
-        self.screen
-            .apply(&batch)
-            .unwrap_or_else(|violation| panic!("{violation}"));
-        batch.ops
-    }
-
-    fn send(&mut self, event: &Event) -> Vec<Op> {
-        let event = Event::decode(&event.encode()).expect("the event is well formed");
-        self.app.dispatch(&event);
-        self.turn()
-    }
-
-    fn find(&self, kind: Kind, title: &str) -> NodeId {
-        self.screen
-            .find(kind, title)
-            .unwrap_or_else(|| panic!("no {kind:?} {title:?} in:\n{}", self.screen))
-    }
-
-    fn has(&self, kind: Kind, title: &str) -> bool {
-        self.screen.find(kind, title).is_some()
-    }
-}
+use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Item {

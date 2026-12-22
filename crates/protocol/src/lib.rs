@@ -8,14 +8,16 @@
 //! The rules a renderer must follow are in `docs/spec/protocol.md`.
 
 mod event;
+mod moment;
 mod op;
 mod prop;
 mod vocabulary;
 mod wire;
 
 pub use event::Event;
+pub use moment::{Date, Moment, Time};
 pub use op::{Batch, NodeId, Op};
-pub use prop::{Prop, PropKey};
+pub use prop::{Prop, PropKey, Source};
 pub use vocabulary::{Kind, Purpose, Role, Symbol};
 pub use wire::DecodeError;
 
