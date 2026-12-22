@@ -1,45 +1,167 @@
 //! What the app shows.
 
-use ferrux::{Load, Page, Role, Row, Symbol, action, empty, failed, list, page, row, section};
+use ferrux::{
+    Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu, page,
+    row, section, slider, stack, tabs, time_picker, toggle,
+};
 
-use crate::model::{Note, Notes, Path, note};
+use crate::model::{Note, State, Template};
 
-pub(crate) fn notes_page(notes: &Notes, path: &Path) -> Page {
-    let open = path.clone();
-    let note_row = move |note: &Note| -> Row {
-        let (open, target) = (open.clone(), note.clone());
-        row(&note.name)
-            .detail(format!("{} words", note.words))
-            .on_open(move || open.update(|path| path.push(target.clone())))
+pub(crate) fn root(state: &State) -> Tabs {
+    let note = {
+        let state = state.clone();
+        move |note: &Note| note_page(&state, note)
     };
-    let add = {
-        let notes = notes.clone();
-        move || {
-            notes.update(|load| {
-                if let Load::Ready(notes) = load {
-                    let id = u32::try_from(notes.len()).unwrap_or(u32::MAX);
-                    notes.insert(0, note(id, "New note", 0));
-                }
-            });
+    let nowhere = ferrux::Signal::new(Vec::<()>::new());
+    tabs(&state.tab)
+        .tab(
+            "Notes",
+            Symbol::Document,
+            stack(notes_page(state), &state.path, note),
+        )
+        .tab(
+            "Settings",
+            Symbol::Settings,
+            stack(settings_page(state), &nowhere, |()| page("")),
+        )
+}
+
+fn notes_page(state: &State) -> Page {
+    let note_row = {
+        let state = state.clone();
+        move |note: &Note| -> Row {
+            let (path, note) = (state.path.clone(), note.clone());
+            row(&note.name)
+                .detail(format!("{} words", note.words))
+                .on_open(move || path.update(|path| path.push(note.clone())))
         }
     };
+    let add = {
+        let state = state.clone();
+        move || state.start_adding()
+    };
     let reload = {
-        let notes = notes.clone();
-        move || notes.set(Load::Loading)
+        let state = state.clone();
+        move || state.load()
+    };
+    let new_note = {
+        let state = state.clone();
+        move |(): &()| new_note_page(&state)
     };
 
     page("Notes")
-        .action(action("Add", add).symbol(Symbol::Add).role(Role::Primary))
-        .content(list(notes, |note| note.id, note_row).otherwise(
-            empty("No notes yet").detail("The ones you add will be here."),
-            failed(
-                "Couldn't load your notes",
-                action("Try again", reload).symbol(Symbol::Retry),
+        .action(
+            action("Add", add.clone())
+                .symbol(Symbol::Add)
+                .role(Role::Primary),
+        )
+        .content(
+            list(&state.notes, |note| note.id, note_row).otherwise(
+                empty("No notes yet")
+                    .detail("The ones you add will be here.")
+                    .action(action("Add a note", add)),
+                failed(
+                    "Couldn't load your notes",
+                    action("Try again", reload).symbol(Symbol::Retry),
+                ),
             ),
-        ))
+        )
+        .sheet(&state.adding, new_note)
 }
 
-pub(crate) fn note_page(note: &Note) -> Page {
+fn new_note_page(state: &State) -> Page {
+    let has_name = {
+        let draft = state.draft.clone();
+        move || draft.with(|name| !name.trim().is_empty())
+    };
+    let save = {
+        let state = state.clone();
+        move || state.finish_adding()
+    };
+    page("New note")
+        .action(
+            action("Save", save)
+                .symbol(Symbol::Done)
+                .role(Role::Primary)
+                .enabled(has_name),
+        )
+        .content(
+            section()
+                .item(field("Name", &state.draft))
+                .detail("You can change it later."),
+        )
+}
+
+fn note_page(state: &State, note: &Note) -> Page {
+    let delete = {
+        let (state, id) = (state.clone(), note.id);
+        move || state.delete(id)
+    };
     page(note.name.as_str())
+        .action(
+            menu("More").symbol(Symbol::More).action(
+                action("Delete", delete)
+                    .symbol(Symbol::Delete)
+                    .role(Role::Destructive)
+                    .confirm(confirm("Delete this note?").detail("It cannot come back.")),
+            ),
+        )
         .content(section().item(row("Length").detail(format!("{} words", note.words))))
+}
+
+fn settings_page(state: &State) -> Page {
+    let reminder = {
+        let (on, time) = (state.reminder.clone(), state.reminder_time.clone());
+        move || {
+            if on.get() {
+                let time = time.get();
+                format!("Every day at {:02}:{:02}.", time.hour(), time.minute())
+            } else {
+                "You will not be reminded.".to_owned()
+            }
+        }
+    };
+    let new_notes = {
+        let (template, goal) = (state.template.clone(), state.goal.clone());
+        move || {
+            let template = match template.get() {
+                Template::Blank => "A blank page",
+                Template::Checklist => "A checklist",
+                Template::Letter => "A letter",
+            };
+            format!("{template}, with a goal of {} words.", goal.get())
+        }
+    };
+    let templates = [
+        (Template::Blank, "Blank"),
+        (Template::Checklist, "Checklist"),
+        (Template::Letter, "Letter"),
+    ];
+    let delete_all = {
+        let state = state.clone();
+        move || state.edit(Vec::clear)
+    };
+
+    page("Settings")
+        .content(
+            section()
+                .title("Reminder")
+                .detail(reminder)
+                .item(toggle("Remind me to write", &state.reminder))
+                .item(time_picker("Time", &state.reminder_time)),
+        )
+        .content(
+            section()
+                .title("New notes")
+                .detail(new_notes)
+                .item(choice("Template", templates, &state.template))
+                .item(slider("Goal", 100.0..=1000.0, &state.goal).step(100.0)),
+        )
+        .content(
+            section().item(
+                action("Delete all notes", delete_all)
+                    .role(Role::Destructive)
+                    .confirm(confirm("Delete all notes?").detail("They cannot come back.")),
+            ),
+        )
 }

@@ -14,6 +14,7 @@ publish = false
 
 [workspace.dependencies]
 ferrux-core = { path = "crates/core" }
+ferrux-ffi = { path = "crates/ffi" }
 ferrux-headless = { path = "crates/headless" }
 ferrux-protocol = { path = "crates/protocol" }
 ferrux-ui = { path = "crates/ui" }

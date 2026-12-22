@@ -1,0 +1,49 @@
+import CFerrux
+import Foundation
+
+/// The app's Rust side, on its own thread.
+@MainActor
+final class Core {
+    private let runtime: OpaquePointer
+    private let receiver: Receiver
+
+    /// Starts the app. `show` receives each batch, on the main thread.
+    init(show: @escaping @MainActor (Batch) -> Void) {
+        receiver = Receiver(show: show)
+        // Balanced by the last call, the one with no bytes.
+        let context = Unmanaged.passRetained(receiver).toOpaque()
+        runtime = ferrux_start(context) { context, bytes, length in
+            let receiver = Unmanaged<Receiver>.fromOpaque(context)
+            if let bytes {
+                receiver.takeUnretainedValue().receive(UnsafeBufferPointer(start: bytes, count: length))
+            } else {
+                receiver.release()
+            }
+        }
+    }
+
+    isolated deinit {
+        ferrux_stop(runtime)
+    }
+
+    func send(_ event: Event) {
+        let bytes = event.bytes
+        ferrux_dispatch(runtime, bytes, bytes.count)
+    }
+}
+
+/// Reads batches on the core thread, so that the main one only applies them.
+private final class Receiver: Sendable {
+    private let show: @MainActor (Batch) -> Void
+
+    init(show: @escaping @MainActor (Batch) -> Void) { self.show = show }
+
+    func receive(_ bytes: UnsafeBufferPointer<UInt8>) {
+        do {
+            let batch = try Batch(bytes)
+            DispatchQueue.main.async { [show] in show(batch) }
+        } catch {
+            fatalError("Ferrux: the core sent a batch that cannot be read: \(error)")
+        }
+    }
+}

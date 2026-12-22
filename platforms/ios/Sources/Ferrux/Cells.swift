@@ -1,0 +1,282 @@
+import UIKit
+
+/// A node in a section or a list. By itself it shows a row, an action or a text.
+class ItemCell: UICollectionViewListCell {
+    private(set) weak var node: Node?
+    private(set) weak var renderer: Renderer?
+
+    final func show(_ node: Node, renderer: Renderer) {
+        (self.node, self.renderer) = (node, renderer)
+        configure(node.props, node)
+    }
+
+    func configure(_ props: Props, _ node: Node) {
+        // In a section the detail is a value, beside. In a list it describes.
+        var content: UIListContentConfiguration =
+            node.kind == .row && node.parent?.kind == .section ? .valueCell() : .subtitleCell()
+        content.text = props.title
+        content.secondaryText = props.detail
+        content.image = props.symbol?.image
+        if node.kind == .action {
+            content.textProperties.color =
+                !props.enabled ? .tertiaryLabel : props.role == .destructive ? .systemRed : .tintColor
+            accessibilityTraits.insert(.button)
+        } else {
+            content.secondaryTextProperties.color = .secondaryLabel
+        }
+        contentConfiguration = content
+        accessories = props.opens ? [.disclosureIndicator()] : []
+    }
+
+    /// Its title, with `control` at the trailing edge.
+    final func show(_ title: String, with control: UIView) {
+        var content = defaultContentConfiguration()
+        content.text = title
+        contentConfiguration = content
+        control.accessibilityLabel = title
+        accessories = [.customView(configuration: .init(customView: control, placement: .trailing(displayed: .always)))]
+    }
+}
+
+final class ToggleCell: ItemCell {
+    private lazy var control = UISwitch(frame: .zero, primaryAction: UIAction { [weak self] action in
+        guard let self, let node, let control = action.sender as? UISwitch else { return }
+        node.props.on = control.isOn
+        renderer?.send(.toggled(node.id, control.isOn))
+    })
+
+    override func configure(_ props: Props, _: Node) {
+        if control.isOn != props.on { control.setOn(props.on, animated: window != nil) }
+        show(props.title, with: control)
+    }
+}
+
+final class ChoiceCell: ItemCell {
+    private let button = UIButton(configuration: .plain())
+
+    override func configure(_ props: Props, _: Node) {
+        button.configuration?.title = props.selected.map { props.options[$0] } ?? "–"
+        button.configuration?.indicator = .popup
+        button.configuration?.contentInsets.trailing = 0
+        button.showsMenuAsPrimaryAction = true
+        button.menu = UIMenu(options: .singleSelection, children: props.options.enumerated().map { index, name in
+            UIAction(title: name, state: index == props.selected ? .on : .off) { [weak self] _ in self?.choose(index) }
+        })
+        button.sizeToFit()
+        show(props.title, with: button)
+        button.accessibilityValue = button.configuration?.title
+    }
+
+    private func choose(_ index: Int) {
+        guard let node, let renderer, index != node.props.selected else { return }
+        node.props.selected = index
+        renderer.send(.selected(node.id, index))
+        show(node, renderer: renderer)
+    }
+}
+
+final class DateCell: ItemCell {
+    private lazy var picker = UIDatePicker(frame: .zero, primaryAction: UIAction { [weak self] _ in self?.pick() })
+
+    override func configure(_ props: Props, _: Node) {
+        picker.preferredDatePickerStyle = .compact
+        var parts = DateComponents()
+        switch props.moment {
+        case .date(let year, let month, let day):
+            // The protocol speaks of Gregorian days, whatever the user's calendar.
+            picker.datePickerMode = .date
+            (parts.year, parts.month, parts.day) = (year, month, day)
+        case .time(let hour, let minute):
+            // A day with no change of clocks, so that every time exists.
+            picker.datePickerMode = .time
+            (parts.year, parts.month, parts.day) = (2001, 1, 1)
+            (parts.hour, parts.minute) = (hour, minute)
+        case nil: break
+        }
+        if let date = Self.gregorian.date(from: parts), date != picker.date { picker.date = date }
+        show(props.title, with: picker)
+    }
+
+    private static let gregorian = Calendar(identifier: .gregorian)
+
+    private func pick() {
+        guard let node else { return }
+        let parts = Self.gregorian.dateComponents([.year, .month, .day, .hour, .minute], from: picker.date)
+        let moment: Moment = picker.datePickerMode == .time
+            ? .time(hour: parts.hour ?? 0, minute: parts.minute ?? 0)
+            : .date(year: parts.year ?? 1, month: parts.month ?? 1, day: parts.day ?? 1)
+        node.props.moment = moment
+        renderer?.send(.picked(node.id, moment))
+    }
+}
+
+final class MenuCell: ItemCell {
+    private let button = UIButton(configuration: .plain())
+
+    override func configure(_ props: Props, _ node: Node) {
+        button.configuration?.image = (props.symbol ?? .more).image
+        button.configuration?.contentInsets.trailing = 0
+        button.showsMenuAsPrimaryAction = true
+        if let renderer, let controller = enclosingController {
+            button.menu = UIMenu(children: renderer.elements(of: node, in: controller) { [weak button] in button })
+        }
+        button.sizeToFit()
+        show(props.title, with: button)
+    }
+
+    private var enclosingController: UIViewController? {
+        node?.parent?.parent?.owner as? UIViewController
+    }
+}
+
+/// A cell filled by one view instead of a line of text.
+class FilledCell<Content: UIView>: ItemCell {
+    let content = Content()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        content.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(content)
+        let bottom = content.bottomAnchor.constraint(equalTo: contentView.layoutMarginsGuide.bottomAnchor)
+        // The cell measures itself with a height of its own for a moment.
+        bottom.priority = .required - 1
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: contentView.layoutMarginsGuide.trailingAnchor),
+            content.topAnchor.constraint(equalTo: contentView.layoutMarginsGuide.topAnchor),
+            bottom,
+        ])
+        prepare()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Called once, when the cell is made.
+    func prepare() {}
+}
+
+final class SliderCell: FilledCell<UIStackView> {
+    private let label = UILabel()
+    private let slider = UISlider()
+
+    override func prepare() {
+        content.axis = .vertical
+        content.spacing = 6
+        content.addArrangedSubview(label)
+        content.addArrangedSubview(slider)
+        label.font = .preferredFont(forTextStyle: .body)
+        label.adjustsFontForContentSizeCategory = true
+        label.isAccessibilityElement = false
+        // The finger moves it freely; the core hears where it stops.
+        slider.addAction(UIAction { [weak self] _ in self?.moved() }, for: .valueChanged)
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        label.text = props.title
+        slider.accessibilityLabel = props.title
+        slider.minimumValue = Float(props.range.lowerBound)
+        slider.maximumValue = Float(props.range.upperBound)
+        if !slider.isTracking { slider.setValue(Float(props.amount), animated: window != nil) }
+    }
+
+    private func moved() {
+        guard let node, !slider.isTracking else { return }
+        var amount = Double(slider.value)
+        let range = node.props.range
+        if let step = node.props.step {
+            amount = range.lowerBound + ((amount - range.lowerBound) / step).rounded() * step
+            slider.setValue(Float(amount), animated: true)
+        }
+        amount = min(max(amount, range.lowerBound), range.upperBound)
+        node.props.amount = amount
+        renderer?.send(.slid(node.id, amount))
+    }
+}
+
+final class FieldCell: FilledCell<UITextField>, UITextFieldDelegate {
+    override func prepare() {
+        content.delegate = self
+        content.font = .preferredFont(forTextStyle: .body)
+        content.adjustsFontForContentSizeCategory = true
+        content.clearButtonMode = .whileEditing
+        content.returnKeyType = .done
+        content.addAction(UIAction { [weak self] _ in self?.edited() }, for: .editingChanged)
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        content.placeholder = props.title
+        content.accessibilityLabel = props.title
+        apply(props.purpose)
+        // Half-composed text belongs to the input method: hands off.
+        if content.markedTextRange == nil, content.text != props.text { content.text = props.text }
+    }
+
+    private func edited() {
+        guard let node, let text = content.text else { return }
+        node.edits += 1
+        node.props.text = text
+        renderer?.send(.textEdited(node.id, text, revision: node.edits))
+    }
+
+    func textFieldShouldReturn(_ field: UITextField) -> Bool {
+        field.resignFirstResponder()
+        return true
+    }
+
+    private func apply(_ purpose: Purpose) {
+        let isProse = purpose == .plain
+        content.isSecureTextEntry = purpose == .password
+        content.autocapitalizationType = isProse ? .sentences : .none
+        content.autocorrectionType = isProse ? .default : .no
+        (content.keyboardType, content.textContentType) = switch purpose {
+        case .plain, .search: (.default, nil)
+        case .email: (.emailAddress, .emailAddress)
+        case .password: (.default, .password)
+        case .oneTimeCode: (.numberPad, .oneTimeCode)
+        case .number: (.decimalPad, nil)
+        }
+    }
+}
+
+final class ImageCell: FilledCell<UIImageView> {
+    private var source: Source?
+    private var loading: Task<Void, Never>?
+    private var shape: NSLayoutConstraint?
+
+    override func prepare() {
+        content.contentMode = .scaleAspectFit
+        content.isAccessibilityElement = true
+        content.accessibilityTraits = .image
+    }
+
+    override func configure(_ props: Props, _: Node) {
+        content.accessibilityLabel = props.title
+        guard props.source != source else { return }
+        source = props.source
+        loading?.cancel()
+        present(nil)
+        switch props.source {
+        case .asset(let name): present(UIImage(named: name))
+        case .url(let address):
+            guard let url = URL(string: address) else { return }
+            loading = Task { [weak self] in
+                guard let (data, _) = try? await URLSession.shared.data(from: url),
+                      let image = await UIImage(data: data)?.byPreparingForDisplay(), !Task.isCancelled
+                else { return }
+                self?.present(image)
+            }
+        case nil: break
+        }
+    }
+
+    private func present(_ image: UIImage?) {
+        content.image = image
+        shape?.isActive = false
+        let ratio = image.map { $0.size.height / max($0.size.width, 1) } ?? 0.5
+        shape = content.heightAnchor.constraint(equalTo: content.widthAnchor, multiplier: ratio)
+        shape?.priority = .required - 1
+        shape?.isActive = true
+        invalidateIntrinsicContentSize()
+    }
+}
