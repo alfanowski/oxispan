@@ -97,7 +97,7 @@ private fun SheetPage(page: Node, renderer: Renderer) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         } else {
-            SearchBar(search, null, actions)
+            SearchBar(search, null, actions, WindowInsets(0, 0, 0, 0))
         }
         Content(page, renderer, Modifier.weight(1f, fill = false))
     }
@@ -114,7 +114,12 @@ private fun BackIcon(onBack: (() -> Unit)?, onClick: (() -> Unit)? = null) {
 
 /** `Search`: Material's search field in the top bar, with the same [Typing] as a field. Back closes and empties it. */
 @Composable
-private fun SearchBar(search: Node, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
+private fun SearchBar(
+    search: Node,
+    onBack: (() -> Unit)?,
+    actions: @Composable RowScope.() -> Unit,
+    windowInsets: WindowInsets = SearchBarDefaults.windowInsets,
+) {
     val typing = search.typing ?: return
     val state = rememberSearchBarState()
     val scope = rememberCoroutineScope()
@@ -144,6 +149,7 @@ private fun SearchBar(search: Node, onBack: (() -> Unit)?, actions: @Composable 
             { BackIcon(onBack, onClick = { if (expanded) close() else onBack() }) }
         },
         actions = actions,
+        windowInsets = windowInsets,
     )
 }
 
