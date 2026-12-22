@@ -27,7 +27,12 @@ ferrux_ffi::component! {
         /// The hand was put back.
         Reset {},
         /// The hand was left somewhere else.
-        Turned { amount: f64, mark: Option<u32> },
+        Turned {
+            /// Where.
+            amount: f64,
+            /// On which mark, if on one.
+            mark: Option<u32>,
+        },
     }
 
     places {

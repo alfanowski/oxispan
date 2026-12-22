@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "ferrux-bindings"
+version = "0.0.0"
+dependencies = [
+ "ferrux-ui",
+]
+
+[[package]]
 name = "ferrux-core"
 version = "0.0.0"
 
