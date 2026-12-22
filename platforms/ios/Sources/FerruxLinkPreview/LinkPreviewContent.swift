@@ -1,5 +1,5 @@
 import UIKit
-import LinkPresentation
+@preconcurrency import LinkPresentation
 import Ferrux
 
 /// Links the framework and registers the linkPreview view.
@@ -8,6 +8,11 @@ public enum LinkPreviewViews: Module {
     public static func register(in registry: Registry) {
         registry.register(.linkPreview) { LinkPreviewContent(node: $0) }
     }
+}
+
+/// Carries fetched metadata across the task boundary.
+private struct MetadataBox: @unchecked Sendable {
+    let metadata: LPLinkMetadata?
 }
 
 /// The metadata already fetched, bounded by NSCache, with one task for each
@@ -31,50 +36,15 @@ private final class LinkMetadataCache {
         let key = url.absoluteString
         if let task = tasks[key] { return task }
         let task = Task { [weak self] in
-            let box = await Self.fetch(url)
-            if let metadata = box.metadata {
+            let metadata = try? await LPMetadataProvider().startFetchingMetadata(for: url)
+            if let metadata {
                 self?.cache.setObject(metadata, forKey: key as NSString)
             }
             self?.tasks[key] = nil
-            return box
+            return MetadataBox(metadata: metadata)
         }
         tasks[key] = task
         return task
-    }
-
-    private static func fetch(_ url: URL) async -> MetadataBox {
-        await withCheckedContinuation { continuation in
-            let provider = Provider()
-            let resume = Resume(continuation)
-            provider.provider.startFetchingMetadata(for: url) { metadata, _ in
-                _ = provider
-                resume.resume(MetadataBox(metadata: metadata))
-            }
-        }
-    }
-}
-
-/// Carries fetched metadata from the provider's queue to the main one.
-private struct MetadataBox: @unchecked Sendable {
-    let metadata: LPLinkMetadata?
-}
-
-/// Keeps the provider alive until its completion runs.
-private final class Provider: @unchecked Sendable {
-    let provider = LPMetadataProvider()
-}
-
-/// Resumes a checked continuation from the provider's queue, once.
-private final class Resume: @unchecked Sendable {
-    private var continuation: CheckedContinuation<MetadataBox, Never>?
-
-    init(_ continuation: CheckedContinuation<MetadataBox, Never>) {
-        self.continuation = continuation
-    }
-
-    func resume(_ box: MetadataBox) {
-        continuation?.resume(returning: box)
-        continuation = nil
     }
 }
 
