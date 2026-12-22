@@ -64,6 +64,7 @@ fn every_prop() -> Vec<Prop> {
         Prop::Color(TEAL),
         Prop::Font("Avenir Next".into()),
         Prop::Chosen(vec![0, 300]),
+        Prop::Tokens(vec!["draft".into(), "è".into()]),
     ];
     props.extend(moments().map(Prop::Moment));
     props.extend(Symbol::ALL.iter().copied().map(Prop::Symbol));

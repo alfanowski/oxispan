@@ -60,6 +60,7 @@ impl Headless {
                         write!(f, " #{index}")?;
                     }
                 }
+                Prop::Tokens(tokens) => write!(f, " {tokens:?}")?,
                 Prop::Opens(false)
                 | Prop::Enabled(true)
                 | Prop::Badge(0)

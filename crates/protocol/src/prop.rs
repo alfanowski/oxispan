@@ -82,6 +82,8 @@ pub enum Prop {
     Font(String),
     /// Which options, counting from 0 and in order.
     Chosen(Vec<u32>),
+    /// The short texts a token field holds, in order.
+    Tokens(Vec<String>),
 }
 
 /// Where a picture comes from.
@@ -145,6 +147,8 @@ pub enum PropKey {
     Font = 22,
     /// [`Prop::Chosen`].
     Chosen = 23,
+    /// [`Prop::Tokens`].
+    Tokens = 40,
 }
 
 impl PropKey {
@@ -180,6 +184,7 @@ impl PropKey {
             21 => Self::Color,
             22 => Self::Font,
             23 => Self::Chosen,
+            40 => Self::Tokens,
             _ => return None,
         })
     }
@@ -213,6 +218,7 @@ impl Prop {
             Self::Color(_) => PropKey::Color,
             Self::Font(_) => PropKey::Font,
             Self::Chosen(_) => PropKey::Chosen,
+            Self::Tokens(_) => PropKey::Tokens,
         }
     }
 }

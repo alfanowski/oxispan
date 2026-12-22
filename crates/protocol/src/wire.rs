@@ -186,6 +186,7 @@ impl Writer {
             }
             Prop::Color(color) => self.color(*color),
             Prop::Chosen(indexes) => self.indexes(indexes),
+            Prop::Tokens(tokens) => self.texts(tokens),
         }
     }
 }
@@ -366,6 +367,7 @@ impl<'a> Reader<'a> {
             PropKey::Color => Prop::Color(self.color()?),
             PropKey::Font => Prop::Font(self.text()?),
             PropKey::Chosen => Prop::Chosen(self.indexes()?),
+            PropKey::Tokens => Prop::Tokens(self.texts()?),
         })
     }
 }
