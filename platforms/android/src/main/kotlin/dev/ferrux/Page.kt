@@ -56,27 +56,47 @@ private val FloatingButtonSpace = PaddingValues(bottom = 88.dp)
 /** `Page`, on the whole screen. Its primary action floats, the others are in the bar. */
 @Composable
 internal fun Page(page: Node, renderer: Renderer, onBack: (() -> Unit)?) {
+    PageScaffold(page, renderer, onBack) { padding ->
+        Content(page, renderer, padding = padding)
+    }
+}
+
+/**
+ * One page's chrome: its bar, its optional tabs under the bar, its primary action, notice and
+ * sheets. A page alone is this without tabs; `Pages` adds its tabs and puts the pager inside.
+ */
+@Composable
+internal fun PageScaffold(
+    page: Node,
+    renderer: Renderer,
+    onBack: (() -> Unit)?,
+    tabs: @Composable () -> Unit = {},
+    content: @Composable (PaddingValues) -> Unit,
+) {
     val (primary, others) = page.offers()
     val search = page.child(Kind.Search)
     val scrolling = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrolling.nestedScrollConnection),
         topBar = {
-            PageBar(
-                page = page,
-                search = search,
-                onBack = onBack,
-                actions = { BarActions(others, renderer) },
-                scrollBehavior = scrolling,
-            )
+            Column {
+                PageBar(
+                    page = page,
+                    search = search,
+                    onBack = onBack,
+                    actions = { BarActions(others, renderer) },
+                    scrollBehavior = scrolling,
+                )
+                tabs()
+            }
         },
         floatingActionButton = { primary?.let { FloatingAction(it, renderer) } },
-        snackbarHost = { NoticeHost(page, renderer) },
+        snackbarHost = { key(page.id) { NoticeHost(page, renderer) } },
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
     ) { insets ->
-        Content(page, renderer, padding = if (primary == null) insets else insets + FloatingButtonSpace)
+        content(if (primary == null) insets else insets + FloatingButtonSpace)
     }
-    Sheets(page, renderer)
+    key(page.id) { Sheets(page, renderer) }
 }
 
 /** `Page`, inside a sheet: as tall as what it holds, with its primary action beside the title. */
