@@ -108,6 +108,7 @@ internal fun Item(node: Node, renderer: Renderer, modifier: Modifier) {
         Kind.Menu -> MenuItem(item, renderer, modifier)
         Kind.Custom -> CustomItem(item, renderer, modifier)
         Kind.Progress -> ProgressItem(item, modifier)
+        Kind.Web, Kind.Video, Kind.Map -> ViewItem(item, renderer, modifier)
         Kind.Loading, Kind.Empty, Kind.Failed -> StandIn(item, renderer, modifier)
         else -> error("a ${item.kind} is not an item")
     }
@@ -584,16 +585,29 @@ internal fun StandIn(state: Node, renderer: Renderer, modifier: Modifier) {
         Box(modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { LoadingIndicator() }
         return
     }
+    Unavailable(state.props.title, state.props.detail, modifier) {
+        state.child(Kind.Action)?.let { ActionButton(it, renderer) }
+    }
+}
+
+/** The stand-in for something that could not be shown, with an optional way out of it. */
+@Composable
+fun Unavailable(
+    title: String,
+    detail: String? = null,
+    modifier: Modifier = Modifier,
+    action: @Composable () -> Unit = {},
+) {
     val (colors, type) = MaterialTheme.colorScheme to MaterialTheme.typography
     Column(
         modifier.fillMaxWidth().padding(32.dp),
         Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         Alignment.CenterHorizontally,
     ) {
-        Text(state.props.title, textAlign = TextAlign.Center, style = type.titleLarge)
-        state.props.detail?.let {
+        Text(title, textAlign = TextAlign.Center, style = type.titleLarge)
+        detail?.let {
             Text(it, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, style = type.bodyMedium)
         }
-        state.child(Kind.Action)?.let { ActionButton(it, renderer) }
+        action()
     }
 }

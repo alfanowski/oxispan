@@ -151,7 +151,7 @@ without them is unfinished.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Web` | A web page | `WKWebView` | `WebView` |
-| `Video` | A video | `AVPlayerViewController` | `PlayerView` |
+| `Video` | A video | `AVPlayerViewController` | `Player` |
 | `Map` | Places on a map | `MKMapView` | `GoogleMap` |
 | `LinkPreview` | A rich preview of a link | `LPLinkView` | — |
 | `Drawing` | A drawing | `PKCanvasView` | — |
@@ -166,10 +166,11 @@ when the user starts or stops it; a `Drawing` reports a finished stroke as opaqu
 revision.
 
 `Web`, `Video`, `Map` and `Drawing` can sit in a section, or fill a page: a page that holds one
-gives it all its room, edge to edge under the bars, without a collection view. A page-filling
-word is alone in its page: `fill` puts it there and leaves no room for sections or another
-filling word. On the system that does not have the word, its `Elsewhere` child stands for it. A
-link preview is an item of a section.
+gives it all its room, edge to edge under the bars, without a collection view. On Android the
+page's padding is given to the filling view: `Web` and `Video` stay inside it, and `Map` draws
+under the bars with it as its content padding. A page-filling word is alone in its page: `fill`
+puts it there and leaves no room for sections or another filling word. On the system that does
+not have the word, its `Elsewhere` child stands for it. A link preview is an item of a section.
 
 `LinkPreview` and `Drawing` exist only on iOS. They return `OnlyOn`, so a page says what the
 other system shows with `elsewhere` or `nowhere_else`.

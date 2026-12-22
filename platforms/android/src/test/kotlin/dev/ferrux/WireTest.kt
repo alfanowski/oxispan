@@ -50,6 +50,19 @@ class WireTest {
             val node = Batch.read(bytes(1, 1, 1, 0, 1, tag)).ops.single() as Op.Create
             assertEquals(name, node.kind.name)
         }
+        val views = listOf(
+            "Web" to 70, "Video" to 71, "Map" to 72, "LinkPreview" to 73, "Drawing" to 74, "Pin" to 75,
+        )
+        for ((name, tag) in views) {
+            val node = Batch.read(bytes(1, 1, 1, 0, 1, tag)).ops.single() as Op.Create
+            assertEquals(name, node.kind.name)
+        }
+        assertEquals(false, Kind.LinkPreview.hasAndroidComponent)
+        assertEquals(false, Kind.Drawing.hasAndroidComponent)
+        assertEquals(true, Kind.Web.hasAndroidComponent)
+        assertEquals(true, Kind.Video.hasAndroidComponent)
+        assertEquals(true, Kind.Map.hasAndroidComponent)
+        assertEquals(true, Kind.Pin.hasAndroidComponent)
     }
 
     @Test
@@ -106,6 +119,12 @@ class WireTest {
         op(1, 1, 22, 11, *"Avenir Next".map { it.code }.toIntArray()) // Font.
         op(1, 1, 23, 2, 0, 0xac, 2) // Chosen [0, 300].
         op(1, 1, 40, 2, 5, *"draft".map { it.code }.toIntArray(), 2, 0xc3, 0xa8) // Tokens.
+        op(1, 1, 70, 19, *"https://example.com".map { it.code }.toIntArray()) // Address.
+        op(1, 1, 71, 2, 7, *"example".map { it.code }.toIntArray(), 12, *"docs.example".map { it.code }.toIntArray())
+        op(1, 1, 72, 1) // Persistent.
+        op(1, 1, 73, 0) // Playing.
+        op(1, 1, 74, *double(45.0703), *double(7.6869)) // Coordinate.
+        op(1, 1, 75, 4, 0, 1, 2, 3, 7) // Drawing.
         val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops.toIntArray()))).ops.single() as Op.Create
         val props = node.props
         assertEquals(4_294_967_295L, props.badge)
@@ -118,6 +137,12 @@ class WireTest {
         assertEquals("Avenir Next", props.font)
         assertEquals(listOf(0, 300), props.chosen)
         assertEquals(listOf("draft", "è"), props.tokens)
+        assertEquals("https://example.com", props.address)
+        assertEquals(listOf("example", "docs.example"), props.hosts)
+        assertEquals(true, props.persistent)
+        assertEquals(false, props.playing)
+        assertEquals(Coordinate(45.0703, 7.6869), props.coordinate)
+        assertEquals(DrawingData(byteArrayOf(0, 1, 2, 3), 7), props.drawing)
     }
 
     @Test
@@ -135,7 +160,13 @@ class WireTest {
         op(1, 1, 22, 1, 'x'.code)
         op(1, 1, 23, 1, 0)
         op(1, 1, 40, 1, 1, 'x'.code)
-        for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40)) op(2, 1, key)
+        op(1, 1, 70, 1, 'x'.code)
+        op(1, 1, 71, 1, 1, 'x'.code)
+        op(1, 1, 72, 1)
+        op(1, 1, 73, 1)
+        op(1, 1, 74, *double(1.0), *double(2.0))
+        op(1, 1, 75, 1, 7, 1)
+        for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40, 70, 71, 72, 73, 74, 75)) op(2, 1, key)
         val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops.toIntArray()))).ops.single() as Op.Create
         assertEquals(Props(), node.props)
     }
@@ -168,6 +199,10 @@ class WireTest {
         refuses(bytes(1, 1, 1, 1, 1, 19, 0xeb, 0x0f, 1, 1, 0xea, 0x0f, 12, 31)) // A period out of order.
         refuses(bytes(1, 1, 1, 1, 1, 21, 0, 0, 0, 0)) // Too many colour bytes.
         refuses(bytes(1, 1, 1, 1, 1, 15, 0x80, 0x80, 0x80, 0x80, 0x10)) // A badge out of u32.
+        refuses(bytes(1, 1, 1, 1, 1, 74, *double(0.0), *double(91.0))) // A place off the earth.
+        refuses(bytes(1, 1, 1, 1, 1, 74, *double(0.0), *double(0.0), *double(0.0))) // Coordinates have two numbers.
+        refuses(bytes(1, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40)) // A drawing longer than the bytes left.
+        refuses(bytes(1, 1, 1, 1, 1, 75, 2, 0, 1)) // A drawing without its revision.
     }
 
     @Test
@@ -206,6 +241,9 @@ class WireTest {
         writes(Event.ColorPicked(7, Rgb(0, 128, 255)), 1, 12, 7, 0, 128, 255)
         writes(Event.FontPicked(7, "Georgia"), 1, 13, 7, 7, 71, 101, 111, 114, 103, 105, 97)
         writes(Event.Pasted(7, "copied"), 1, 14, 7, 6, 99, 111, 112, 105, 101, 100)
+        writes(Event.Navigated(7, "https://example.com"), 1, 45, 7, 19, *"https://example.com".map { it.code }.toIntArray())
+        writes(Event.Played(7, true), 1, 46, 7, 1)
+        writes(Event.Played(7, false), 1, 46, 7, 0)
         writes(Event.Reported(1, 2, listOf(value)), 1, 60, 1, 2, 1, *packed)
     }
 

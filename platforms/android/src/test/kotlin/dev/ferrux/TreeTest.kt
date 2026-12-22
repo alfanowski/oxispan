@@ -79,6 +79,36 @@ class TreeTest {
         assertEquals(1, sent.size)
     }
 
+    @Test
+    fun anElsewhereChildStandsInForAWordAndroidLacks() {
+        apply(
+            Op.Create(1, Kind.LinkPreview),
+            Op.Create(2, Kind.Elsewhere),
+            Op.Create(3, Kind.Text, Props(title = "Open the link")),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Place(2, 3, null),
+        )
+        val preview = tree.root.children.single()
+        assertEquals(Kind.Text, preview.presented?.kind)
+        assertEquals("Open the link", preview.presented?.props?.title)
+
+        apply(Op.Create(4, Kind.Drawing), Op.Place(0, 4, 1))
+        val drawing = tree.root.children.last()
+        assertEquals(null, drawing.presented)
+    }
+
+    @Test
+    fun whatIsForgottenIsToldOnce() {
+        val forgotten = mutableListOf<NodeId>()
+        val local = Tree(sent::add) { forgotten += it.id }
+        var sequence = 0L
+        fun applyLocal(vararg ops: Op) = local.apply(Batch(++sequence, ops.toList()))
+        applyLocal(Op.Create(1, Kind.Page), Op.Place(0, 1, null), Op.Create(2, Kind.Web), Op.Place(1, 2, null))
+        applyLocal(Op.Remove(1))
+        assertEquals(listOf(1, 2), forgotten)
+    }
+
     private fun create(id: NodeId) = Op.Create(id, Kind.Row)
 
     private fun place(id: NodeId, after: NodeId? = null) = Op.Place(0, id, after)

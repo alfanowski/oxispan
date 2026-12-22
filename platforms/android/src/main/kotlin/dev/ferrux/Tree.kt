@@ -93,7 +93,7 @@ internal class Typing(private val onEdit: (text: String, revision: Long) -> Unit
 }
 
 /** The app as it is now. It belongs to the main thread. */
-internal class Tree(val send: (Event) -> Unit) {
+internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Unit = {}) {
     val root = Node(0, Kind.App)
     private val nodes = hashMapOf(root.id to root)
     private var sequence = 0L
@@ -141,6 +141,7 @@ internal class Tree(val send: (Event) -> Unit) {
     /** Its links stay: what has been removed is still drawn while it leaves the screen. */
     private fun forget(node: Node) {
         nodes -= node.id
+        forgot(node)
         node.linked().forEach(::forget)
     }
 }
