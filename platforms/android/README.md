@@ -1,19 +1,87 @@
 # Android renderer
 
-Not started. It belongs to the [first milestone](../../docs/roadmap.md).
+A Kotlin library that turns the [protocol](../../docs/spec/protocol.md) into Jetpack Compose with
+Material 3. Android 8 and later.
 
-A Kotlin library that turns the [protocol](../../docs/spec/protocol.md) into Jetpack
-Compose with Material 3.
+An app needs two lines of Kotlin, and the rest is Rust:
 
-- **Each node is a state holder** with observable properties, so an op recomposes only what
-  reads it. Rebuilding a tree on every batch would throw away the core's precision.
-- **Lists** are `LazyColumn`, keyed by node id.
-- **A batch** is applied inside one snapshot, so no frame sees half of it.
-- **`Left`** is sent when a predictive back gesture commits, never while it is previewed.
-- **Text** follows the revision rule. A field is never written to during composition by the
-  input method.
+```kotlin
+import dev.ferrux.FerruxActivity
 
-It is Material, not a copy of the iOS app: same meaning, its own voice.
+class MainActivity : FerruxActivity()
+```
 
-`ferrux-headless` defines correct behaviour: given the same batches, the two trees must be
-equal.
+To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
+by itself, once `rustup target add aarch64-linux-android` has been run.
+
+**Written, not yet built.** Nothing here has been compiled or run so far. `tools/check-android` is
+what will say whether it works.
+
+## How it is made
+
+| File | Does |
+| --- | --- |
+| `Core` | Starts the Rust side and reads its batches, on the core thread |
+| `Wire`, `Vocabulary` | The protocol, as Kotlin types |
+| `Tree` | The app as it is now, as state that Compose observes |
+| `Renderer` | Keeps the app while the device turns, and does what an action asks |
+| `FerruxActivity` | The theme, and the first composable |
+| `Screen` | Tabs and stacks |
+| `Page` | Pages, sheets, and the lists inside them |
+| `Items`, `Actions` | One composable for each kind of item |
+
+- **Bytes are read on the core thread.** The main thread receives changes ready to apply.
+- **Each node is observed by itself.** A new title runs again the composables that read that node,
+  and no other.
+- **Siblings are linked, not indexed**, as in the protocol. Placing a row costs the same in a list
+  of ten and in one of ten thousand. A list whose order changed is then copied once per batch, for
+  Compose to read.
+- **Lists are lazy**, and keyed by node.
+- **A batch is applied in one go on the main thread**, so no frame shows half of it.
+- **`Left` is sent when a transition has ended.** A predictive back abandoned half way says nothing.
+- **A field is never written to while the input method is composing**, and a write older than the
+  last keystroke is dropped.
+- **Turning the device keeps the app running.** When Android ends the process, the app starts again
+  from Rust, and the state saved by the views is let go: it was kept by node, and the nodes are new.
+
+## How a component chooses its look
+
+The page says what it means, and the place decides the rest:
+
+| Meaning | Where | Becomes |
+| --- | --- | --- |
+| `Tabs` | | A navigation bar, or a rail when the window is wide |
+| `Action` | On a page, primary | A floating button, hidden while it is disabled |
+| | On a page, others | An icon in the top bar. After the third, an overflow menu |
+| | In a sheet, primary | A filled button beside the title |
+| | In a section | A filled, tonal or outlined button, by role |
+| `Confirm` | On an action | An `AlertDialog` |
+| `Choice` | In a section | An exposed dropdown menu |
+| `DatePicker` | In a section | Its value, which opens Material's dialog |
+| `Empty`, `Failed`, `Loading` | Alone on a page | The whole page |
+| | Beside other content | An item |
+
+Colours are the user's own from Android 12 on, and Material's before.
+
+## What an app brings
+
+- The Rust side in the package as `libferrux.so`. `examples/notes/android/build.gradle.kts` shows how.
+- `android:theme="@style/Ferrux"`, so that the window has the right background before the first page.
+- Pictures as drawables, with the name they have in Rust. Nothing in Kotlin mentions them, so
+  resource shrinking has to be told to keep them.
+- The word for "Back" in its own languages, as the string `ferrux_back`. The other words that the
+  renderer says come from Android and from Material, already translated.
+
+## Versions
+
+`libs.versions.toml` holds the newest stable versions that build against SDK 37.0. Compose 1.13 asks
+for 37.1.
+
+The icons are [Material Symbols](https://github.com/google/material-design-icons), under the Apache
+License 2.0.
+
+## Checked
+
+`tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
+person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
+in the settings.
