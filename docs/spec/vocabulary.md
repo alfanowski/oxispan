@@ -151,7 +151,7 @@ without them is unfinished.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Web` | A web page | `WKWebView` | `WebView` |
-| `Video` | A video | `AVPlayerViewController` | `PlayerView` |
+| `Video` | A video | `AVPlayerViewController` | `PlayerSurface` |
 | `Map` | Places on a map | `MKMapView` | `GoogleMap` |
 | `LinkPreview` | A rich preview of a link | `LPLinkView` | — |
 | `Drawing` | A drawing | `PKCanvasView` | — |

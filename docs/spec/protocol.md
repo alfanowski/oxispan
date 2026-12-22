@@ -273,6 +273,14 @@ the places at first and then belongs to the user.
 `Web`, `Video`, `Map` and `Drawing` may also be the only content of a `Page`: the page gives
 them its whole room without a collection view.
 
+On Android a non-persistent `Web` gets a WebView profile of its own when the installed WebView
+supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goes; where profiles
+are missing, its data shares the app's WebView store and is not cleared, because clearing it would
+clear persistent pages too. A `Web` whose renderer process ends destroys its WebView and shows the
+stand-in with a way to try again, and back goes back in the web history while it has entries, then
+leaves the page. A `Map` shows a stated stand-in, and logs why once, when Google Play services or
+the app's Maps API key is missing.
+
 ## Bytes
 
 | Element | Encoding |

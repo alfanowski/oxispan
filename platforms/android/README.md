@@ -29,8 +29,10 @@ is what will say whether it works.
 | `Screen` | Tabs, stacks, and the stack a collapsed split shares |
 | `Pages`, `Split` | Sibling pages with tabs and a pager, and the adaptive split |
 | `Page` | One page, its bar, and its sheets |
-| `Content` | What a page holds: sections, grids, carousels and pull to refresh |
+| `Content` | What a page holds: one filling view word, or its sections, grids, carousels and pull to refresh |
 | `Items`, `Rows`, `Collections` | One composable for each kind of item; rows, grid cells and carousels |
+| `Views` | The public descriptions of the view words, and the lifetime of their content |
+| `Web`, `WebRule` | The core WebView with its settings, and the navigation rule as a pure function |
 | `Pictures` | The one place a row's picture is loaded |
 | `Feedback`, `Notice` | Badges and progress; the page's snackbar |
 | `Actions` | Actions, menus, confirmations and tooltips |
@@ -45,6 +47,8 @@ Beside the library there are two more things, each for who needs it:
 | `chart` | The drawing of the `ferrux-chart` crate, in a module of its own: an app without charts does not carry it |
 | `scan` | The ML Kit document scanner, for `scan`, in a module of its own: an app without it carries no Play services for scanning |
 | `sign-in` | Google sign-in through Credential Manager, for `sign_in`, in a module of its own |
+| `video` | The Media3 Compose video view, for `video`, in a module of its own |
+| `map` | The Google Maps Compose map view, for `map`, in a module of its own: the app brings its own Maps API key |
 | `plugin` | The Gradle plugin `dev.ferrux.rust`, which builds an app's Rust side and writes its bindings |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
@@ -69,6 +73,10 @@ Beside the library there are two more things, each for who needs it:
   last keystroke is dropped.
 - **Turning the device keeps the app running.** When Android ends the process, the app starts again
   from Rust, and the state saved by the views is let go: it was kept by node, and the nodes are new.
+- **A view word in a section has one height from the renderer**, and alone in a filled page it takes
+  the whole room edge to edge under the bars, without the lazy grid or pull to refresh. A view that
+  leaves composition pauses; one that comes back resumes where it was. `LinkPreview` and `Drawing`
+  are iOS words, so their `Elsewhere` child stands for them.
 
 ## How a component chooses its look
 
@@ -92,12 +100,78 @@ The page says what it means, and the place decides the rest:
 | `Split` | Wide | A list-detail scaffold |
 | | Collapsed | A stack |
 | `Progress` | In a section | A linear bar, its title and percentage spoken together |
+| `Web`, `Video`, `Map` | Alone filling a page | The whole page, edge to edge under the bars |
+| | In a section | The page's width; `Web` and `Map` 4:3, `Video` 16:9 |
+| `LinkPreview`, `Drawing` | Anywhere | The child of their `Elsewhere` |
 | `Notice` | On a page | A snackbar above the keyboard and the floating button |
 | `Badge` | On a row or a tab | The count; zero shows nothing |
 | `Tip` | On an action | Material's tooltip, which already gives TalkBack its help |
 | `Refresh` | On a collection | A pull-to-refresh box; one pull asks every refreshable collection on the page |
 
 Colours are the user's own from Android 12 on, and Material's before.
+
+## Views
+
+`Web` is in the core library, because `android.webkit.WebView` is part of the system. Its
+navigation follows the spec's rule in a pure function: the address host and the additional hosts
+stay inside, only http(s) opens, an outside link opens in the browser only when the user followed
+it, a redirect keeps the navigation type of where it started, the app's address may follow any
+http(s) redirect while it loads and the host where it ends joins the inside ones, and a new window
+loads in the main frame when inside and follows the outside rule otherwise. There is no JavaScript
+interface, no file or content access, no mixed content and no third-party cookies; Safe Browsing
+stays on and a certificate error always cancels. JavaScript itself is on. A page that cannot load
+shows the same stand-in as `Failed`, with Refresh; a renderer process that ends destroys the
+WebView and shows the same stand-in. Back goes back in the WebView history while there is any, then
+leaves the page with predictive back intact. A WebView is destroyed when its node goes, when the
+activity is destroyed, and when its renderer process goes.
+
+`persistent` uses WebView's default profile. A non-persistent `Web` gets a profile of its own only
+where the installed WebView supports profiles (`androidx.webkit`, `WebViewFeature.MULTI_PROFILE`):
+the profile is named for that node, kept while it lives, and deleted when it goes (profiles left by
+a killed process are deleted on the next start; the system deletes some profile data
+asynchronously). Where profiles are missing, Android has no way to separate one WebView's cookies
+and storage from the shared WebView store without clearing what persistent pages use, so Ferrux
+leaves the data in the shared store and clears nothing: there a non-persistent page is not private
+from persistent ones.
+
+`Video` and `Map` are optional modules:
+
+```kotlin
+import dev.ferrux.FerruxActivity
+import dev.ferrux.Module
+import dev.ferrux.map.MapViews
+import dev.ferrux.video.VideoViews
+
+class MainActivity : FerruxActivity() {
+    override val modules: List<Module> get() = listOf(VideoViews, MapViews)
+}
+```
+
+`video` uses Media3's Compose UI (`ContentFrame` and Material3's `PlayPauseButton`), not
+`PlayerView` in an `AndroidView`. A source is an asset in `res/raw`, named as in Rust, or an
+http(s) address. One player belongs to each node and is released when the node goes; its position
+is kept when the view leaves composition and across turns. `Played` is sent only for the user's own
+play and pause, never for what the renderer pauses or what ExoPlayer pauses for audio focus or a
+noisy output, which ExoPlayer handles.
+
+`map` uses Google Maps Compose. The app brings its own key in its own manifest, inside
+`<application>`, as Google requires:
+
+```xml
+<meta-data android:name="com.google.android.geo.API_KEY" android:value="..." />
+```
+
+Ferrux holds no key, and Google may charge for Maps SDK use. Without Play services or without the
+key the map shows a stated stand-in and logs why once. Pins are keyed by node; choosing one sends
+`Activated` every time, even when it was already chosen; the camera fits the places first and then
+belongs to the user, across turns too; screen readers reach each pin by its title. Pins are not
+clustered: Maps Compose clustering in `maps-compose-utils` draws markers through a second
+renderer.
+
+Their module projects are `platforms/android/video` and `platforms/android/map`, included by the
+app as projects beside the library. A `Video` without the `video` module, or a `Map` without the
+`map` module, stops with a message that names the module and the line to write in
+`FerruxActivity`.
 
 ## Custom components
 
@@ -133,7 +207,8 @@ file already in the directory is used as it is, and any other file is copied int
 main thread keeping its name aside. Names and sizes from another app's provider are never used
 to build a path.
 
-Two optional modules can be linked by the app, and named in one line of `FerruxActivity`:
+Two optional modules answer requests that need Play services, and are named in one line of
+`FerruxActivity`:
 
 ```kotlin
 import dev.ferrux.FerruxActivity
@@ -146,7 +221,7 @@ class MainActivity : FerruxActivity() {
 }
 ```
 
-The module projects are `platforms/android/scan` and `platforms/android/sign-in`. A request whose
+Their module projects are `platforms/android/scan` and `platforms/android/sign-in`. A request whose
 module is not linked answers `Refused(Unavailable)`. `sign-in` uses Google's button flow
 (`GetSignInWithGoogleOption`), reads the Google server client id from the app manifest's
 meta-data `dev.ferrux.server_client_id` and passes the app's nonce to Google; missing meta-data
@@ -162,14 +237,16 @@ there is no authorization code. The app's server still has to verify the token.
 - Pictures as drawables, with the name they have in Rust. Nothing in Kotlin mentions them, so
   resource shrinking has to be told to keep them.
 - The words the system does not lend, in its own languages: `ferrux_back`, `ferrux_remove`,
-  `ferrux_dismiss` and `ferrux_actions`. The other words that the renderer says come from Android
-  and from Material, already translated.
+  `ferrux_dismiss`, `ferrux_actions`, `ferrux_refresh`, `ferrux_bad_address` and
+  `ferrux_page_failed`. The other words that the renderer says come from Android and from Material,
+  already translated.
 
 ## Versions
 
 `libs.versions.toml` holds the newest stable versions that build against SDK 37.0. Compose 1.13 asks
 for 37.1. Material Adaptive Layout 1.3.0 is the newest stable release of that library; it is built
-against Compose 1.9 and asks for compile SDK 37.0.
+against Compose 1.9 and asks for compile SDK 37.0. Media3 is 1.11.2, androidx.webkit 1.18.0, and
+Maps Compose 8.0.0, the newest release built with a Kotlin the module type-checker reads.
 
 The icons are [Material Symbols](https://github.com/google/material-design-icons), under the Apache
 License 2.0.
