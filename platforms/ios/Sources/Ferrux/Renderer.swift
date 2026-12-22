@@ -189,13 +189,13 @@ final class Renderer: Owner {
     }
 }
 
-/// The few words that are the renderer's own, translated by the system.
+/// The few words that are the renderer's own. Each key exists in UIKitCore's
+/// `Localizable.loctable`, verified in the iOS simulator runtime, so UIKit
+/// translates it; anything else would stay English.
 package enum Words {
     package static let cancel = localized("Cancel")
-    package static let ok = localized("OK")
     package static let dismiss = localized("Dismiss")
-    package static let tryAgain = localized("Try Again")
-    package static let pageUnavailable = localized("Couldn't Load Page")
+    package static let refresh = localized("Refresh")
 
     private static func localized(_ value: String) -> String {
         Bundle(for: UIApplication.self).localizedString(forKey: value, value: value, table: nil)

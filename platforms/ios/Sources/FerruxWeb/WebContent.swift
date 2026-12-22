@@ -87,14 +87,16 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             if target != nil {
                 loadTarget()
             } else {
-                showFailure()
+                showFailure(URLError(.badURL).localizedDescription)
             }
         }
     }
 
+    private var badAddress: String { URLError(.badURL).localizedDescription }
+
     private func loadTarget() {
         guard let target else {
-            showFailure()
+            showFailure(badAddress)
             return
         }
         hideFailure()
@@ -112,18 +114,18 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             pendingAddressLoad = true
             webView.load(URLRequest(url: url))
         } else {
-            showFailure()
+            showFailure(badAddress)
         }
     }
 
-    private func showFailure() {
+    private func showFailure(_ message: String) {
         webView.isHidden = true
         unavailable?.removeFromSuperview()
         var configuration = UIContentUnavailableConfiguration.empty()
         configuration.image = UIImage(systemName: "exclamationmark.triangle")
-        configuration.text = Words.pageUnavailable
+        configuration.text = message
         configuration.button = .borderless()
-        configuration.button.title = Words.tryAgain
+        configuration.button.title = Words.refresh
         configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.retry() }
         let view = UIContentUnavailableView(configuration: configuration)
         pin(view)
@@ -145,7 +147,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             pendingAddressLoad = false
             rule.settle()
         }
-        showFailure()
+        showFailure(error.localizedDescription)
     }
 
     func webView(
