@@ -158,7 +158,7 @@ internal fun FloatingAction(action: Node, renderer: Renderer) {
     }
 }
 
-/** The actions and the menus of a page, in its bar. Material allows three, and the rest go behind one more. */
+/** The icon of an action in a bar, with its tip. The bar draws the button. */
 @Composable
 private fun BarIcon(props: Props, symbol: Symbol) {
     val tint = if (props.enabled && props.role == Role.Destructive) {
@@ -169,6 +169,7 @@ private fun BarIcon(props: Props, symbol: Symbol) {
     Tipped(props.tip) { place -> SymbolIcon(symbol, place, tint = tint) }
 }
 
+/** The actions and the menus of a page, in its bar. Material allows three, and the rest go behind one more. */
 @Composable
 internal fun BarActions(offers: List<Node>, renderer: Renderer) {
     if (offers.isEmpty()) return

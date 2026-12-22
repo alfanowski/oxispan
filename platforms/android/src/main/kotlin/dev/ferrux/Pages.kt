@@ -74,13 +74,8 @@ private fun PageTabs(pages: List<Node>, selected: Int, onSelect: (Int) -> Unit) 
                 Tab(
                     selected = index == selected,
                     onClick = { if (index != selected) onSelect(index) },
-                ) {
-                    if (page.props.badge > 0) {
-                        BadgedBox(badge = { CountBadge(page.props.badge) }) { Text(page.props.title) }
-                    } else {
-                        Text(page.props.title)
-                    }
-                }
+                    text = { BadgedBox(badge = { CountBadge(page.props.badge) }) { Text(page.props.title) } },
+                )
             }
         }
     }

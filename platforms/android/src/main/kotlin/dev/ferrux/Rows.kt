@@ -34,9 +34,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -71,7 +70,7 @@ internal class RowReveal {
     }
 }
 
-internal val LocalRowReveal = staticCompositionLocalOf<RowReveal?> { null }
+internal val LocalRowReveal = staticCompositionLocalOf<RowReveal> { error("a row is outside a page") }
 
 /** The row's own actions, in order, as far as they can be done now. */
 private fun Node.rowActions(): List<Node> =
@@ -131,8 +130,8 @@ internal fun RowItem(row: Node, renderer: Renderer, modifier: Modifier) {
 }
 
 /**
- * A row beside its actions: closed covers them, open slides the row by their measured width to
- * show them. The drag is end to start, so in right-to-left it slides the other way.
+ * A row and its actions, which wait past its end and come in with it as it is dragged. They are
+ * never under the row: a row has no colour of its own, and they would be seen through it.
  */
 @Composable
 private fun RevealingRow(
@@ -142,21 +141,9 @@ private fun RevealingRow(
     voice: Modifier,
     rowContent: @Composable (Modifier) -> Unit,
 ) {
-    val inherited = LocalRowReveal.current
-    val fallback = remember { RowReveal() }
-    val reveal = inherited ?: fallback
-    val state = remember {
-        AnchoredDraggableState(
-            Reveal.Closed,
-            DraggableAnchors {
-                Reveal.Closed at 0f
-                Reveal.Open at 0f
-            },
-        )
-    }
+    val reveal = LocalRowReveal.current
+    val state = remember { AnchoredDraggableState(Reveal.Closed, revealAnchors(width = 0)) }
     val scope = rememberCoroutineScope()
-    val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val close: () -> Unit = { scope.launch { state.animateTo(Reveal.Closed) } }
 
     LaunchedEffect(state) {
         snapshotFlow { state.settledValue }.collect { value ->
@@ -168,42 +155,33 @@ private fun RevealingRow(
     }
     DisposableEffect(state, reveal) { onDispose { reveal.closed(state) } }
 
-    val shown = state.settledValue == Reveal.Open
-    Box(modifier) {
-        Row(
-            Modifier.matchParentSize(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    // Both offsets are mirrored by the layout where the text runs from right to left.
+    Box(modifier.clipToBounds().anchoredDraggable(state, Orientation.Horizontal)) {
+        rowContent(Modifier.fillMaxWidth().offset { IntOffset(state.offset.roundToInt(), 0) }.then(voice))
+        Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
             Row(
                 Modifier
-                    .onSizeChanged { size ->
-                        state.updateAnchors(
-                            DraggableAnchors {
-                                Reveal.Closed at 0f
-                                Reveal.Open at -size.width.toFloat()
-                            },
-                            newTarget = state.currentValue,
-                        )
-                    }
-                    .then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
+                    .onSizeChanged { state.updateAnchors(revealAnchors(it.width), state.targetValue) }
+                    .offset { IntOffset((state.offset - state.anchors.minPosition()).roundToInt(), 0) }
+                    // A screen reader has them on the row, unless they are in sight.
+                    .then(if (state.settledValue == Reveal.Open) Modifier else Modifier.clearAndSetSemantics {}),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (action in actions) {
-                    SwipeAction(action, renderer, close)
+                    SwipeAction(action, renderer, done = { scope.launch { state.animateTo(Reveal.Closed) } })
                 }
             }
         }
-        rowContent(
-            Modifier.fillMaxWidth()
-                .offset { IntOffset((if (ltr) state.requireOffset() else -state.requireOffset()).roundToInt(), 0) }
-                .anchoredDraggable(state, Orientation.Horizontal)
-                .then(voice),
-        )
     }
 }
 
-/** One action shown behind its row. The core removes the row, so the row always comes back if it does not. */
+/** Closed where the row is, and open as far as its actions are wide. */
+private fun revealAnchors(width: Int) = DraggableAnchors {
+    Reveal.Closed at 0f
+    Reveal.Open at -width.toFloat()
+}
+
+/** One action beside its row. The core removes the row, so the row always comes back if it does not. */
 @Composable
 private fun SwipeAction(action: Node, renderer: Renderer, done: () -> Unit) {
     val props = action.props

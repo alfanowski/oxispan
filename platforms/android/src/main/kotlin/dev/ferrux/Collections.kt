@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 /** `Carousel`: the same cells as a grid, along one line, each card as wide as a grid cell. */
 @Composable
-internal fun CarouselGroup(group: Node, renderer: Renderer, modifier: Modifier = Modifier) {
+internal fun CarouselGroup(group: Node, renderer: Renderer, modifier: Modifier) {
     val cells = group.children
     if (cells.isEmpty()) return
     if (cells.any { it.isStandIn }) {
@@ -26,7 +26,7 @@ internal fun CarouselGroup(group: Node, renderer: Renderer, modifier: Modifier =
     HorizontalUncontainedCarousel(
         state = state,
         itemWidth = cellWidth(),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         itemSpacing = 8.dp,
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) { index ->
