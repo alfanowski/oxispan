@@ -7,7 +7,7 @@ use crate::host::{Describe, Host, Mounted};
 
 /// What the user looks for in a page, kept equal to a signal.
 #[derive(Clone)]
-pub struct Search {
+pub(crate) struct Search {
     query: Signal<String>,
 }
 
@@ -15,7 +15,7 @@ pub struct Search {
 ///
 /// Cancelling the search empties `query`; the renderer reports the empty text
 /// under the same revision rule as a [`Field`](super::Field).
-pub fn search(query: &Signal<String>) -> Search {
+pub(crate) fn search(query: &Signal<String>) -> Search {
     Search {
         query: query.clone(),
     }

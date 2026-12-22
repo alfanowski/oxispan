@@ -74,7 +74,7 @@ pub enum Prop {
         /// The last day.
         to: Date,
     },
-    /// The days that have something in them.
+    /// The days that have something in them, sorted and without repeats.
     Marked(Vec<Date>),
     /// The colour a picker holds.
     Color(Color),

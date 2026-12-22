@@ -3,6 +3,7 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Date, Event, Kind, Moment, Prop, PropKey};
 
+use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
 use crate::host::{Describe, Host, Mounted};
 
@@ -10,7 +11,7 @@ use crate::host::{Describe, Host, Mounted};
 #[derive(Clone)]
 pub struct Calendar {
     day: Signal<Date>,
-    marked: Option<Vec<Date>>,
+    marked: Dynamic<Vec<Date>>,
 }
 
 /// A calendar that chooses `day`.
@@ -21,18 +22,19 @@ pub struct Calendar {
 pub fn calendar(day: &Signal<Date>) -> OnlyOn<Calendar> {
     OnlyOn::new(Calendar {
         day: day.clone(),
-        marked: None,
+        marked: Dynamic::Fixed(Vec::new()),
     })
 }
 
 impl OnlyOn<Calendar> {
     /// Marks the days that have something in them.
-    pub fn marked(self, days: impl AsRef<[Date]>) -> Self {
-        let mut marked = days.as_ref().to_vec();
-        marked.sort_unstable();
-        marked.dedup();
+    ///
+    /// The days may be fixed, a [`Signal`] or a computation; they are sorted
+    /// and without repeats when sent.
+    pub fn marked(self, days: impl Into<Dynamic<Vec<Date>>>) -> Self {
+        let days = days.into();
         self.map(|calendar| Calendar {
-            marked: Some(marked),
+            marked: days,
             ..calendar
         })
     }
@@ -41,9 +43,12 @@ impl OnlyOn<Calendar> {
 impl Describe for Calendar {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Calendar);
-        if let Some(marked) = &self.marked {
-            node.set(Prop::Marked(marked.clone()));
-        }
+        let marked = self.marked.map(|mut days| {
+            days.sort_unstable();
+            days.dedup();
+            days
+        });
+        node.bind(&marked, Prop::Marked);
         node.mirror(
             &self.day,
             PropKey::Moment,

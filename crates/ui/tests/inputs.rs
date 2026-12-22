@@ -5,7 +5,7 @@ mod device;
 
 use device::Device;
 use ferrux::{
-    Accepts, Color, Date, Signal, Symbol, Time, calendar, color_picker, date_range, editor,
+    Color, Date, Signal, Symbol, Time, action, calendar, color_picker, confirm, date_range, editor,
     filters, font_picker, menu, page, paste, range_slider, section, stepper, text, toggle_action,
     tokens,
 };
@@ -423,16 +423,65 @@ fn a_toggle_action_stays_on_or_off_everywhere_an_action_does() {
 }
 
 #[test]
+fn a_toggle_action_keeps_its_question() {
+    let pinned = Signal::new(false);
+    let mut device = Device::page(
+        page("P").action(toggle_action("Pin", &pinned).confirm(confirm("Pin this note?"))),
+    );
+    let id = device.find(Kind::Action, "Pin");
+    device.find(Kind::Confirm, "Pin this note?");
+    assert_eq!(device.send(&Event::Toggled { id, on: true }), []);
+    assert!(pinned.get());
+}
+
+#[test]
+fn an_action_runs_and_a_toggle_action_toggles_each_its_own_way() {
+    let ran = Signal::new(false);
+    let toggled = Signal::new(false);
+    let run = {
+        let ran = ran.clone();
+        move || ran.set(true)
+    };
+    let mut device = Device::page(
+        page("P").action(
+            menu("More")
+                .action(action("Run", run))
+                .action(toggle_action("Toggle", &toggled)),
+        ),
+    );
+    let run_id = device.find(Kind::Action, "Run");
+    let toggle_id = device.find(Kind::Action, "Toggle");
+    assert_eq!(
+        device.send(&Event::Toggled {
+            id: run_id,
+            on: true,
+        }),
+        []
+    );
+    assert!(!ran.get(), "a run action does not toggle");
+    assert_eq!(device.send(&Event::Activated { id: toggle_id }), []);
+    assert!(!toggled.get(), "a toggle action does not run");
+    assert_eq!(device.send(&Event::Activated { id: run_id }), []);
+    assert!(ran.get());
+    assert_eq!(
+        device.send(&Event::Toggled {
+            id: toggle_id,
+            on: true,
+        }),
+        []
+    );
+    assert!(toggled.get());
+}
+
+#[test]
 fn paste_hands_over_what_the_user_pasted() {
     let pasted = Signal::new(String::new());
     let run = {
         let pasted = pasted.clone();
         move |copied| pasted.set(copied)
     };
-    let mut device = Device::page(
-        page("P")
-            .content(section().item(paste(Accepts::Text, run).elsewhere(text("Paste on iOS")))),
-    );
+    let mut device =
+        Device::page(page("P").content(section().item(paste(run).elsewhere(text("Paste on iOS")))));
     let id = device.find(Kind::Paste, "");
     assert!(device.has(Kind::Text, "Paste on iOS"));
 
@@ -446,6 +495,53 @@ fn paste_hands_over_what_the_user_pasted() {
     assert_eq!(pasted.get(), "copied words");
     assert_eq!(device.send(&Event::Activated { id }), []);
     assert_eq!(pasted.get(), "copied words");
+}
+
+#[test]
+fn a_calendar_marks_days_from_state_sorted_and_once() {
+    let chosen = Signal::new(day(2026, 12, 22));
+    let marked = Signal::new(vec![day(2026, 12, 25), day(2026, 12, 1), day(2026, 12, 25)]);
+    let mut device = Device::page(
+        page("P").content(section().item(calendar(&chosen).marked(marked.clone()).nowhere_else())),
+    );
+    let id = device.find(Kind::Calendar, "");
+    assert_eq!(
+        device.prop(id, PropKey::Marked),
+        Some(&Prop::Marked(vec![day(2026, 12, 1), day(2026, 12, 25)]))
+    );
+
+    marked.set(vec![day(2027, 1, 2), day(2026, 12, 31), day(2027, 1, 2)]);
+    let prop = Prop::Marked(vec![day(2026, 12, 31), day(2027, 1, 2)]);
+    assert_eq!(device.turn(), [Op::Set { id, prop }]);
+}
+
+#[test]
+fn a_stepper_refuses_what_is_not_a_whole_number_inside_its_range() {
+    let count = Signal::new(0);
+    let mut device = Device::page(
+        page("P").content(section().item(stepper("Count", 0..=i32::MAX, &count).nowhere_else())),
+    );
+    let id = device.find(Kind::Stepper, "Count");
+    for bad in [
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        0.5,
+        -1.0,
+        1e20,
+        2_147_483_648.0,
+    ] {
+        assert_eq!(device.send(&Event::Slid { id, amount: bad }), []);
+        assert_eq!(count.get(), 0, "{bad} is not a whole number in the range");
+    }
+    assert_eq!(
+        device.send(&Event::Slid {
+            id,
+            amount: f64::from(i32::MAX),
+        }),
+        []
+    );
+    assert_eq!(count.get(), i32::MAX);
 }
 
 #[test]

@@ -3,7 +3,8 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
-use super::{Action, List, Menu, Search, Section, search};
+use super::search::{Search, search};
+use super::{Action, List, Menu, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 

@@ -54,20 +54,21 @@ impl OnlyOn<Stepper> {
     }
 }
 
-/// The integer `amount` holds, or `None` if the renderer sent something else.
-fn integer(amount: f64) -> Option<i32> {
-    if !amount.is_finite() {
-        return None;
-    }
-    let rounded = amount.round();
-    if (amount - rounded).abs() > f64::EPSILON {
+/// The integer `amount` holds, if it is a whole number inside the stepper's
+/// range.
+fn integer(amount: f64, min: i32, max: i32) -> Option<i32> {
+    if !amount.is_finite()
+        || amount < f64::from(min)
+        || amount > f64::from(max)
+        || amount.fract() != 0.0
+    {
         return None;
     }
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "checked against the stepper's integer range before converting"
+        reason = "finite, whole and inside the stepper's i32 range before converting"
     )]
-    Some(rounded as i32)
+    Some(amount as i32)
 }
 
 impl Describe for Stepper {
@@ -87,9 +88,9 @@ impl Describe for Stepper {
             move |value| Some(Prop::Amount(f64::from((*value).clamp(min, max)))),
             move |event| match event {
                 Event::Slid { amount, .. } => {
-                    let value = integer(*amount)?;
+                    let value = integer(*amount, min, max)?;
                     let aligned = (i64::from(value) - i64::from(min)) % i64::from(step) == 0;
-                    (value >= min && value <= max && aligned).then_some(value)
+                    aligned.then_some(value)
                 }
                 _ => None,
             },
