@@ -8,5 +8,5 @@
 set -eu
 cd "$(dirname "$0")/../examples/notes/android"
 
-./gradlew --quiet :ferrux:testDebugUnitTest :connectedDebugAndroidTest
+./gradlew --quiet :ferrux:testDebugUnitTest :ferrux:connectedDebugAndroidTest :connectedDebugAndroidTest
 echo "The notes app works on Android."

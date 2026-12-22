@@ -1,5 +1,7 @@
 package dev.ferrux
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertArrayEquals
@@ -33,9 +35,73 @@ class WireTest {
     }
 
     @Test
+    fun readsEveryKindTheProtocolKnows() {
+        val names = listOf(
+            "App", "Tabs", "Stack", "Page", "Sheet", "Section", "List", "Row", "Text", "Image",
+            "Field", "Toggle", "Choice", "DatePicker", "Slider", "Action", "Menu", "Confirm",
+            "Loading", "Empty", "Failed", "Elsewhere", "Grid", "Carousel", "Pages", "Split",
+            "Editor", "Search", "Stepper", "RangeSlider", "DateRange", "Calendar", "ColorPicker",
+            "FontPicker", "Filters", "Tokens", "Progress", "Notice", "Paste",
+        )
+        for ((tag, name) in names.withIndex()) {
+            val node = Batch.read(bytes(1, 1, 1, 0, 1, tag)).ops.single() as Op.Create
+            assertEquals(name, node.kind.name)
+        }
+    }
+
+    @Test
     fun aKindFromTheFutureIsForeign() {
         val node = Batch.read(bytes(1, 1, 1, 0, 1, 200)).ops.single() as Op.Create
         assertEquals(Kind.Foreign, node.kind)
+    }
+
+    @Test
+    fun readsEveryPropertyTheProtocolKnows() {
+        val ops = mutableListOf<Int>()
+        fun op(vararg values: Int) = ops.addAll(values.toList())
+        op(0, 1, 7) // Create node 1.
+        op(1, 1, 15, 0xff, 0xff, 0xff, 0xff, 0x0f) // Badge u32::MAX.
+        op(1, 1, 16, 1) // Refreshing.
+        op(1, 1, 17, 4, 'H'.code, 'o'.code, 'l'.code, 'd'.code) // Tip.
+        op(1, 1, 18, *double(-0.5), *double(0.5)) // Span.
+        op(1, 1, 19, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1) // Period.
+        op(1, 1, 20, 2, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1) // Marked.
+        op(1, 1, 21, 0, 128, 255) // Color.
+        op(1, 1, 22, 11, *"Avenir Next".map { it.code }.toIntArray()) // Font.
+        op(1, 1, 23, 2, 0, 0xac, 2) // Chosen [0, 300].
+        op(1, 1, 40, 2, 5, *"draft".map { it.code }.toIntArray(), 2, 0xc3, 0xa8) // Tokens.
+        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops).toIntArray())).ops.single() as Op.Create
+        val props = node.props
+        assertEquals(4_294_967_295L, props.badge)
+        assertEquals(true, props.refreshing)
+        assertEquals("Hold", props.tip)
+        assertEquals(-0.5..0.5, props.span)
+        assertEquals(LocalDate.of(2026, 12, 31) to LocalDate.of(2027, 1, 1), props.period!!.from to props.period!!.to)
+        assertEquals(listOf(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)), props.marked)
+        assertEquals(Rgb(0, 128, 255), props.color)
+        assertEquals("Avenir Next", props.font)
+        assertEquals(listOf(0, 300), props.chosen)
+        assertEquals(listOf("draft", "è"), props.tokens)
+    }
+
+    @Test
+    fun clearsEveryPropertyTheProtocolClears() {
+        val ops = mutableListOf<Int>()
+        fun op(vararg values: Int) = ops.addAll(values.toList())
+        op(0, 1, 7)
+        op(1, 1, 15, 1)
+        op(1, 1, 16, 1)
+        op(1, 1, 17, 1, 'x'.code)
+        op(1, 1, 18, *double(0.0), *double(1.0))
+        op(1, 1, 19, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1)
+        op(1, 1, 20, 1, 0xea, 0x0f, 12, 31)
+        op(1, 1, 21, 0, 128, 255)
+        op(1, 1, 22, 1, 'x'.code)
+        op(1, 1, 23, 1, 0)
+        op(1, 1, 40, 1, 1, 'x'.code)
+        for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40)) op(2, 1, key)
+        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops).toIntArray())).ops.single() as Op.Create
+        assertEquals(Props(), node.props)
     }
 
     @Test
@@ -54,6 +120,10 @@ class WireTest {
         refuses(bytes(1, 1, 1, 1, 1, 3, 9)) // A role.
         refuses(bytes(1, 1, 1, 1, 1, 0, 1, 0xff)) // A text that is not UTF-8.
         refuses(bytes(1, 1, 1, 1, 1, 11, 0, 0xea, 0x0f, 2, 30)) // The thirtieth of February.
+        refuses(bytes(1, 1, 1, 1, 1, 18, *double(1.0), *double(0.0))) // A span that ends before it starts.
+        refuses(bytes(1, 1, 1, 1, 1, 19, 0xeb, 0x0f, 1, 1, 0xea, 0x0f, 12, 31)) // A period out of order.
+        refuses(bytes(1, 1, 1, 1, 1, 21, 0, 0, 0, 0)) // Too many colour bytes.
+        refuses(bytes(1, 1, 1, 1, 1, 15, 0x80, 0x80, 0x80, 0x80, 0x10)) // A badge out of u32.
     }
 
     @Test
@@ -75,6 +145,23 @@ class WireTest {
         writes(Event.Picked(1, Moment.Day(LocalDate.of(2026, 2, 28))), 1, 5, 1, 0, 0xea, 0x0f, 2, 28)
         writes(Event.Picked(1, Moment.Hour(LocalTime.of(9, 30))), 1, 5, 1, 1, 9, 30)
         writes(Event.Slid(1, 1.0), 1, 6, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
+        writes(Event.Refreshed(7), 1, 7, 7)
+        writes(
+            Event.Spanned(7, 0.25, 0.5),
+            1, 8, 7, 0, 0, 0, 0, 0, 0, 0xd0, 0x3f, 0, 0, 0, 0, 0, 0, 0xe0, 0x3f,
+        )
+        writes(
+            Event.PeriodPicked(7, LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
+            1, 9, 7, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1,
+        )
+        writes(Event.Chosen(7, listOf(0, 300)), 1, 10, 7, 2, 0, 0xac, 2)
+        writes(
+            Event.TokensEdited(7, listOf("draft", "è")),
+            1, 11, 7, 2, 5, 100, 114, 97, 102, 116, 2, 0xc3, 0xa8,
+        )
+        writes(Event.ColorPicked(7, Rgb(0, 128, 255)), 1, 12, 7, 0, 128, 255)
+        writes(Event.FontPicked(7, "Georgia"), 1, 13, 7, 7, 71, 101, 111, 114, 103, 105, 97)
+        writes(Event.Pasted(7, "copied"), 1, 14, 7, 6, 99, 111, 112, 105, 101, 100)
     }
 
     private fun writes(event: Event, vararg expected: Int) = assertArrayEquals(bytes(*expected), event.bytes())
@@ -84,4 +171,8 @@ class WireTest {
     }
 
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
+
+    private fun double(value: Double): IntArray =
+        ByteBuffer.allocate(Double.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).putDouble(value).array()
+            .map { it.toInt() and 0xff }.toIntArray()
 }
