@@ -6,7 +6,7 @@ use ferrux_protocol::{Coordinate, Event, Kind, Prop, Symbol};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
-use crate::keyed::{KeyedNodes, NodeValue};
+use crate::keyed::{Keyed, Value, update_props};
 
 /// One place on a map.
 #[derive(Clone)]
@@ -36,7 +36,7 @@ impl Pin {
     }
 }
 
-impl NodeValue for Pin {
+impl Pin {
     fn props(&self) -> Vec<Prop> {
         [
             Some(Prop::Coordinate(self.coordinate)),
@@ -57,6 +57,20 @@ impl NodeValue for Pin {
                 select();
             }
         });
+    }
+}
+
+impl Value for Pin {
+    fn mount(&self, host: &Rc<Host>) -> Mounted {
+        let node = host.create(Kind::Pin);
+        self.props().into_iter().for_each(|prop| node.set(prop));
+        self.listen(&node);
+        node
+    }
+
+    fn update(&self, node: &mut Mounted, previous: &Self) {
+        update_props(node, &previous.props(), &self.props());
+        self.listen(node);
     }
 }
 
@@ -121,13 +135,7 @@ where
             }
             value
         });
-        let mut pins = KeyedNodes::new(
-            Rc::clone(host),
-            node.id,
-            Kind::Pin,
-            Rc::clone(&self.key),
-            build,
-        );
+        let mut pins = Keyed::new(Rc::clone(host), node.id, Rc::clone(&self.key), build);
         let places = self.places.clone();
         node.keep(Effect::new(move || {
             places.with(|places| pins.show(places));
