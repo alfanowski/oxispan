@@ -90,7 +90,7 @@ removes them.
 
 The system kills an app presented with a missing usage description. Before presenting a screen
 that needs one, the iOS handler checks `Info.plist`; if the key is missing or its value is
-empty, it writes the request and the exact key to the log and answers `Refused(Unavailable)`
+empty, it writes the exact key to the log, never the request, and answers `Refused(Unavailable)`
 without presenting.
 
 | Request | Key |
