@@ -1,0 +1,79 @@
+import UIKit
+import PencilKit
+import Ferrux
+
+/// Links the framework and registers the drawing view.
+@MainActor
+public enum DrawingViews: Module {
+    public static func register(in registry: Registry) {
+        registry.register(.drawing) { DrawingContent(node: $0) }
+    }
+}
+
+@MainActor
+private final class DrawingContent: NSObject, ViewContent, PKCanvasViewDelegate {
+    let view: UIView
+    var ratio: CGFloat? { 1 }
+
+    private weak var node: Node?
+    private let canvas = PKCanvasView()
+    private var shownData: Data?
+    private var usingTool = false
+    private var applying = false
+
+    init(node: Node) {
+        self.node = node
+        view = canvas
+        super.init()
+        canvas.delegate = self
+        canvas.drawingPolicy = .anyInput
+        canvas.backgroundColor = .systemBackground
+    }
+
+    func show() {
+        guard let node else { return }
+        canvas.accessibilityLabel = node.props.title
+        let data = node.props.drawing ?? Data()
+        guard !usingTool, data != shownData else { return }
+        let drawing: PKDrawing
+        if data.isEmpty {
+            drawing = PKDrawing()
+        } else if let decoded = try? PKDrawing(data: data) {
+            drawing = decoded
+        } else {
+            return
+        }
+        shownData = data
+        applying = true
+        canvas.drawing = drawing
+        applying = false
+    }
+
+    func pause() {
+        usingTool = false
+    }
+
+    func canvasViewDidBeginUsingTool(_: PKCanvasView) {
+        usingTool = true
+    }
+
+    func canvasViewDidEndUsingTool(_: PKCanvasView) {
+        usingTool = false
+        sendIfChanged()
+    }
+
+    func canvasViewDrawingDidChange(_: PKCanvasView) {
+        guard !applying, !usingTool else { return }
+        sendIfChanged()
+    }
+
+    private func sendIfChanged() {
+        guard let node else { return }
+        let data = canvas.drawing.dataRepresentation()
+        guard data != shownData else { return }
+        shownData = data
+        node.drawingRevision += 1
+        node.props.drawing = data
+        node.send(.drawn(node.id, data, revision: node.drawingRevision))
+    }
+}

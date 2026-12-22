@@ -5,14 +5,19 @@ import UIKit
 /// Siblings are linked, not kept in an array: the protocol names positions by
 /// sibling, so placing and removing cost the same in a list of any length.
 @MainActor
-final class Node {
-    let id: NodeId
-    let kind: Kind
-    var props = Props()
+package final class Node {
+    package let id: NodeId
+    package let kind: Kind
+    package var props = Props()
     /// How many times the user has edited this field.
-    var edits: UInt64 = 0
+    package var edits: UInt64 = 0
+    /// How many times the user has edited this drawing.
+    package var drawingRevision: UInt64 = 0
     /// The controller that shows this node, if it has one of its own.
     weak var owner: (any Owner)?
+    /// The view this node owns, for the words an optional target draws.
+    var content: (any ViewContent)?
+    weak var renderer: Renderer?
 
     fileprivate(set) unowned var parent: Node?
     fileprivate unowned var first: Node?
@@ -24,19 +29,21 @@ final class Node {
         self.kind = kind
     }
 
-    var firstChild: Node? { first }
+    package var firstChild: Node? { first }
 
-    var children: some Sequence<Node> {
+    package var children: some Sequence<Node> {
         sequence(state: first) { next in
             defer { next = next?.next }
             return next
         }
     }
 
-    func child(_ kind: Kind) -> Node? { children.first { $0.kind == kind } }
+    package func child(_ kind: Kind) -> Node? { children.first { $0.kind == kind } }
+
+    package func send(_ event: Event) { renderer?.send(event) }
 
     /// The controller that shows this node, or the nearest one above it.
-    var controller: UIViewController? {
+    package var controller: UIViewController? {
         var current: Node? = self
         while let node = current {
             if let owner = node.owner as? UIViewController { return owner }
@@ -64,6 +71,7 @@ protocol Owner: AnyObject {
 @MainActor
 final class Tree {
     let root = Node(id: 0, kind: .app)
+    weak var renderer: Renderer?
     private var nodes: [NodeId: Node]
     private var sequence: UInt64 = 0
 
@@ -81,7 +89,9 @@ final class Tree {
         for op in batch.ops {
             switch op {
             case .create(let id, let kind):
-                nodes[id] = Node(id: id, kind: kind)
+                let node = Node(id: id, kind: kind)
+                node.renderer = renderer
+                nodes[id] = node
             case .set(let id, let change):
                 change(&node(id).props)
                 said.insert(id)
@@ -90,6 +100,11 @@ final class Tree {
                 let field = node(id)
                 guard revision >= field.edits else { continue }
                 field.props.text = text
+                said.insert(id)
+            case .drawing(let id, let data, let revision):
+                let canvas = node(id)
+                guard revision >= canvas.drawingRevision else { continue }
+                canvas.props.drawing = data
                 said.insert(id)
             case .place(let parent, let child, let after):
                 let child = node(child)

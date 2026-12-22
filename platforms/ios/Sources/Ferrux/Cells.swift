@@ -487,6 +487,19 @@ final class ProgressCell: FilledCell<UIStackView> {
     }
 }
 
+/// A cell whose content comes from a framework an app links only when it uses
+/// it. The content belongs to the node; the cell only hosts its view.
+final class OptionalCell: FilledCell<ContentHost> {
+    override func configure(_: Props, _ node: Node) {
+        content.show(node.revealedContent(), boxed: true)
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        content.clear()
+    }
+}
+
 final class EditorView: UIView, UITextViewDelegate {
     let textView = UITextView()
     private let placeholder = UILabel()

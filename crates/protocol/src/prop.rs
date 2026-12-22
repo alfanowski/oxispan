@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Date, Moment, Purpose, Request, Role, Symbol, Value};
+use crate::{Color, Coordinate, Date, Moment, Purpose, Request, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -84,6 +84,28 @@ pub enum Prop {
     Chosen(Vec<u32>),
     /// The short texts a token field holds, in order.
     Tokens(Vec<String>),
+    /// Where a web view or a link preview goes.
+    Address(String),
+    /// The hosts a web view keeps inside; everything else opens in the browser.
+    Hosts(Vec<String>),
+    /// Whether a web view's cookies and data outlast its page.
+    Persistent(bool),
+    /// Whether a video is playing.
+    Playing(bool),
+    /// Where a place stands on a map.
+    Coordinate(Coordinate),
+    /// A drawing, as opaque bytes, and the last edit the core had seen when
+    /// it wrote it.
+    ///
+    /// The renderer owns the canvas while a stroke is under way: it drops a
+    /// write whose `revision` is older than its own.
+    Drawing {
+        /// The new drawing.
+        value: Vec<u8>,
+        /// The revision of the last [`Drawn`](crate::Event::Drawn) the core had
+        /// received; `0` before any.
+        revision: u64,
+    },
     /// What an [`Ask`](crate::Kind::Ask) asks the system to show.
     Request(Request),
     /// Which custom component this is: the name in its contract.
@@ -155,6 +177,18 @@ pub enum PropKey {
     Chosen = 23,
     /// [`Prop::Tokens`].
     Tokens = 40,
+    /// [`Prop::Address`].
+    Address = 70,
+    /// [`Prop::Hosts`].
+    Hosts = 71,
+    /// [`Prop::Persistent`].
+    Persistent = 72,
+    /// [`Prop::Playing`].
+    Playing = 73,
+    /// [`Prop::Coordinate`].
+    Coordinate = 74,
+    /// [`Prop::Drawing`].
+    Drawing = 75,
     /// [`Prop::Request`].
     Request = 50,
     /// [`Prop::Component`].
@@ -197,6 +231,12 @@ impl PropKey {
             22 => Self::Font,
             23 => Self::Chosen,
             40 => Self::Tokens,
+            70 => Self::Address,
+            71 => Self::Hosts,
+            72 => Self::Persistent,
+            73 => Self::Playing,
+            74 => Self::Coordinate,
+            75 => Self::Drawing,
             50 => Self::Request,
             90 => Self::Component,
             91 => Self::Data,
@@ -234,6 +274,12 @@ impl Prop {
             Self::Font(_) => PropKey::Font,
             Self::Chosen(_) => PropKey::Chosen,
             Self::Tokens(_) => PropKey::Tokens,
+            Self::Address(_) => PropKey::Address,
+            Self::Hosts(_) => PropKey::Hosts,
+            Self::Persistent(_) => PropKey::Persistent,
+            Self::Playing(_) => PropKey::Playing,
+            Self::Coordinate(_) => PropKey::Coordinate,
+            Self::Drawing { .. } => PropKey::Drawing,
             Self::Request(_) => PropKey::Request,
             Self::Component(_) => PropKey::Component,
             Self::Data(_) => PropKey::Data,

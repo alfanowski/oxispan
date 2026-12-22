@@ -148,43 +148,39 @@ impl Mounted {
         }));
     }
 
-    /// Keeps editable text equal to `signal` under the protocol's revision
-    /// rule: the renderer owns the text being typed, and a write from the core
-    /// carries the last edit it had seen.
-    pub(crate) fn edit(&mut self, signal: &Signal<String>) {
-        #[derive(Default)]
-        struct Shown {
-            text: String,
-            revision: u64,
-        }
-
-        let shown = Rc::new(RefCell::new(Shown::default()));
+    /// Keeps an edited value equal to `signal` both ways, with revisions.
+    ///
+    /// `say` is the property for a value and the last revision the core had
+    /// seen. `hear` is the value and revision an event brings: the renderer
+    /// already shows that value, so it is not sent back.
+    pub(crate) fn edit<T>(
+        &mut self,
+        signal: &Signal<T>,
+        say: impl Fn(T, u64) -> Prop + 'static,
+        hear: impl Fn(&Event) -> Option<(T, u64)> + 'static,
+    ) where
+        T: Clone + PartialEq + Default + 'static,
+    {
+        let shown = Rc::new(RefCell::new((T::default(), 0_u64)));
         self.listen({
             let (shown, signal) = (Rc::clone(&shown), signal.clone());
             move |event| {
-                let Event::TextEdited { text, revision, .. } = event else {
-                    return;
-                };
-                shown.replace(Shown {
-                    text: text.clone(),
-                    revision: *revision,
-                });
-                signal.set(text.clone());
+                if let Some((value, revision)) = hear(event) {
+                    shown.replace((value.clone(), revision));
+                    signal.set(value);
+                }
             }
         });
 
         let (host, id, signal) = (Rc::clone(&self.host), self.id, signal.clone());
         self.keep(Effect::new(move || {
             let mut shown = shown.borrow_mut();
-            signal.with(|text| {
-                if *text != shown.text {
-                    shown.text.clone_from(text);
+            signal.with(|value| {
+                if *value != shown.0 {
+                    shown.0.clone_from(value);
                     host.push(Op::Set {
                         id,
-                        prop: Prop::Text {
-                            value: text.clone(),
-                            revision: shown.revision,
-                        },
+                        prop: say(value.clone(), shown.1),
                     });
                 }
             });
@@ -194,6 +190,19 @@ impl Mounted {
     /// Lets a node that listens again drop what its last listener kept.
     pub(crate) fn clear_effects(&mut self) {
         self.effects.clear();
+    }
+
+    /// Keeps an editable text equal to `signal` under the protocol's
+    /// revision rule.
+    pub(crate) fn edit_text(&mut self, signal: &Signal<String>) {
+        self.edit(
+            signal,
+            |value, revision| Prop::Text { value, revision },
+            |event| match event {
+                Event::TextEdited { text, revision, .. } => Some((text.clone(), *revision)),
+                _ => None,
+            },
+        );
     }
 
     /// Ties `effect` to the life of this node.
@@ -265,25 +274,6 @@ impl Drop for Mounted {
 
 /// A description already closed over what it needs.
 pub(crate) type Mount = dyn Fn(&Rc<Host>) -> Mounted;
-
-/// Makes `node` say `current`, in place of the properties in `previous`.
-///
-/// A property that disappeared is cleared, and only the properties that
-/// differ are sent. A node has a bounded number of properties, so the pair of
-/// scans is a constant per changed node.
-pub(crate) fn update_props(node: &Mounted, previous: &[Prop], current: &[Prop]) {
-    for prop in previous {
-        let key = prop.key();
-        if current.iter().all(|new| new.key() != key) {
-            node.host.push(Op::Clear { id: node.id, key });
-        }
-    }
-    for prop in current {
-        if !previous.contains(prop) {
-            node.set(prop.clone());
-        }
-    }
-}
 
 /// Something that can become a node, any number of times.
 pub trait Describe {

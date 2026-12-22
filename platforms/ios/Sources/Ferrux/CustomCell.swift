@@ -54,14 +54,7 @@ private final class DrawingStage<D: Drawing>: UIView, Stage, @MainActor AXChart 
     init(report: @escaping @MainActor (D.Shown.Event) -> Void) {
         drawing = D(report: report)
         super.init(frame: .zero)
-        drawing.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(drawing)
-        NSLayoutConstraint.activate([
-            drawing.leadingAnchor.constraint(equalTo: leadingAnchor),
-            drawing.trailingAnchor.constraint(equalTo: trailingAnchor),
-            drawing.topAnchor.constraint(equalTo: topAnchor),
-            drawing.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        pin(drawing)
         switch D.Shown.spoken {
         case .parts: accessibilityContainerType = .semanticGroup
         case .values: (isAccessibilityElement, accessibilityTraits) = (true, .adjustable)

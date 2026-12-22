@@ -16,12 +16,18 @@ final class Renderer: Owner {
         self.window = window
         registry = Registry(modules: modules)
         self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
+        tree.renderer = self
         AskFiles.reset()
         tree.root.owner = self
         core = Core { [weak self] batch in self?.tree.apply(batch) }
     }
 
     func node(_ id: NodeId) -> Node? { tree[id] }
+
+    /// The view content of a word an optional module draws.
+    func content(for node: Node) -> any ViewContent {
+        registry.content(for: node)
+    }
 
     /// The drawing that the app registered for `component`.
     func drawing(of component: String) -> any Drawing.Type {
@@ -51,7 +57,7 @@ final class Renderer: Owner {
         switch node.kind {
         case .tabs: TabsController(node, renderer: self)
         case .stack: StackController(node, renderer: self)
-        case .page: PageController(node, renderer: self)
+        case .page: pageController(node, renderer: self)
         case .pages: PagesController(node, renderer: self)
         case .split: SplitController(node, renderer: self)
         default: fatalError("Ferrux: a \(node.kind) is not a screen")
@@ -183,10 +189,17 @@ final class Renderer: Owner {
     }
 }
 
-/// The few words that are the renderer's own, translated by the system.
-enum Words {
-    static let cancel = Bundle(for: UIApplication.self).localizedString(forKey: "Cancel", value: "Cancel", table: nil)
-    static let dismiss = Bundle(for: UIApplication.self).localizedString(forKey: "Dismiss", value: "Dismiss", table: nil)
+/// The few words that are the renderer's own. Each key exists in UIKitCore's
+/// `Localizable.loctable`, verified in the iOS simulator runtime, so UIKit
+/// translates it; anything else would stay English.
+package enum Words {
+    package static let cancel = localized("Cancel")
+    package static let dismiss = localized("Dismiss")
+    package static let refresh = localized("Refresh")
+
+    private static func localized(_ value: String) -> String {
+        Bundle(for: UIApplication.self).localizedString(forKey: value, value: value, table: nil)
+    }
 }
 
 extension Node {

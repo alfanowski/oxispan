@@ -1,25 +1,34 @@
 #!/bin/sh
-# Type-checks the core Ferrux target, FerruxChart and every optional module.
+# Type-checks every Swift target of the iOS package against the simulator SDK.
 set -eu
 cd "$(dirname "$0")/.."
 
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
+platform=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
+frameworks=$platform/Developer/Library/Frameworks
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
 
-xcrun --sdk iphonesimulator swiftc -emit-module -emit-module-path "$tmp/Ferrux.swiftmodule" \
-    -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name Ferrux \
-    -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
+check() {
+    xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 \
+        -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Ferrux "$@"
+}
 
-xcrun --sdk iphonesimulator swiftc -typecheck \
-    -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name FerruxChart \
-    -I platforms/ios/Sources/CFerrux -I platforms/ios/Sources/CFerruxChart -I "$tmp" \
-    platforms/ios/Sources/FerruxChart/*.swift
+module() {
+    name=$1
+    shift
+    check -emit-module -module-name "$name" -emit-module-path "$dir/$name.swiftmodule" "$@"
+}
 
-for target in FerruxAskSafari FerruxAskPhotos FerruxAskVision \
-    FerruxAskMessages FerruxAskSignIn FerruxAskPasses FerruxAskLocation \
-    FerruxAskContacts FerruxAskEvents FerruxAskMap FerruxAskPreview; do
-    xcrun --sdk iphonesimulator swiftc -typecheck \
-        -swift-version 6 -target arm64-apple-ios18.0-simulator -module-name "$target" \
-        -I platforms/ios/Sources/CFerrux -I "$tmp" \
-        "platforms/ios/Sources/$target/"*.swift
+module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
+for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
+    FerruxAskSafari FerruxAskPhotos FerruxAskVision FerruxAskMessages FerruxAskSignIn \
+    FerruxAskPasses FerruxAskLocation FerruxAskContacts FerruxAskEvents FerruxAskMap \
+    FerruxAskPreview; do
+    module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
+        platforms/ios/Sources/"$target"/*.swift
 done
+module FerruxChart -I "$dir" -I platforms/ios/Sources/CFerrux \
+    -I platforms/ios/Sources/CFerruxChart platforms/ios/Sources/FerruxChart/*.swift
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    platforms/ios/Tests/FerruxWebTests/*.swift

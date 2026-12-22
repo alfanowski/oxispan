@@ -3,13 +3,13 @@ use std::rc::Rc;
 use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
-use super::Page;
+use super::page::{Body, Page};
 use crate::host::{Describe, Host, Mounted};
 
 /// Sibling pages in one place.
 pub struct Pages {
     current: Signal<usize>,
-    pages: Vec<Page>,
+    pages: Vec<Rc<dyn Describe>>,
 }
 
 /// Pages with nothing in them yet. `current` is the one on the screen,
@@ -24,8 +24,8 @@ pub fn pages(current: &Signal<usize>) -> Pages {
 impl Pages {
     /// Adds a page. Its title is its own.
     #[must_use]
-    pub fn page(mut self, page: Page) -> Self {
-        self.pages.push(page);
+    pub fn page<S: Body + 'static>(mut self, page: Page<S>) -> Self {
+        self.pages.push(Rc::new(page));
         self
     }
 }

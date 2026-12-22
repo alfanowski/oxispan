@@ -55,6 +55,9 @@ longest run of rows already in order stays, the others move.
 | `FontPicked id family` | A typeface was picked |
 | `Pasted id text` | The user handed over copied text |
 | `Answered id answer` | A system screen opened by an `Ask` node finished |
+| `Navigated id address` | A web view went to another address inside its hosts |
+| `Played id playing` | A video started or stopped playing |
+| `Drawn id drawing revision` | A stroke ended and the canvas changed |
 | `Reported id event values` | A [custom component](custom-components.md) has something to say |
 
 An event reports something **finished**. A back swipe sends `Left` when the transition
@@ -226,6 +229,50 @@ When the user goes back by hand, the page has already left the screen when the c
 hears of it. The core answers with the usual `Remove`, and the renderer drops its node
 without a second transition.
 
+## Views
+
+The words the system draws have these tags: `Web` 70, `Video` 71, `Map` 72,
+`LinkPreview` 73, `Drawing` 74 and `Pin` 75, the children of a map.
+
+| Property | Says |
+| --- | --- |
+| `Address` | Where a web view or link preview goes |
+| `Hosts` | The additional hosts a web view keeps inside, beside the host of `Address` |
+| `Persistent` | Whether a web view keeps its cookies and data across pages (`persistent`) |
+| `Playing` | Whether a video is playing |
+| `Coordinate` | Where a pin stands: latitude within `[-90, 90]`, longitude within `[-180, 180]`, both finite |
+| `Drawing` | A drawing as opaque bytes, and the last `Drawn` revision the core had seen |
+
+A web navigation is decided in the renderer from `Hosts` and the host of `Address`, because the
+core cannot answer while WebKit waits. The renderer parses the address it loads with the
+system's own URL parser. Sub-frames stay inside. In the main frame, an http(s) address whose
+host is inside stays inside; an outside host opens in the browser only when it is http(s) and
+the user followed a link; everything else is cancelled. A link asking for a new window stays in
+the main frame when it is inside and follows the same outside rule otherwise.
+
+A redirect is asked again on its destination with the navigation type of the navigation it came
+from. A redirect from a link the user followed to an outside host opens in the browser; a
+redirect from a script, form, history or reload to an outside host is cancelled. While the
+app's own address is loading, its main frame may follow any http(s) redirect wherever it leads,
+and the host where it ends joins the inside ones; afterwards that host stays inside like the
+others. Inside redirects are allowed.
+
+When a page cannot load, or its web process ends, the renderer shows the system's unavailable
+state with a way to try again; after `webViewWebContentProcessDidTerminate` it reloads. What the
+renderer pauses to save power is not reported as `Played`: only the user's play and pause are.
+
+A coordinate that is not on the Earth is refused when it is built and when it is read
+(`Coordinate`). Like text, a drawing carries a revision: the renderer owns the canvas while a
+stroke is under way and drops a write older than its last `Drawn`. The protocol sets no size
+limit on a drawing; the reader bounds its length by the bytes that are left.
+
+A map's places are `Pin` children, reconciled by key like a list's rows. Choosing one sends
+`Activated` for the pin, every time it is chosen. The visible region is the renderer's: it fits
+the places at first and then belongs to the user.
+
+`Web`, `Video`, `Map` and `Drawing` may also be the only content of a `Page`: the page gives
+them its whole room without a collection view.
+
 ## Bytes
 
 | Element | Encoding |
@@ -239,6 +286,7 @@ without a second transition.
 | Time | `1`, hour, minute |
 | Moment | `0`, date; or `1`, time |
 | DateTime | Date, then time |
+| Drawing | Length in bytes, then the bytes |
 | Colour | Red, green, blue bytes, in sRGB |
 | Text, index or day list | Count, then each item |
 | Kind, property key, symbol, role, purpose, op, event, value | One byte, a tag that never changes meaning |

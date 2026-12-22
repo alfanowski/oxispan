@@ -1,19 +1,28 @@
+use std::cell::Cell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use ferrux_core::Signal;
-use ferrux_protocol::Kind;
+use ferrux_core::{Effect, Signal, untracked};
+use ferrux_protocol::{Event, Kind, Op, Prop};
 
 use super::{Empty, Failed, Load, Row};
 use crate::host::{Describe, Host, Mount, Mounted};
-use crate::keyed::{Keyed, Refresh, keyed};
+use crate::keyed::Keyed;
+
+/// A collection that can be asked for again, and whether that is under way.
+struct Refresh {
+    signal: Signal<bool>,
+    ask: Rc<dyn Fn()>,
+}
 
 /// A keyed collection that has not said yet what it shows instead of its
 /// items: see [`otherwise`](Self::otherwise).
 #[must_use = "a collection is not one until it says what stands in for its items"]
 pub struct CollectionRows<T, K> {
     kind: Kind,
-    keyed: Keyed<T, K>,
+    source: Signal<Load<Vec<T>>>,
+    key: Rc<dyn Fn(&T) -> K>,
+    row: Rc<dyn Fn(&T) -> Row>,
     refresh: Option<Refresh>,
 }
 
@@ -25,7 +34,9 @@ fn collection<T, K>(
 ) -> CollectionRows<T, K> {
     CollectionRows {
         kind,
-        keyed: keyed(source, key, row),
+        source: source.clone(),
+        key: Rc::new(key),
+        row: Rc::new(row),
         refresh: None,
     }
 }
@@ -88,13 +99,93 @@ where
     pub fn otherwise(self, empty: Empty, failed: Failed) -> Collection {
         let Self {
             kind,
-            keyed,
+            source,
+            key,
+            row,
             refresh,
         } = self;
         Collection(Rc::new(move |host| {
-            keyed.mount(host, kind, &empty, &failed, refresh.as_ref())
+            let mut node = host.create(kind);
+            if let Some(refresh) = &refresh {
+                bind_refresh(&mut node, refresh);
+            }
+            let host = Rc::clone(host);
+            let (source, key, row) = (source.clone(), Rc::clone(&key), Rc::clone(&row));
+            let collection = node.id;
+            let (empty, failed) = (empty.clone(), failed.clone());
+            let mut rows = Keyed::new(Rc::clone(&host), collection, key, row);
+            let mut stand_in: Option<(StandIn, Mounted)> = None;
+
+            node.keep(Effect::new(move || {
+                source.with(|load| {
+                    let (wanted, items) = match load {
+                        Load::Loading => (Some(StandIn::Loading), &[][..]),
+                        Load::Failed => (Some(StandIn::Failed), &[][..]),
+                        Load::Ready(items) if items.is_empty() => (Some(StandIn::Empty), &[][..]),
+                        Load::Ready(items) => (None, &items[..]),
+                    };
+                    if stand_in.as_ref().map(|(shown, _)| *shown) != wanted
+                        && let Some((_, node)) = stand_in.take()
+                    {
+                        node.remove();
+                    }
+                    rows.show(items);
+                    if let (None, Some(wanted)) = (&stand_in, wanted) {
+                        let node = untracked(|| match wanted {
+                            StandIn::Loading => host.create(Kind::Loading),
+                            StandIn::Empty => empty.mount(&host),
+                            StandIn::Failed => failed.mount(&host),
+                        });
+                        node.place(collection, None);
+                        stand_in = Some((wanted, node));
+                    }
+                });
+            }));
+            node
         }))
     }
+}
+
+/// What a collection shows in place of its rows.
+#[derive(Clone, Copy, PartialEq)]
+enum StandIn {
+    Loading,
+    Empty,
+    Failed,
+}
+
+/// Keeps `Refreshing` equal to the signal, and always answers a pull with the
+/// value it has once the ask has run, even when it did not change.
+fn bind_refresh(node: &mut Mounted, refresh: &Refresh) {
+    let refreshing = refresh.signal.clone();
+    let ask = Rc::clone(&refresh.ask);
+    let shown = Rc::new(Cell::new(None::<bool>));
+    let (host, id) = (Rc::clone(node.host()), node.id);
+
+    node.listen({
+        let (host, refreshing, shown) = (Rc::clone(&host), refreshing.clone(), Rc::clone(&shown));
+        move |event| {
+            if matches!(event, Event::Refreshed { .. }) {
+                ask();
+                let value = untracked(|| refreshing.get());
+                host.push(Op::Set {
+                    id,
+                    prop: Prop::Refreshing(value),
+                });
+                shown.set(Some(value));
+            }
+        }
+    });
+    node.keep(Effect::new(move || {
+        let value = refreshing.get();
+        if shown.get() != Some(value) {
+            shown.set(Some(value));
+            host.push(Op::Set {
+                id,
+                prop: Prop::Refreshing(value),
+            });
+        }
+    }));
 }
 
 /// A keyed collection of rows, with something to show when there are none.

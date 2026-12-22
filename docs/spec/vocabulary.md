@@ -25,7 +25,7 @@ is built.
 | `App` | The application | `UIWindow` | `ComponentActivity` | |
 | `Tabs` | Top-level destinations | `UITabBarController` | `NavigationSuiteScaffold` | |
 | `Stack` | Pages on top of each other | `UINavigationController` | `NavDisplay` | |
-| `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn`, `LazyVerticalGrid` | |
+| `Page` | One screen of content | `UICollectionViewController` or the filling view | `Scaffold`, `LazyColumn`, `LazyVerticalGrid` | |
 | `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow`, `PrimaryScrollableTabRow` | |
 | `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold`, `NavDisplay` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
@@ -138,6 +138,34 @@ in `Info.plist`.
 Android has a convention for `Empty` and `Failed`, not a component. They are in because an app
 without them is unfinished.
 
+### Views
+
+| Component | Means | iOS | Android |
+| --- | --- | --- | --- |
+| `Web` | A web page | `WKWebView` | `WebView` |
+| `Video` | A video | `AVPlayerViewController` | `PlayerView` |
+| `Map` | Places on a map | `MKMapView` | `GoogleMap` |
+| `LinkPreview` | A rich preview of a link | `LPLinkView` | — |
+| `Drawing` | A drawing | `PKCanvasView` | — |
+
+A `Map` holds keyed pins, each with a validated `Coordinate`, a title and a symbol; choosing one
+reports it, every time it is chosen. A `Web` keeps the host of its address and any additional
+hosts (`keep_inside`) inside; an outside link opens in the browser only when it is http(s) and
+the user followed it. A redirect of the app's own address stays inside wherever it leads, and
+the host where it ends joins the inside ones. `persistent` keeps its cookies and data across
+pages. A `Video` reports
+when the user starts or stops it; a `Drawing` reports a finished stroke as opaque bytes with its
+revision.
+
+`Web`, `Video`, `Map` and `Drawing` can sit in a section, or fill a page: a page that holds one
+gives it all its room, edge to edge under the bars, without a collection view. A page-filling
+word is alone in its page: `fill` puts it there and leaves no room for sections or another
+filling word. On the system that does not have the word, its `Elsewhere` child stands for it. A
+link preview is an item of a section.
+
+`LinkPreview` and `Drawing` exist only on iOS. They return `OnlyOn`, so a page says what the
+other system shows with `elsewhere` or `nowhere_else`.
+
 ## What a component can say
 
 Properties carry meaning too.
@@ -185,9 +213,10 @@ is running; an interruption starts the whole wait again.
   and when it fails; the same holds for a `grid` and a `carousel`.
 - A `failed` state takes an action. A failure with nothing to do about it is a dead end.
 - An `image` takes a description. For whoever cannot see it, that is the picture.
-- A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections,
-  lists, grids and carousels, offers actions and menus, can present a sheet and can show a
-  notice. Nothing else nests.
+- A `Section` holds single items: rows, text, inputs, actions and views. A `Page` holds
+  sections, lists, grids and carousels, or one of `Web`, `Video`, `Map` and `Drawing` filling
+  it alone; it offers actions and menus, can present a sheet and can show a notice. Nothing
+  else nests.
 - A `row` may carry its own actions, given by swiping and to VoiceOver as custom actions.
   A destructive action with a `Confirm` asks first and leaves the row alone when the
   answer is no; the core decides whether the row stays.
