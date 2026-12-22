@@ -12,6 +12,7 @@ final class PageController: UICollectionViewController, Owner {
     private var isChangingSheet = false
     /// The sheet the user has dismissed, until the core removes it.
     private var left: NodeId?
+    private var noticeController: NoticeController?
     private var searchController: UISearchController?
     private weak var fontPickerNode: Node?
 
@@ -35,11 +36,16 @@ final class PageController: UICollectionViewController, Owner {
         }
         registerCells()
         arrangeContent(animated: false)
+        view.keyboardLayoutGuide.followsUndockedKeyboard = true
+        syncRefresh()
+        reconcileNotice()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         reconcileSheet()
+        syncRefresh()
+        reconcileNotice()
     }
 
     func update(_ changes: Changes) {
@@ -55,9 +61,85 @@ final class PageController: UICollectionViewController, Owner {
         if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
             arrangeContent(animated: view.window != nil, changed: changes.said)
         } else {
-            refresh(changes.said)
+            refresh(changes.said.union(changes.arranged))
         }
         reconcileSheet()
+        syncRefresh()
+        reconcileNotice()
+    }
+
+    /// The notice on this page, if its subject has a value.
+    private func reconcileNotice() {
+        guard isViewLoaded else { return }
+        let wanted = Array(node.children).last { $0.kind == .notice }
+        guard wanted?.id != noticeController?.node.id else { return }
+        if let noticeController {
+            self.noticeController = nil
+            noticeController.stop()
+            let remove = {
+                noticeController.willMove(toParent: nil)
+                noticeController.view.removeFromSuperview()
+                noticeController.removeFromParent()
+            }
+            if noticeController.view.alpha == 0 {
+                remove()
+            } else {
+                UIView.animate(withDuration: 0.25, animations: { noticeController.view.alpha = 0 }) { _ in remove() }
+            }
+        }
+        guard let wanted else { return }
+        let controller = NoticeController(wanted, renderer: renderer) { [weak self] id in
+            self?.renderer.send(.left(id))
+        }
+        addChild(controller)
+        controller.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(controller.view)
+        NSLayoutConstraint.activate([
+            controller.view.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            controller.view.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            controller.view.bottomAnchor.constraint(
+                equalTo: view.keyboardLayoutGuide.topAnchor,
+                constant: -12
+            ),
+        ])
+        controller.didMove(toParent: self)
+        noticeController = controller
+    }
+
+    /// The collections on this page that can be refreshed.
+    private var refreshable: [Node] {
+        sections.filter { $0.props.refreshing != nil }
+    }
+
+    private func pullToRefresh() {
+        for target in refreshable {
+            renderer.send(.refreshed(target.id))
+        }
+    }
+
+    /// The core owns the spinner: it ends when `Refreshing` says so, whether
+    /// the pull was reported or the refresh began from the core. A page with
+    /// several refreshable collections is refreshing while any of them is.
+    private func syncRefresh() {
+        guard isViewLoaded else { return }
+        guard !refreshable.isEmpty else {
+            if let control = collectionView.refreshControl {
+                control.endRefreshing()
+                collectionView.refreshControl = nil
+            }
+            return
+        }
+        if collectionView.refreshControl == nil {
+            let control = UIRefreshControl()
+            control.addAction(UIAction { [weak self] _ in self?.pullToRefresh() }, for: .valueChanged)
+            collectionView.refreshControl = control
+        }
+        guard let control = collectionView.refreshControl else { return }
+        if refreshable.contains(where: { $0.props.refreshing == true }) {
+            if !control.isRefreshing { control.beginRefreshing() }
+        } else if control.isRefreshing {
+            control.endRefreshing()
+        }
     }
 
     // MARK: Actions
@@ -86,6 +168,7 @@ final class PageController: UICollectionViewController, Owner {
         item.title = props.title
         item.image = props.symbol?.image
         item.isEnabled = props.enabled
+        item.accessibilityHint = props.tip
         if node.kind == .menu {
             item.menu = UIMenu(children: renderer.elements(of: node, in: self, source: source))
         } else if let on = props.on {
@@ -96,7 +179,7 @@ final class PageController: UICollectionViewController, Owner {
                 attributes: props.enabled ? [] : [.disabled]
             ) { [weak self, weak node, weak item] _ in
                 guard let self, let node else { return }
-                self.renderer.perform(node, from: self, source: item) { [weak item, weak node] in
+                self.renderer.perform(node, from: self, source: item) { [weak item, weak node] _ in
                     guard let item, let node else { return }
                     item.isSelected = node.props.on ?? false
                 }
@@ -105,9 +188,9 @@ final class PageController: UICollectionViewController, Owner {
             if props.role == .primary { item.style = .done }
         } else {
             item.primaryAction = renderer.element(for: node, in: self, source: source) as? UIAction
-            if props.role == .destructive { item.tintColor = .systemRed }
-            if props.role == .primary { item.style = .done }
         }
+        if props.role == .destructive { item.tintColor = .systemRed }
+        if props.role == .primary { item.style = .done }
         return item
     }
 
@@ -115,8 +198,15 @@ final class PageController: UICollectionViewController, Owner {
 
     /// Whether `id` moves items around, or adds or takes away a header or a footer.
     private func needsArranging(_ id: NodeId, _ changes: Changes) -> Bool {
-        if changes.arranged.contains(id) { return id == node.id || sections.contains { $0.id == id } }
+        if changes.arranged.contains(id) {
+            if id == node.id { return contentSections(of: node).map(\.id) != sections.map(\.id) }
+            return sections.contains { $0.id == id }
+        }
         return sections.contains { $0.id == id && labels[id] != Labels($0) }
+    }
+
+    private func contentSections(of page: Node) -> [Node] {
+        page.children.filter { [.section, .list, .grid, .carousel].contains($0.kind) }
     }
 
     private func standIn(among ids: Set<NodeId>) -> Bool {
@@ -125,7 +215,7 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     private func arrangeContent(animated: Bool, changed: Set<NodeId> = []) {
-        sections = node.children.filter { $0.kind == .section || $0.kind == .list }
+        sections = contentSections(of: node)
 
         // A list with nothing to show takes the whole page, if it is alone in it.
         if sections.count == 1, let alone = sections[0].children.first(where: \.isStandIn) {
@@ -187,28 +277,95 @@ final class PageController: UICollectionViewController, Owner {
     }
 
     private func standIn(_ node: Node) -> UIContentUnavailableConfiguration {
-        guard node.kind != .loading else { return .loading() }
-        var content = UIContentUnavailableConfiguration.empty()
-        content.text = node.props.title
-        content.secondaryText = node.props.detail
-        if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
-        if let action = node.child(.action) {
-            content.button = .borderless()
-            content.button.title = action.props.title
-            content.button.image = action.props.symbol?.image
-            content.button.imagePadding = 6
-            content.buttonProperties.isEnabled = action.props.enabled
-            content.buttonProperties.primaryAction = renderer.element(for: action, in: self) { nil } as? UIAction
-        }
-        return content
+        renderer.standInConfiguration(node, controller: self)
     }
 
     private func layout(ofSection index: Int, in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection? {
         guard sections.indices.contains(index) else { return nil }
+        let section = sections[index]
+        if section.kind == .grid {
+            return gridLayout(in: environment)
+        }
+        if section.kind == .carousel {
+            return carouselLayout()
+        }
         var list = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-        list.headerMode = sections[index].props.title.isEmpty ? .none : .supplementary
-        list.footerMode = sections[index].props.detail == nil ? .none : .supplementary
+        list.headerMode = section.props.title.isEmpty ? .none : .supplementary
+        list.footerMode = section.props.detail == nil ? .none : .supplementary
+        list.trailingSwipeActionsConfigurationProvider = { [weak self] path in
+            self?.swipeConfiguration(at: path)
+        }
         return .list(using: list, layoutEnvironment: environment)
+    }
+
+    /// The actions of the row at `path`, as swipe actions that restore it when
+    /// a destructive one is declined. UIKit removes a `.destructive` row by
+    /// itself when its completion is true, whether the core removed it or not,
+    /// so every action is `.normal` and the core alone removes rows.
+    private func swipeConfiguration(at path: IndexPath) -> UISwipeActionsConfiguration? {
+        guard let id = items.itemIdentifier(for: path), let row = renderer.node(id) else { return nil }
+        let nodes = row.children.filter { $0.kind == .action && $0.props.enabled }
+        guard !nodes.isEmpty else { return nil }
+        let actions = nodes.map { action -> UIContextualAction in
+            let contextual = UIContextualAction(style: .normal, title: action.props.title) {
+                [weak self] _, _, done in
+                guard let self else {
+                    done(false)
+                    return
+                }
+                renderer.perform(action, from: self, source: nil, completion: done)
+            }
+            contextual.image = action.props.symbol?.image
+            if action.props.role == .destructive { contextual.backgroundColor = .systemRed }
+            return contextual
+        }
+        return UISwipeActionsConfiguration(actions: actions)
+    }
+
+    /// A grid whose column count follows the width and the text size.
+    private func gridLayout(in environment: any NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection {
+        let width = environment.container.effectiveContentSize.width
+        let minimumWidth = UIFontMetrics(forTextStyle: .body)
+            .scaledValue(for: 160, compatibleWith: environment.traitCollection)
+        let columns = max(1, Int(width / minimumWidth))
+        let size = NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(140)
+        )
+        let item = NSCollectionLayoutItem(layoutSize: size)
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: NSCollectionLayoutSize(
+                widthDimension: .fractionalWidth(1),
+                heightDimension: .estimated(140)
+            ),
+            repeatingSubitem: item,
+            count: columns
+        )
+        group.interItemSpacing = .fixed(8)
+        let section = NSCollectionLayoutSection(group: group)
+        section.interGroupSpacing = 8
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+        return section
+    }
+
+    /// The same cells along one line, scrolling on their own.
+    private func carouselLayout() -> NSCollectionLayoutSection {
+        let item = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(
+            widthDimension: .fractionalWidth(1),
+            heightDimension: .estimated(160)
+        ))
+        let group = NSCollectionLayoutGroup.horizontal(
+            layoutSize: NSCollectionLayoutSize(
+                widthDimension: .fractionalWidth(0.75),
+                heightDimension: .estimated(160)
+            ),
+            subitems: [item]
+        )
+        let section = NSCollectionLayoutSection(group: group)
+        section.orthogonalScrollingBehavior = .continuous
+        section.interGroupSpacing = 8
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)
+        return section
     }
 
     private func registerCells() {
@@ -220,7 +377,9 @@ final class PageController: UICollectionViewController, Owner {
         }
         let plain = cells(ItemCell.self), toggle = cells(ToggleCell.self), choice = cells(ChoiceCell.self)
         let date = cells(DateCell.self), slider = cells(SliderCell.self), field = cells(FieldCell.self)
-        let image = cells(ImageCell.self), menu = cells(MenuCell.self), editor = cells(EditorCell.self)
+        let image = cells(ImageCell.self), menu = cells(MenuCell.self), grid = cells(GridCell.self)
+        let progressCell = cells(ProgressCell.self)
+        let editor = cells(EditorCell.self)
         let stepper = cells(StepperCell.self), calendar = cells(CalendarCell.self), color = cells(ColorCell.self)
         let fontPicker = cells(FontPickerCell.self), filters = cells(FiltersCell.self), tokens = cells(TokensCell.self)
         let toggleAction = cells(ToggleActionCell.self), paste = cells(PasteCell.self), custom = cells(CustomCell.self)
@@ -238,6 +397,7 @@ final class PageController: UICollectionViewController, Owner {
             case .choice: cell(choice)
             case .datePicker: cell(date)
             case .slider: cell(slider)
+            case .progress: cell(progressCell)
             case .field: cell(field)
             case .image: cell(image)
             case .menu: cell(menu)
@@ -252,6 +412,8 @@ final class PageController: UICollectionViewController, Owner {
             case .paste: cell(paste)
             case .custom: cell(custom)
             case .loading, .empty, .failed: cell(standIn)
+            case .row where node.parent?.kind == .grid || node.parent?.kind == .carousel:
+                cell(grid)
             default: cell(plain)
             }
         }
@@ -299,6 +461,24 @@ final class PageController: UICollectionViewController, Owner {
         renderer.perform(node, from: self, source: view.cellForItem(at: path))
         // A row stays selected while its page opens: UIKit clears it on the way back.
         if node.kind == .action { view.deselectItem(at: path, animated: true) }
+    }
+
+    /// A row's actions in a grid or a carousel, where there is no swipe.
+    override func collectionView(
+        _: UICollectionView,
+        contextMenuConfigurationForItemsAt indexPaths: [IndexPath],
+        point _: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard indexPaths.count == 1, let path = indexPaths.first,
+              let row = items.itemIdentifier(for: path).flatMap(renderer.node),
+              row.kind == .row, row.parent?.kind == .grid || row.parent?.kind == .carousel
+        else { return nil }
+        let actions = row.children.filter { $0.kind == .action && $0.props.enabled }
+        guard !actions.isEmpty else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            return UIMenu(children: actions.map { renderer.element(for: $0, in: self, source: { nil }) })
+        }
     }
 
     // MARK: Sheet

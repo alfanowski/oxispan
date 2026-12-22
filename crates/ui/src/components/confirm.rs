@@ -30,6 +30,20 @@ impl Confirm {
         self.detail = Some(detail.into());
         self
     }
+
+    /// Whether both questions say the same, fixed, words.
+    pub(crate) fn says_same(&self, other: &Self) -> bool {
+        self.title.same(&other.title)
+            && self
+                .detail
+                .as_ref()
+                .map_or(other.detail.is_none(), |detail| {
+                    other
+                        .detail
+                        .as_ref()
+                        .is_some_and(|other| detail.same(other))
+                })
+    }
 }
 
 impl Describe for Confirm {

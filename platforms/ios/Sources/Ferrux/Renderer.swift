@@ -47,6 +47,8 @@ final class Renderer: Owner {
         case .tabs: TabsController(node, renderer: self)
         case .stack: StackController(node, renderer: self)
         case .page: PageController(node, renderer: self)
+        case .pages: PagesController(node, renderer: self)
+        case .split: SplitController(node, renderer: self)
         default: fatalError("Ferrux: a \(node.kind) is not a screen")
         }
     }
@@ -56,7 +58,7 @@ final class Renderer: Owner {
         _ action: Node,
         from controller: UIViewController,
         source: (any UIPopoverPresentationControllerSourceItem)?,
-        after: (() -> Void)? = nil
+        completion: ((Bool) -> Void)? = nil
     ) {
         let done = { [weak self, weak action] in
             guard let self, let action else { return }
@@ -65,7 +67,7 @@ final class Renderer: Owner {
             } else {
                 send(.activated(action.id))
             }
-            after?()
+            completion?(true)
         }
         guard let question = action.child(.confirm) else { return done() }
         let alert = UIAlertController(
@@ -75,7 +77,7 @@ final class Renderer: Owner {
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
         alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in done() })
-        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel))
+        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { _ in completion?(false) })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
     }
@@ -101,13 +103,13 @@ final class Renderer: Owner {
                 state: props.on == true ? .on : .off
             ) { [weak self, weak controller, weak node] action in
                 guard let self, let controller, let node else { return }
-                self.perform(node, from: controller, source: source()) { [weak action, weak node] in
+                self.perform(node, from: controller, source: source()) { [weak action, weak node] _ in
                     guard let action, let node else { return }
                     action.state = node.props.on == true ? .on : .off
                 }
             }
         }
-        return UIAction(
+        let element = UIAction(
             title: props.title,
             image: image,
             attributes: [props.enabled ? [] : .disabled, props.role == .destructive ? .destructive : []]
@@ -115,16 +117,37 @@ final class Renderer: Owner {
             guard let self, let controller, let node else { return }
             perform(node, from: controller, source: source())
         }
+        element.accessibilityHint = props.tip
+        return element
     }
 
     func elements(of menu: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> [UIMenuElement] {
         menu.children.map { element(for: $0, in: controller, source: source) }
+    }
+
+    /// What a page shows when it has no content: a stand-in, perhaps with an action.
+    func standInConfiguration(_ node: Node, controller: UIViewController) -> UIContentUnavailableConfiguration {
+        guard node.kind != .loading else { return .loading() }
+        var content = UIContentUnavailableConfiguration.empty()
+        content.text = node.props.title
+        content.secondaryText = node.props.detail
+        if node.kind == .failed { content.image = UIImage(systemName: "exclamationmark.triangle") }
+        if let action = node.child(.action) {
+            content.button = .borderless()
+            content.button.title = action.props.title
+            content.button.image = action.props.symbol?.image
+            content.button.imagePadding = 6
+            content.buttonProperties.isEnabled = action.props.enabled
+            content.buttonProperties.primaryAction = element(for: action, in: controller) { nil } as? UIAction
+        }
+        return content
     }
 }
 
 /// The few words that are the renderer's own, translated by the system.
 enum Words {
     static let cancel = Bundle(for: UIApplication.self).localizedString(forKey: "Cancel", value: "Cancel", table: nil)
+    static let dismiss = Bundle(for: UIApplication.self).localizedString(forKey: "Dismiss", value: "Dismiss", table: nil)
 }
 
 extension Node {
@@ -133,15 +156,5 @@ extension Node {
     var presented: Node? {
         guard !kind.hasIOSComponent else { return self }
         return child(.elsewhere)?.firstChild?.presented
-    }
-
-    /// The controller that owns this node's screen, if any.
-    var controller: UIViewController? {
-        var node = parent
-        while let current = node {
-            if let owner = current.owner as? UIViewController { return owner }
-            node = current.parent
-        }
-        return nil
     }
 }

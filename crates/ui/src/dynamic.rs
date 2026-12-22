@@ -26,6 +26,13 @@ impl<T: Clone> Dynamic<T> {
     }
 }
 
+impl<T: PartialEq> Dynamic<T> {
+    /// Whether both are fixed and equal, so a node can stay.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        matches!((self, other), (Self::Fixed(one), Self::Fixed(two)) if one == two)
+    }
+}
+
 impl<T: Clone + 'static> Dynamic<T> {
     /// The value after `change`, computed again whenever this one changes.
     pub(crate) fn map<U: Clone + 'static>(&self, change: impl Fn(T) -> U + 'static) -> Dynamic<U> {
@@ -53,6 +60,18 @@ impl From<String> for Dynamic<String> {
 
 impl From<bool> for Dynamic<bool> {
     fn from(value: bool) -> Self {
+        Self::Fixed(value)
+    }
+}
+
+impl From<f64> for Dynamic<f64> {
+    fn from(value: f64) -> Self {
+        Self::Fixed(value)
+    }
+}
+
+impl From<u32> for Dynamic<u32> {
+    fn from(value: u32) -> Self {
         Self::Fixed(value)
     }
 }

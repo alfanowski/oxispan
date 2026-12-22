@@ -1,3 +1,5 @@
+import UIKit
+
 /// One thing the app means.
 ///
 /// Siblings are linked, not kept in an array: the protocol names positions by
@@ -32,6 +34,16 @@ final class Node {
     }
 
     func child(_ kind: Kind) -> Node? { children.first { $0.kind == kind } }
+
+    /// The controller that shows this node, or the nearest one above it.
+    var controller: UIViewController? {
+        var current: Node? = self
+        while let node = current {
+            if let owner = node.owner as? UIViewController { return owner }
+            current = node.parent
+        }
+        return nil
+    }
 }
 
 /// What a batch changed under one owner.

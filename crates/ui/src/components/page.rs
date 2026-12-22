@@ -4,14 +4,14 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop};
 
 use super::search::{Search, search};
-use super::{Action, List, Menu, Section};
+use super::{Action, Collection, Menu, Notice, Section};
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
 
 /// What a [`Page`] can hold.
 pub trait PageContent: Describe {}
 
-impl PageContent for List {}
+impl PageContent for Collection {}
 impl PageContent for Section {}
 
 /// What a [`Page`] can offer to do.
@@ -30,6 +30,7 @@ pub struct Page {
     parts: Vec<Rc<dyn Describe>>,
     search: Option<Search>,
     sheets: Vec<Rc<Present>>,
+    notices: Vec<Rc<Present>>,
 }
 
 /// A page called `title`.
@@ -39,6 +40,7 @@ pub fn page(title: impl Into<Dynamic<String>>) -> Page {
         parts: Vec::new(),
         search: None,
         sheets: Vec::new(),
+        notices: Vec::new(),
     }
 }
 
@@ -93,6 +95,34 @@ impl Page {
         }));
         self
     }
+
+    /// Shows a notice while `subject` has a value, described from it. When
+    /// the notice goes away, the value goes.
+    #[must_use]
+    pub fn notice<T>(
+        mut self,
+        subject: &Signal<Option<T>>,
+        notice: impl Fn(&T) -> Notice + 'static,
+    ) -> Self
+    where
+        T: Clone + PartialEq + 'static,
+    {
+        let (subject, notice) = (subject.clone(), Rc::new(notice));
+        self.notices.push(Rc::new(move |node| {
+            let (dismissed, notice) = (subject.clone(), Rc::clone(&notice));
+            node.append_optional(&subject, move |host, value| {
+                let notice = notice(value).mount(host);
+                let dismissed = dismissed.clone();
+                notice.listen(move |event| {
+                    if matches!(event, Event::Left { .. }) {
+                        dismissed.set(None);
+                    }
+                });
+                notice
+            });
+        }));
+        self
+    }
 }
 
 impl Describe for Page {
@@ -107,6 +137,9 @@ impl Describe for Page {
         }
         for present in &self.sheets {
             present(&mut node);
+        }
+        for notice in &self.notices {
+            notice(&mut node);
         }
         node
     }

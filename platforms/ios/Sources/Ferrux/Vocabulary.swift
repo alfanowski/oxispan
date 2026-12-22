@@ -5,8 +5,10 @@ import UIKit
 enum Kind: UInt8 {
     case app, tabs, stack, page, sheet, section, list, row, text, image, field, toggle, choice
     case datePicker, slider, action, menu, confirm, loading, empty, failed, elsewhere
+    case grid = 22, carousel = 23, pages = 24, split = 25
     case editor = 26, search = 27, stepper = 28, rangeSlider = 29, dateRange = 30, calendar = 31
-    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35, paste = 38, custom = 100
+    case colorPicker = 32, fontPicker = 33, filters = 34, tokens = 35
+    case progress = 36, notice = 37, paste = 38, custom = 100
 
     /// Whether iOS has a native component for this word. A word it lacks shows
     /// the child of its `Elsewhere`, through the one rule in `Node.presented`.
@@ -110,6 +112,9 @@ struct Props {
     var step: Double?
     var amount = 0.0
     var source: Source?
+    var badge: Int?
+    var refreshing: Bool?
+    var tip: String?
     var span: Span?
     var period: Period?
     var marked: [Day] = []
@@ -119,4 +124,7 @@ struct Props {
     var tokens: [String] = []
     var component = ""
     var data = WireValue.list([])
+
+    /// The badge as it is written, or nothing for zero.
+    var badgeText: String? { badge.flatMap { $0 > 0 ? "\($0)" : nil } }
 }

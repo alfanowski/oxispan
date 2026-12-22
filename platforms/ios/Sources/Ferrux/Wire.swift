@@ -181,6 +181,9 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
+        case 15: let badge = try integer(); return .set(id) { $0.badge = badge }
+        case 16: let refreshing = try flag(); return .set(id) { $0.refreshing = refreshing }
+        case 17: let tip = try text(); return .set(id) { $0.tip = tip }
         case 18:
             let (from, to) = (try number(), try number())
             return .set(id) { $0.span = Span(from: from, to: to) }
@@ -220,6 +223,9 @@ private struct Reader {
         case 5: return { $0.opens = blank.opens }
         case 10: return { $0.selected = nil }
         case 13: return { $0.amount = blank.amount }
+        case 15: return { $0.badge = nil }
+        case 16: return { $0.refreshing = nil }
+        case 17: return { $0.tip = nil }
         case 18: return { $0.span = nil }
         case 19: return { $0.period = nil }
         case 20: return { $0.marked = [] }
@@ -241,6 +247,7 @@ enum Event {
     case selected(NodeId, Int)
     case picked(NodeId, Moment)
     case slid(NodeId, Double)
+    case refreshed(NodeId)
     case spanned(NodeId, Double, Double)
     case periodPicked(NodeId, Day, Day)
     case chosen(NodeId, [Int])
@@ -277,6 +284,7 @@ enum Event {
         case .slid(let id, let amount):
             out.start(6, id)
             out.number(amount)
+        case .refreshed(let id): out.start(7, id)
         case .spanned(let id, let from, let to):
             out.start(8, id)
             out.number(from)

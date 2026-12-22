@@ -14,8 +14,8 @@ component goes.
   <img src="../figures/components-light.svg" alt="The 21 components in five families. All of them work in the core." width="100%">
 </picture>
 
-The native columns are the intended mapping. No renderer exists yet, and each will be
-confirmed or corrected when its component is built.
+The native columns are the intended mapping, each confirmed or corrected as its component
+is built.
 
 ### Structure
 
@@ -25,6 +25,8 @@ confirmed or corrected when its component is built.
 | `Tabs` | Top-level destinations | `UITabBarController` | `NavigationBar` | |
 | `Stack` | Pages on top of each other | `UINavigationController` | Navigation | |
 | `Page` | One screen of content | `UICollectionViewController` | `Scaffold`, `LazyColumn` | |
+| `Pages` | Sibling pages in one place, with a page control | `UIPageViewController`, `UIPageControl` | `HorizontalPager`, `PrimaryTabRow` | |
+| `Split` | A page, what it opens beside it, and what stands in for nothing open. When collapsed it behaves like `Stack` | `UISplitViewController` | `ListDetailPaneScaffold` | |
 | `Sheet` | A page presented over the others | `UISheetPresentationController` | `ModalBottomSheet` | |
 
 ### Content
@@ -33,6 +35,8 @@ confirmed or corrected when its component is built.
 | --- | --- | --- | --- |
 | `Section` | Items that belong together | A collection view section | Grouped lazy items | |
 | `List` | A keyed collection of rows | A diffable data source | Keyed lazy items | |
+| `Grid` | Keyed items side by side; a cell is a picture with a title, and may open | A compositional grid section | `LazyVerticalGrid`, `LazyHorizontalGrid` | |
+| `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalCenteredHeroCarousel`, `LazyRow` | |
 | `Row` | One item | `UICollectionViewListCell` | `ListItem` | |
 | `Text` | A paragraph | `UILabel` | `Text` | |
 | `Image` | A picture | `UIImageView` | `Image` | |
@@ -72,6 +76,8 @@ confirmed or corrected when its component is built.
 | Component | Means | iOS | Android |
 | --- | --- | --- | --- |
 | `Loading` | On its way | `UIActivityIndicatorView` | `CircularProgressIndicator` | |
+| `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator`, `CircularProgressIndicator` | |
+| `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Ferrux | `Snackbar` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 | `Failed` | Could not be had | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 
@@ -86,9 +92,14 @@ Properties carry meaning too.
 | --- | --- | --- |
 | `role` | `Primary`, `Secondary`, `Destructive` | A colour |
 | `symbol` | `Add`, `Search`, `Share`… | An icon file |
+| `source` | Where a picture comes from: an asset name or an address | An image format |
 | `purpose` | `Email`, `Password`, `Search`… | A keyboard type |
 | `enabled` | Whether it answers now | An opacity |
 | `opens` | Whether it leads somewhere | A chevron |
+| `badge` | How many things wait inside; zero shows nothing | A red circle |
+| `refresh` | Whether a collection can be pulled to ask for it again, and whether that is under way | A pull control |
+| `tip` | Help for whoever has not used it yet | A tooltip style |
+| `actions` | What swiping a row offers, or its context menu in a grid or carousel, also as VoiceOver custom actions | Gesture buttons alone |
 | `on` | Whether a toggle or toggle action is on | A tint |
 | `range`, `step` | What a value goes between, and by how much | A size |
 | `amount`, `span`, `period` | Where a value, span or range is | A position |
@@ -103,14 +114,32 @@ and its question, if it has one, is asked before it turns.
 A brand reaches the app through the renderer's configuration, once for the whole app:
 an accent colour, icons and little else. Never through a page.
 
+A badge of zero shows nothing, as if it were not there. A tab's badge is a value like any
+other, so its count can change while the app runs.
+
+A `row` may carry a picture with `source`; it is shown at the start of a list row and as
+the picture of a grid or carousel cell. When a page has several refreshable collections,
+one pull asks all of them and the page is refreshing while any of them is.
+
+A `notice` can be dismissed by hand, by its action, or by the escape gesture. Its time
+runs only while it is visible, the app is active and no screen reader or switch control
+is running; an interruption starts the whole wait again.
+
 ## Rules the compiler enforces
 
 - A `list` is not page content until `otherwise` says what replaces it when it is empty
-  and when it fails.
+  and when it fails; the same holds for a `grid` and a `carousel`.
 - A `failed` state takes an action. A failure with nothing to do about it is a dead end.
 - An `image` takes a description. For whoever cannot see it, that is the picture.
-- A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections and
-  lists, offers actions and menus, and can present a sheet. Nothing else nests.
+- A `Section` holds single items: rows, text, inputs, actions. A `Page` holds sections,
+  lists, grids and carousels, offers actions and menus, can present a sheet and can show a
+  notice. Nothing else nests.
+- A `row` may carry its own actions, given by swiping and to VoiceOver as custom actions.
+  A destructive action with a `Confirm` asks first and leaves the row alone when the
+  answer is no; the core decides whether the row stays.
+- A `grid` or a `carousel` cell is a `row`: a picture with a title, and may open.
+- A `notice` follows an `Option` signal on a page like a sheet does, and says `Left` when it
+  goes away, by itself or by hand.
 
 ## When something is missing
 
