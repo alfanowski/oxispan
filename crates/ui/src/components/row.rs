@@ -5,7 +5,7 @@ use ferrux_protocol::{Event, Kind, Prop, Source, Symbol};
 
 use super::Action;
 use crate::host::{Describe, Host, Mounted};
-use crate::keyed::{Value, update_props};
+use crate::keyed::Value;
 
 /// One item of a list or a section.
 ///
@@ -79,18 +79,31 @@ impl Row {
         self
     }
 
-    /// What it says, in key order.
-    fn props(&self) -> impl Iterator<Item = Prop> {
-        [
-            Some(Prop::Title(self.title.clone())),
-            self.detail.clone().map(Prop::Detail),
-            self.symbol.map(Prop::Symbol),
-            self.picture.clone().map(Prop::Source),
-            self.badge.map(Prop::Badge),
-            self.open.is_some().then_some(Prop::Opens(true)),
-        ]
-        .into_iter()
-        .flatten()
+    /// Says what the row is onto `node`, compared with `previous` when it is
+    /// an update. One description serves both paths.
+    fn describe(&self, node: &Mounted, previous: Option<Self>) {
+        let (title, detail, symbol, picture, badge, open) = match previous {
+            Some(Row {
+                title,
+                detail,
+                symbol,
+                picture,
+                badge,
+                open,
+                ..
+            }) => (Some(title), detail, symbol, picture, badge, open),
+            None => (None, None, None, None, None, None),
+        };
+        node.say(title, &self.title, Prop::Title);
+        node.say(detail, self.detail.as_ref(), Prop::Detail);
+        node.say(symbol, self.symbol.as_ref(), Prop::Symbol);
+        node.say(picture, self.picture.as_ref(), Prop::Source);
+        node.say(badge, self.badge.as_ref(), Prop::Badge);
+        node.say(
+            open.map(|_| true),
+            self.open.is_some().then_some(&true),
+            Prop::Opens,
+        );
     }
 
     fn listen(&self, node: &Mounted) {
@@ -139,7 +152,7 @@ impl Row {
 impl Describe for Row {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Row);
-        self.props().for_each(|prop| node.set(prop));
+        self.describe(&node, None);
         for action in &self.actions {
             node.append(action.mount(host));
         }
@@ -153,11 +166,9 @@ impl Value for Row {
         <Self as Describe>::mount(self, host)
     }
 
-    fn update(&self, node: &mut Mounted, previous: &Self) {
-        let old: Vec<Prop> = previous.props().collect();
-        let new: Vec<Prop> = self.props().collect();
-        update_props(node, &old, &new);
-        self.sync_actions(node, previous);
+    fn update(&self, node: &mut Mounted, previous: Self) {
+        self.sync_actions(node, &previous);
+        self.describe(node, Some(previous));
         // Two closures cannot be compared, and swapping one costs no op.
         self.listen(node);
     }
