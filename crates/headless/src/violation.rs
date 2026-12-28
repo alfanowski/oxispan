@@ -29,6 +29,8 @@ pub enum Violation {
     },
     /// A property was cleared that the node did not have.
     NothingToClear(NodeId, PropKey),
+    /// A property was cleared that the core never clears.
+    NeverCleared(NodeId, PropKey),
 }
 
 impl fmt::Display for Violation {
@@ -47,6 +49,13 @@ impl fmt::Display for Violation {
                 child.0, sibling.0
             ),
             Self::NothingToClear(id, key) => write!(f, "node {} has no {key:?} to clear", id.0),
+            Self::NeverCleared(id, key) => {
+                write!(
+                    f,
+                    "node {} clears {key:?}, which the core never clears",
+                    id.0
+                )
+            }
         }
     }
 }

@@ -83,6 +83,61 @@ fn the_root_cannot_be_moved() {
 }
 
 #[test]
+fn a_clear_names_a_property_the_core_clears() {
+    let id = NodeId(1);
+    let create = Op::Create {
+        id,
+        kind: Kind::Page,
+    };
+    let mut screen = Headless::new();
+    screen
+        .apply(&batch(
+            1,
+            vec![
+                create.clone(),
+                Op::Set {
+                    id,
+                    prop: Prop::Detail("note".into()),
+                },
+            ],
+        ))
+        .expect("a page with a detail");
+    assert_eq!(
+        screen.apply(&batch(
+            2,
+            vec![Op::Clear {
+                id,
+                key: PropKey::Title,
+            }]
+        )),
+        Err(Violation::NeverCleared(id, PropKey::Title))
+    );
+    let mut screen = Headless::new();
+    screen
+        .apply(&batch(
+            1,
+            vec![
+                create,
+                Op::Set {
+                    id,
+                    prop: Prop::Detail("note".into()),
+                },
+            ],
+        ))
+        .expect("a page with a detail");
+    screen
+        .apply(&batch(
+            2,
+            vec![Op::Clear {
+                id,
+                key: PropKey::Detail,
+            }],
+        ))
+        .expect("the core clears a detail");
+    assert_eq!(screen.view(id).unwrap().prop(PropKey::Detail), None);
+}
+
+#[test]
 fn a_drawing_drops_a_write_older_than_its_last_stroke() {
     let mut screen = Headless::new();
     let id = NodeId(1);

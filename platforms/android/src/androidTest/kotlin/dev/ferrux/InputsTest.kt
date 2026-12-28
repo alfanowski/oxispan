@@ -48,7 +48,7 @@ class InputsTest {
             }
         },
     )
-    private var sequence = 0L
+    private var sequence = 0uL
 
     private fun launch(extra: MutableList<Op>.() -> Unit) {
         val ops = mutableListOf(
@@ -76,12 +76,12 @@ class InputsTest {
         launch {
             add(Op.Create(4, Kind.Editor, Props(title = "Body")))
             add(Op.Place(3, 4, null))
-            add(Op.Write(4, "First\nSecond", 0))
+            add(Op.Write(4, "First\nSecond", 0uL))
         }
         rule.onNode(hasSetTextAction() and hasText("First\nSecond")).performTextInput("\nThird")
-        await(Event.TextEdited(4, "First\nSecond\nThird", 1))
+        await(Event.TextEdited(4, "First\nSecond\nThird", 1uL))
         rule.onNode(hasSetTextAction() and hasText("First\nSecond\nThird")).assertExists()
-        apply(Op.Write(4, "Late", 0))
+        apply(Op.Write(4, "Late", 0uL))
         rule.waitForIdle()
         rule.onNode(hasSetTextAction() and hasText("First\nSecond\nThird")).assertExists()
     }
@@ -98,10 +98,10 @@ class InputsTest {
         rule.onNode(hasContentDescription(search) and hasClickAction()).performClick()
         rule.waitForIdle()
         rule.onNode(hasSetTextAction()).performTextInput("notes")
-        await(Event.TextEdited(4, "notes", 1))
+        await(Event.TextEdited(4, "notes", 1uL))
         rule.waitForIdle()
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        await(Event.TextEdited(4, "", 2))
+        await(Event.TextEdited(4, "", 2uL))
         rule.onNode(hasSetTextAction() and hasText("notes")).assertDoesNotExist()
         rule.onNode(hasText("Page")).assertExists()
     }
@@ -111,7 +111,7 @@ class InputsTest {
         launch {
             add(Op.Create(4, Kind.Search))
             add(Op.Place(2, 4, null))
-            add(Op.Write(4, "notes", 0))
+            add(Op.Write(4, "notes", 0uL))
         }
         rule.onNode(hasSetTextAction() and hasText("notes")).assertExists()
         rule.onNode(hasText("Page")).assertDoesNotExist()
@@ -153,17 +153,17 @@ class InputsTest {
                 Op.Create(
                     4,
                     Kind.Filters,
-                    Props(title = "Tags", options = listOf("One", "Two", "Three"), chosen = listOf(0)),
+                    Props(title = "Tags", options = listOf("One", "Two", "Three"), chosen = listOf(0L)),
                 ),
             )
             add(Op.Place(3, 4, null))
         }
         rule.onNode(hasText("One") and hasClickAction()).assertIsSelected()
         rule.onNode(hasText("Two") and hasClickAction()).performClick()
-        await(Event.Chosen(4, listOf(0, 1)))
+        await(Event.Chosen(4, listOf(0L, 1L)))
         rule.onNode(hasText("Two") and hasClickAction()).assertIsSelected()
         rule.onNode(hasText("One") and hasClickAction()).performClick()
-        await(Event.Chosen(4, listOf(1)))
+        await(Event.Chosen(4, listOf(1L)))
     }
 
     @Test

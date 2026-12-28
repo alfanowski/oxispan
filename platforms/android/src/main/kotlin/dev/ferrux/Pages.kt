@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 internal fun Pages(pages: Node, renderer: Renderer) {
     val items = pages.children.filter { it.kind == Kind.Page }
     if (items.isEmpty()) return
-    val selected = (pages.props.selected ?: 0).coerceIn(0, items.lastIndex)
+    val selected = (pages.props.selected ?: 0L).coerceIn(0L, items.lastIndex.toLong()).toInt()
     val pager = rememberPagerState(initialPage = selected) { items.size }
     // The core moves the page: it animates, and the settled page is already the one the core named.
     LaunchedEffect(items.size, selected) {
@@ -33,9 +33,11 @@ internal fun Pages(pages: Node, renderer: Renderer) {
     }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { index ->
-            val core = (pages.props.selected ?: 0).coerceIn(0, (pager.pageCount - 1).coerceAtLeast(0))
+            val core = (pages.props.selected ?: 0L)
+                .coerceIn(0L, (pager.pageCount - 1).coerceAtLeast(0).toLong())
+                .toInt()
             if (index in 0 until pager.pageCount && index != core) {
-                renderer.change(pages, Event.Selected(pages.id, index)) { it.copy(selected = index) }
+                renderer.change(pages, Event.Selected(pages.id, index.toLong())) { it.copy(selected = index.toLong()) }
             }
         }
     }

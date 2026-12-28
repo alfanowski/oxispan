@@ -14,15 +14,12 @@ internal enum class Kind(private val tag: Int) {
     Editor(26), Search(27), Stepper(28), RangeSlider(29), DateRange(30), Calendar(31),
     ColorPicker(32), FontPicker(33), Filters(34), Tokens(35), Progress(36), Notice(37), Paste(38),
     Web(70), Video(71), Map(72), LinkPreview(73), Drawing(74), Pin(75),
-    Ask(60), Custom(100),
-
-    /** A component this renderer does not have: what is under its [Elsewhere] is shown instead. */
-    Foreign(-1);
+    Ask(60), Custom(100);
 
     /** Whether Android has a composable for this word. The words it lacks for good show what their `Elsewhere` holds. */
     val hasAndroidComponent: Boolean
         get() = when (this) {
-            Stepper, Calendar, ColorPicker, FontPicker, Paste, LinkPreview, Drawing, Foreign -> false
+            Stepper, Calendar, ColorPicker, FontPicker, Paste, LinkPreview, Drawing -> false
             else -> true
         }
 
@@ -33,7 +30,7 @@ internal enum class Kind(private val tag: Int) {
     companion object {
         private val byTag = entries.associateBy(Kind::tag)
 
-        fun of(tag: Int): Kind = byTag[tag] ?: Foreign
+        fun of(tag: Int): Kind = byTag[tag] ?: throw WireError("unknown kind $tag")
     }
 }
 
@@ -44,6 +41,50 @@ internal val Node.presented: Node?
 internal enum class Role { Primary, Secondary, Destructive }
 
 internal enum class Purpose { Plain, Email, Password, OneTimeCode, Number, Search }
+
+/** Which property an op sets or clears. Tags are those of crates/protocol/src/prop.rs. */
+internal enum class PropKey(val tag: Int) {
+    Title(0),
+    Detail(1),
+    Symbol(2),
+    Role(3),
+    Enabled(4),
+    Opens(5),
+    Purpose(6),
+    Text(7),
+    On(8),
+    Options(9),
+    Selected(10),
+    Moment(11),
+    Range(12),
+    Amount(13),
+    Source(14),
+    Badge(15),
+    Refreshing(16),
+    Tip(17),
+    Span(18),
+    Period(19),
+    Marked(20),
+    Color(21),
+    Font(22),
+    Chosen(23),
+    Tokens(40),
+    Request(50),
+    Address(70),
+    Hosts(71),
+    Persistent(72),
+    Playing(73),
+    Coordinate(74),
+    Drawing(75),
+    Component(90),
+    Data(91);
+
+    companion object {
+        private val byTag = entries.associateBy(PropKey::tag)
+
+        fun of(tag: Int): PropKey? = byTag[tag]
+    }
+}
 
 enum class Symbol(@param:DrawableRes val icon: Int) {
     Add(R.drawable.ferrux_add),
@@ -105,7 +146,7 @@ sealed interface Source {
 }
 
 /** A drawing as opaque bytes, and the last edit the core had seen when it wrote it. */
-internal class DrawingData(val bytes: ByteArray, val revision: Long) {
+internal class DrawingData(val bytes: ByteArray, val revision: ULong) {
     override fun equals(other: Any?): Boolean =
         this === other || other is DrawingData && revision == other.revision && bytes.contentEquals(other.bytes)
 
@@ -123,7 +164,7 @@ internal data class Props(
     val purpose: Purpose = Purpose.Plain,
     val on: Boolean? = null,
     val options: List<String> = emptyList(),
-    val selected: Int? = null,
+    val selected: Long? = null,
     val moment: Moment? = null,
     val range: ClosedFloatingPointRange<Double> = 0.0..1.0,
     val step: Double? = null,
@@ -137,7 +178,7 @@ internal data class Props(
     val marked: List<LocalDate> = emptyList(),
     val color: Rgb? = null,
     val font: String = "",
-    val chosen: List<Int> = emptyList(),
+    val chosen: List<Long> = emptyList(),
     val tokens: List<String> = emptyList(),
     val address: String? = null,
     val hosts: List<String> = emptyList(),

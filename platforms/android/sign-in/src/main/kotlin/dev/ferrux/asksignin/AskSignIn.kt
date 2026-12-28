@@ -1,5 +1,6 @@
 package dev.ferrux.asksignin
 
+import android.content.MutableContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.CancellationSignal
@@ -49,34 +50,23 @@ private fun signIn(nonce: String, session: AskSession, activity: ComponentActivi
         .setNonce(nonce)
         .build()
     val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+    val application = activity.applicationContext
     val signal = CancellationSignal()
+    val host = MutableContextWrapper(activity)
+    session.onHost { attached -> host.baseContext = attached ?: application }
     session.onClose { signal.cancel() }
-    val executor = ContextCompat.getMainExecutor(activity)
-    val manager = CredentialManager.create(activity.applicationContext)
+    val executor = ContextCompat.getMainExecutor(application)
+    val manager = CredentialManager.create(host)
     val callback = object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
         override fun onResult(result: GetCredentialResponse) {
-            val credential = result.credential
-            if (credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                session.send(AskAnswer.Refused(Refusal.Failed))
-                return
-            }
-            val google = try {
-                GoogleIdTokenCredential.createFrom(credential.data)
+            val answer = try {
+                credential(result)
             } catch (error: GoogleIdTokenParsingException) {
-                session.send(AskAnswer.failed(error))
-                return
+                AskAnswer.failed(error)
+            } catch (error: RuntimeException) {
+                AskAnswer.failed(error)
             }
-            session.send(
-                AskAnswer.Credential(
-                    AskCredential(
-                        identifier = google.uniqueId,
-                        name = google.displayName?.takeIf { it.isNotBlank() },
-                        email = google.email?.takeIf { it.isNotBlank() },
-                        token = google.idToken,
-                        code = null,
-                    ),
-                ),
-            )
+            session.send(answer)
         }
 
         override fun onError(e: GetCredentialException) {
@@ -91,10 +81,27 @@ private fun signIn(nonce: String, session: AskSession, activity: ComponentActivi
         }
     }
     try {
-        manager.getCredentialAsync(activity, request, signal, executor, callback)
+        manager.getCredentialAsync(host, request, signal, executor, callback)
     } catch (error: RuntimeException) {
         session.send(AskAnswer.failed(error))
     }
+}
+
+private fun credential(result: GetCredentialResponse): AskAnswer {
+    val credential = result.credential
+    if (credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        return AskAnswer.Refused(Refusal.Failed)
+    }
+    val google = GoogleIdTokenCredential.createFrom(credential.data)
+    return AskAnswer.Credential(
+        AskCredential(
+            identifier = google.uniqueId,
+            name = google.displayName?.takeIf { it.isNotBlank() },
+            email = google.email?.takeIf { it.isNotBlank() },
+            token = google.idToken,
+            code = null,
+        ),
+    )
 }
 
 private fun serverClientId(activity: ComponentActivity): String? {

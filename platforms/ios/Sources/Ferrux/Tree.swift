@@ -143,10 +143,13 @@ final class Tree {
     }
 
     private func forget(_ node: Node) {
-        // Collected first: forgetting a child frees the link to the next.
-        for child in Array(node.children) { forget(child) }
-        node.first = nil
+        // Collected first: a retained child must never reach a freed parent or sibling.
+        let children = Array(node.children)
+        (node.parent, node.first, node.previous, node.next) = (nil, nil, nil, nil)
+        node.owner = nil
         nodes[node.id] = nil
+        renderer?.forgotten(node.id)
+        for child in children { forget(child) }
     }
 
     private func tell(_ said: Set<NodeId>, _ arranged: Set<NodeId>) {

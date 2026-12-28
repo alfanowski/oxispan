@@ -2,7 +2,10 @@ package dev.ferrux
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 
@@ -87,7 +90,7 @@ internal class ViewSlot(val content: ViewContent, private val onRelease: () -> U
     private var forgotten = false
 
     /** Whether the slot has let its content go; it never draws again. */
-    var isReleased: Boolean = false
+    var isReleased by mutableStateOf(false)
         private set
 
     fun show() {

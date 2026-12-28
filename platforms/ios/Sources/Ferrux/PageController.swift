@@ -43,11 +43,15 @@ final class PageController: UICollectionViewController, PageScreen {
         chrome.reconcileNotice()
     }
 
+    func reconcileSheet() {
+        chrome.reconcileSheet()
+    }
+
     func update(_ changes: Changes) {
         let touched = chrome.update(changes)
         guard isViewLoaded else { return }
         if touched.contains(where: { needsArranging($0, changes) }) || standIn(among: touched) {
-            arrangeContent(animated: view.window != nil, changed: changes.said)
+            arrangeContent(animated: view.window != nil, changed: changes.said.union(changes.arranged))
         } else {
             refresh(changes.said.union(changes.arranged))
         }
@@ -131,7 +135,7 @@ final class PageController: UICollectionViewController, PageScreen {
         for section in sections {
             snapshot.appendItems(section.children.compactMap { $0.presented?.id }, toSection: section.id)
         }
-        snapshot.reconfigureItems(snapshot.itemIdentifiers.filter { changed.contains($0) && before.indexOfItem($0) != nil })
+        snapshot.reconfigureItems(shownItems(among: changed, in: before))
         snapshot.reloadSections(sections.map(\.id).filter { before.indexOfSection($0) != nil && labelsBefore[$0] != labels[$0] })
         items.apply(snapshot, animatingDifferences: animated)
         relabel(changed)
@@ -158,10 +162,18 @@ final class PageController: UICollectionViewController, PageScreen {
     private func refresh(_ changed: Set<NodeId>) {
         relabel(changed)
         var snapshot = items.snapshot()
-        let shown = changed.compactMap(itemHolding).filter { snapshot.indexOfItem($0) != nil }
+        let shown = shownItems(among: changed, in: snapshot)
         guard !shown.isEmpty else { return }
-        snapshot.reconfigureItems(Array(Set(shown)))
+        snapshot.reconfigureItems(shown)
         items.apply(snapshot, animatingDifferences: false)
+    }
+
+    /// The items on screen that `changed` touches, including through children.
+    private func shownItems(
+        among changed: Set<NodeId>,
+        in snapshot: NSDiffableDataSourceSnapshot<NodeId, NodeId>
+    ) -> [NodeId] {
+        Array(Set(changed.compactMap(itemHolding).filter { snapshot.indexOfItem($0) != nil }))
     }
 
     /// The item that shows `id`: itself, or what it belongs to.
@@ -398,22 +410,22 @@ final class PageController: UICollectionViewController, PageScreen {
 
 extension PageController: UIFontPickerViewControllerDelegate {
     func fontPickerViewControllerDidPickFont(_ viewController: UIFontPickerViewController) {
-        defer {
-            fontPickerNode = nil
-            viewController.dismiss(animated: true)
+        let node = fontPickerNode
+        fontPickerNode = nil
+        if let node,
+           let family = viewController.selectedFontDescriptor?.fontAttributes[.family] as? String,
+           !family.isEmpty
+        {
+            node.props.font = family
+            renderer.send(.fontPicked(node.id, family))
+            refresh([node.id])
         }
-        guard let node = fontPickerNode,
-              let family = viewController.selectedFontDescriptor?.fontAttributes[.family] as? String,
-              !family.isEmpty
-        else { return }
-        node.props.font = family
-        renderer.send(.fontPicked(node.id, family))
-        refresh([node.id])
+        viewController.dismiss(animated: true) { [weak self] in self?.reconcileSheet() }
     }
 
     func fontPickerViewControllerDidCancel(_ viewController: UIFontPickerViewController) {
         fontPickerNode = nil
-        viewController.dismiss(animated: true)
+        viewController.dismiss(animated: true) { [weak self] in self?.reconcileSheet() }
     }
 }
 

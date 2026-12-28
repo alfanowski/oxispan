@@ -9,7 +9,7 @@ import org.junit.Test
 class TreeTest {
     private val sent = mutableListOf<Event>()
     private val tree = Tree(sent::add)
-    private var sequence = 0L
+    private var sequence = 0uL
 
     private val children get() = tree.root.children.map(Node::id)
 
@@ -44,8 +44,8 @@ class TreeTest {
 
     @Test
     fun refusesABatchOutOfTurnAndASiblingFromElsewhere() {
-        assertThrows(IllegalStateException::class.java) { tree.apply(Batch(2, emptyList())) }
-        sequence = 1
+        assertThrows(IllegalStateException::class.java) { tree.apply(Batch(2uL, emptyList())) }
+        sequence = 1uL
         assertThrows(IllegalStateException::class.java) { apply(create(1), place(1, after = 1)) }
     }
 
@@ -64,19 +64,28 @@ class TreeTest {
 
     @Test
     fun aWriteThatHasNotSeenTheLastEditIsDropped() {
-        apply(Op.Create(1, Kind.Field), place(1), Op.Write(1, "Pack", 0))
+        apply(Op.Create(1, Kind.Field), place(1), Op.Write(1, "Pack", 0uL))
         val typing = checkNotNull(tree.root.children.single().typing)
         assertEquals("Pack", typing.state.text.toString())
         assertEquals(0, sent.size)
 
         typing.state.setTextAndPlaceCursorAtEnd("Packing")
-        apply(Op.Write(1, "", 0))
+        apply(Op.Write(1, "", 0uL))
         assertEquals("Packing", typing.state.text.toString())
         assertEquals(1, sent.size)
 
-        apply(Op.Write(1, "", 1))
+        apply(Op.Write(1, "", 1uL))
         assertEquals("", typing.state.text.toString())
         assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun aWriteWithItsHighestBitSetIsNotLate() {
+        apply(Op.Create(1, Kind.Field), place(1))
+        val typing = checkNotNull(tree.root.children.single().typing)
+        typing.state.setTextAndPlaceCursorAtEnd("typed")
+        apply(Op.Write(1, "from core", 1uL shl 63))
+        assertEquals("from core", typing.state.text.toString())
     }
 
     @Test
@@ -102,7 +111,7 @@ class TreeTest {
     fun whatIsForgottenIsToldOnce() {
         val forgotten = mutableListOf<NodeId>()
         val local = Tree(sent::add) { forgotten += it.id }
-        var sequence = 0L
+        var sequence = 0uL
         fun applyLocal(vararg ops: Op) = local.apply(Batch(++sequence, ops.toList()))
         applyLocal(Op.Create(1, Kind.Page), Op.Place(0, 1, null), Op.Create(2, Kind.Web), Op.Place(1, 2, null))
         applyLocal(Op.Remove(1))

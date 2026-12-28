@@ -212,8 +212,8 @@ A `row` may carry a picture with `source`; it is shown at the start of a list ro
 the picture of a grid or carousel cell. When a page has several refreshable collections,
 one pull asks all of them and the page is refreshing while any of them is.
 
-A `notice` can be dismissed by hand, by its action, or by the escape gesture. Its time
-runs only while it is visible, the app is active and no screen reader or switch control
+A `notice` can be dismissed by hand or by its action, and on iOS by the escape gesture. Its
+time runs only while it is visible, the app is active and no screen reader or switch control
 is running; an interruption starts the whole wait again.
 
 ## Rules the compiler enforces

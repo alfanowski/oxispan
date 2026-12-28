@@ -1,9 +1,15 @@
 import CFerrux
 import Foundation
 
+/// Where the renderer sends what the user did.
+@MainActor
+protocol CoreSink: AnyObject {
+    func send(_ event: Event)
+}
+
 /// The app's Rust side, on its own thread.
 @MainActor
-final class Core {
+final class Core: CoreSink {
     private let runtime: OpaquePointer
     private let receiver: Receiver
 
@@ -12,7 +18,9 @@ final class Core {
         receiver = Receiver(show: show)
         // Balanced by the last call, the one with no bytes.
         let context = Unmanaged.passRetained(receiver).toOpaque()
-        runtime = ferrux_start(context) { context, bytes, length in
+        // Rust calls this on the core thread: without `@Sendable` it would belong to the main actor,
+        // and Swift would stop the app at the first batch.
+        runtime = ferrux_start(context) { @Sendable context, bytes, length in
             let receiver = Unmanaged<Receiver>.fromOpaque(context)
             if let bytes {
                 receiver.takeUnretainedValue().receive(UnsafeBufferPointer(start: bytes, count: length))
@@ -27,8 +35,12 @@ final class Core {
     }
 
     func send(_ event: Event) {
-        let bytes = event.bytes
-        ferrux_dispatch(runtime, bytes, bytes.count)
+        do {
+            let bytes = try event.bytes
+            ferrux_dispatch(runtime, bytes, bytes.count)
+        } catch {
+            fatalError("Ferrux: the app sent an event that cannot be written: \(error)")
+        }
     }
 }
 

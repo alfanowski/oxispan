@@ -14,8 +14,9 @@ class MainActivity : FerruxActivity()
 To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
 by itself, once `rustup target add aarch64-linux-android` has been run.
 
-**Written, not yet built.** Gradle has never built this, and none of it has run. `tools/check-android`
-is what will say whether it works.
+**Compiled, not yet run.** All of it compiles against the libraries it declares, and the tests that
+need no device pass: the wire, the tree, the asks and the rule of web pages. Gradle has never built
+it, and no screen has shown it. `tools/check-android` is what will say whether it works.
 
 ## How it is made
 
@@ -61,7 +62,8 @@ Beside the library there are two more things, each for who needs it:
   lazy list is nested in another of the same direction; a stand-in alone in its page fills it in
   one scrollable line.
 - **A grid's columns follow the width and the text size.** A carousel is Material's uncontained
-  carousel, with cards as wide as a grid cell and keys that stay with their cells.
+  carousel, with cards as wide as a grid cell. Material addresses its cells by index, so a cell's
+  state and the visible position do not follow a node when cells move.
 - **Row actions slide out beside their row**, by the width of the actions; another row opening or
   the list scrolling closes them.
 - **A page has one notice host**, a Material snackbar above the keyboard and the floating button;
@@ -118,8 +120,8 @@ Colours are the user's own from Android 12 on, and Material's before.
 navigation follows the spec's rule in a pure function over the scheme and host the system parsed:
 the address host and the additional hosts stay inside, only http(s) opens, an outside link opens
 in the browser only when the navigation carried a gesture, a redirect keeps whether the
-navigation it came from carried one, the app's address may follow any http(s) redirect while it
-loads and the host where it ends joins the inside ones, and a new window arrives as a main-frame
+navigation it came from carried one, the navigation that loads the app's address may follow any
+http(s) redirect and the host where it ends joins the inside ones, and a new window arrives as a main-frame
 navigation, so it stays inside when its host does and follows the outside rule otherwise. A form
 POST is judged again when its page starts, and stopped if outside, leaving the page where it was.
 There is no JavaScript interface, no file or content access, no mixed content and no third-party
@@ -265,6 +267,5 @@ License 2.0.
 
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
-in the settings. In the theatre it takes a seat, and goes through the values of the chart. The
-ask wire and session tests live in `src/test` and `src/androidTest` beside them and have not been
-run by the agent that wrote them.
+in the settings. In the theatre it takes a seat, and goes through the values of the chart. What is
+in `src/androidTest` needs a device, and has not run yet.

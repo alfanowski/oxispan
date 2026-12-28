@@ -30,6 +30,44 @@ package enum Purpose: UInt8 {
     case plain, email, password, oneTimeCode, number, search
 }
 
+/// Which property an op sets or clears. Tags are those of crates/protocol/src/prop.rs.
+package enum PropKey: UInt8, CaseIterable, Sendable {
+    case title = 0
+    case detail
+    case symbol
+    case role
+    case enabled
+    case opens
+    case purpose
+    case text
+    case on
+    case options
+    case selected
+    case moment
+    case range
+    case amount
+    case source
+    case badge
+    case refreshing
+    case tip
+    case span
+    case period
+    case marked
+    case color
+    case font
+    case chosen
+    case tokens = 40
+    case request = 50
+    case address = 70
+    case hosts
+    case persistent
+    case playing
+    case coordinate
+    case drawing
+    case component = 90
+    case data
+}
+
 package enum Symbol: UInt8 {
     case add, edit, delete, search, share, settings, person, retry, home, document, calendar
     case favorite, notifications, camera, more, done, info, download, link, location
@@ -62,7 +100,7 @@ package enum Symbol: UInt8 {
     }
 }
 
-package enum Moment {
+package enum Moment: Equatable {
     case date(year: Int, month: Int, day: Int)
     case time(hour: Int, minute: Int)
 }
@@ -80,6 +118,19 @@ package struct Day: Hashable, Sendable {
 
     package init(year: Int, month: Int, day: Int) {
         (self.year, self.month, self.day) = (year, month, day)
+    }
+
+    /// Whether `year`, `month`, `day` name a day of the Gregorian calendar.
+    package static func exists(year: Int, month: Int, day: Int) -> Bool {
+        let leap = year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400))
+        let days: Int
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: days = 31
+        case 4, 6, 9, 11: days = 30
+        case 2: days = leap ? 29 : 28
+        default: return false
+        }
+        return (1...days).contains(day)
     }
 }
 
@@ -125,7 +176,7 @@ package struct Color: Equatable, Sendable {
 }
 
 /// What a node says about itself, one field per property.
-package struct Props {
+package struct Props: Equatable {
     package var title = ""
     package var detail: String?
     package var symbol: Symbol?

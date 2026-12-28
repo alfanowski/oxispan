@@ -60,12 +60,12 @@ internal class Node(val id: NodeId, val kind: Kind, props: Props = Props(), val 
  * The text of a field, which the user owns while typing. It lives as long as its node, so neither
  * scrolling the field away nor turning the device loses a letter.
  */
-internal class Typing(private val onEdit: (text: String, revision: Long) -> Unit) {
+internal class Typing(private val onEdit: (text: String, revision: ULong) -> Unit) {
     val state = TextFieldState()
 
     /** The text both sides know about, and how many times the user has changed it. */
     private var known = ""
-    private var edits = 0L
+    private var edits = 0uL
     private var waiting: Op.Write? = null
 
     fun write(write: Op.Write) {
@@ -78,7 +78,7 @@ internal class Typing(private val onEdit: (text: String, revision: Long) -> Unit
         val typed = state.text.toString()
         if (typed != known) {
             known = typed
-            edits += 1
+            edits += 1uL
             onEdit(typed, edits)
         }
         val write = waiting ?: return
@@ -96,7 +96,7 @@ internal class Typing(private val onEdit: (text: String, revision: Long) -> Unit
 internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Unit = {}) {
     val root = Node(0, Kind.App)
     private val nodes = hashMapOf(root.id to root)
-    private var sequence = 0L
+    private var sequence = 0uL
 
     /** Applies a batch whole. It holds the main thread meanwhile, so no frame shows half of one. */
     fun apply(batch: Batch) {

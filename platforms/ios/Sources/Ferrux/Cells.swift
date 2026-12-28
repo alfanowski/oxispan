@@ -309,7 +309,8 @@ final class SliderCell: FilledCell<UIStackView> {
         label.adjustsFontForContentSizeCategory = true
         label.isAccessibilityElement = false
         // The finger moves it freely; the core hears where it stops.
-        slider.addAction(UIAction { [weak self] _ in self?.moved() }, for: .valueChanged)
+        slider.addAction(UIAction { [weak self] _ in self?.changed() }, for: .valueChanged)
+        slider.addAction(UIAction { [weak self] _ in self?.released() }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
     }
 
     override func configure(_ props: Props, _: Node) {
@@ -320,15 +321,27 @@ final class SliderCell: FilledCell<UIStackView> {
         if !slider.isTracking { slider.setValue(Float(props.amount), animated: window != nil) }
     }
 
-    private func moved() {
-        guard let node, !slider.isTracking else { return }
+    private func changed() {
+        // While a finger is down the value is still moving; VoiceOver changes
+        // it without touching, so only a non-tracking change reports here.
+        guard !slider.isTracking else { return }
+        report()
+    }
+
+    private func released() {
+        report()
+    }
+
+    private func report() {
+        guard let node else { return }
         var amount = Double(slider.value)
         let range = node.props.range
         if let step = node.props.step {
             amount = range.lowerBound + ((amount - range.lowerBound) / step).rounded() * step
-            slider.setValue(Float(amount), animated: true)
         }
         amount = min(max(amount, range.lowerBound), range.upperBound)
+        if Float(amount) != slider.value { slider.setValue(Float(amount), animated: true) }
+        guard amount != node.props.amount else { return }
         node.props.amount = amount
         renderer?.send(.slid(node.id, amount))
     }
