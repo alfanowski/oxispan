@@ -47,6 +47,10 @@ let package = Package(
             name: "FerruxWebTests",
             dependencies: ["FerruxWeb"]
         ),
+        .testTarget(
+            name: "FerruxChartTests",
+            dependencies: ["FerruxChart"]
+        ),
         .target(
             name: "FerruxVideo",
             dependencies: ["Ferrux"],
