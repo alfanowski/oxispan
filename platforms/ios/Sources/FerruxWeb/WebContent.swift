@@ -23,6 +23,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var address: String?
     private var reported: URL?
     private var hosts: [String] = []
+    /// The main-frame navigation whose callbacks belong to the load in progress.
+    private var activeNavigation: WKNavigation?
 
     init(node: Node) {
         self.node = node
@@ -52,6 +54,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     private func replaceWebView() {
         webView.navigationDelegate = nil
+        activeNavigation = nil
         webView.stopLoading()
         webView.removeFromSuperview()
         webView = Self.makeWebView(persistent: persistent)
@@ -87,6 +90,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     private func loadTarget() {
         guard let target, WebNavigationRule.isWebAddress(target) else {
+            activeNavigation = nil
             webView.stopLoading()
             rule.settle()
             showFailure(badAddress)
@@ -95,7 +99,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         hideFailure()
         reported = target
         rule.loadAddress()
-        webView.load(URLRequest(url: target))
+        activeNavigation = webView.load(URLRequest(url: target))
     }
 
     private func showFailure(_ message: String) {
@@ -118,7 +122,9 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         webView.isHidden = false
     }
 
-    private func failed(_ error: Error) {
+    private func failed(_ navigation: WKNavigation?, _ error: Error) {
+        guard let navigation, navigation === activeNavigation else { return }
+        activeNavigation = nil
         let error = error as NSError
         let cancelled = (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
             // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
@@ -158,15 +164,18 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             if let url = navigationAction.request.url { UIApplication.shared.open(url) }
         case .loadInMainFrame:
             decisionHandler(.cancel)
-            webView.load(navigationAction.request)
+            activeNavigation = webView.load(navigationAction.request)
         }
     }
 
-    func webView(_: WKWebView, didStartProvisionalNavigation _: WKNavigation!) {
-        hideFailure()
+    func webView(_: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard let navigation, unavailable == nil else { return }
+        if activeNavigation == nil { activeNavigation = navigation }
     }
 
-    func webView(_: WKWebView, didFinish _: WKNavigation!) {
+    func webView(_: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let navigation, navigation === activeNavigation else { return }
+        activeNavigation = nil
         hideFailure()
         guard let url = webView.url else { return }
         if rule.isLoadingAddress {
@@ -181,19 +190,19 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     func webView(
         _: WKWebView,
-        didFailProvisionalNavigation _: WKNavigation!,
+        didFailProvisionalNavigation navigation: WKNavigation!,
         withError error: any Error
     ) {
-        failed(error)
+        failed(navigation, error)
     }
 
-    func webView(_: WKWebView, didFail _: WKNavigation!, withError error: any Error) {
-        failed(error)
+    func webView(_: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+        failed(navigation, error)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         hideFailure()
-        webView.reload()
+        activeNavigation = webView.reload()
     }
 
     isolated deinit {
