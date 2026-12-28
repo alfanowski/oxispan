@@ -1,0 +1,94 @@
+name: Android
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/android.yml
+      - platforms/android/**
+      - examples/*/android/**
+      - crates/**
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  GRADLE_OPTS: -Dorg.gradle.daemon=false
+
+jobs:
+  build:
+    name: Build the examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [notes, theatre]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('platforms/android/libs.versions.toml', 'examples/*/android/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Rust for 64-bit ARM
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-linux-android
+          rustup default stable
+      - name: Build it for development and for release
+        working-directory: examples/${{ matrix.example }}/android
+        run: ./gradlew :assembleDebug :assembleRelease
+      - name: What it weighs
+        run: find examples/${{ matrix.example }}/android/build/outputs/apk -name '*.apk' -exec ls -l {} +
+
+  renderer:
+    name: Test the renderer on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: system-images;android-36;google_apis;x86_64
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('platforms/android/libs.versions.toml', 'examples/*/android/gradle/wrapper/gradle-wrapper.properties') }}
+      - name: Tests that need no device
+        working-directory: examples/notes/android
+        run: ./gradlew :ferrux:testDebugUnitTest :ferrux:assembleDebugAndroidTest
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          (yes || true) | "$tools/sdkmanager" --install platform-tools emulator "$IMAGE" > /dev/null
+          echo no | "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_7
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb="$ANDROID_HOME/platform-tools/adb"
+          timeout 300 "$adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            "$adb" shell settings put global "$scale" 0
+          done
+      - name: Tests on the emulator
+        working-directory: examples/notes/android
+        run: ./gradlew :ferrux:connectedDebugAndroidTest
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: renderer-reports
+          path: |
+            platforms/android/build/reports
+            platforms/android/build/outputs/androidTest-results
+            ${{ runner.temp }}/emulator.log
+          retention-days: 5
