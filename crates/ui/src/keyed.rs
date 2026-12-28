@@ -92,9 +92,13 @@ where
             return;
         }
 
-        let mut old: HashMap<K, (usize, Entry<T, K, V>)> = HashMap::with_capacity(old_end - prefix);
-        for (position, entry) in self.entries.drain(prefix..old_end).enumerate() {
-            old.insert(entry.key.clone(), (position, entry));
+        let mut old: Vec<Option<Entry<T, K, V>>> =
+            self.entries.drain(prefix..old_end).map(Some).collect();
+        let mut positions: HashMap<K, usize> = HashMap::with_capacity(old.len());
+        for (position, entry) in old.iter().enumerate() {
+            if let Some(entry) = entry {
+                positions.insert(entry.key.clone(), position);
+            }
         }
 
         let mut middle = Vec::with_capacity(new_end - prefix);
@@ -103,10 +107,14 @@ where
             let key = (self.key)(item);
             // An append has no old middle to look in, so it pays only the one
             // hash of recording its key.
-            let found = if old.is_empty() {
+            let found = if positions.is_empty() {
                 None
             } else {
-                old.remove(&key)
+                positions.remove(&key).and_then(|position| {
+                    old.get_mut(position)
+                        .and_then(Option::take)
+                        .map(|entry| (position, entry))
+                })
             };
             if let Some((position, mut entry)) = found {
                 refresh(&mut entry, item, build);
@@ -121,9 +129,7 @@ where
                 }
             }
         }
-        let mut removed: Vec<_> = old.into_values().collect();
-        removed.sort_unstable_by_key(|(position, _)| *position);
-        for (_, entry) in removed {
+        for entry in old.into_iter().flatten() {
             self.shown.remove(&entry.key);
             entry.node.remove();
         }
