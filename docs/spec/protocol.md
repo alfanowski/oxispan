@@ -132,11 +132,13 @@ on one pull and is refreshing while any of them is.
 A row's own actions are its `Action` children, in order. When the row changes, an action
 whose title, tip, enabled state and question are all fixed is written in place by
 difference; a different closure only replaces the listener. An action with a live value, or one
-that asks the system, is mounted again, as are actions added or removed. Swiping a row shows its actions and
-VoiceOver exposes them as custom actions. An action's `Activated` is sent after its
-`Confirm` is answered yes; a no leaves the row untouched. A destructive swipe action
-keeps the destructive role and tint, but never asks UIKit to remove the row by itself:
-the core removes it, so an action that does not remove its row leaves the row on screen.
+that asks the system, is mounted again, as are actions added or removed. On iOS, swiping a row
+shows its actions; on Android, a long press opens a Material menu, or a tap does when the row
+leads nowhere. Both expose the actions as custom accessibility actions. An action's `Activated`
+is sent after its `Confirm` is answered yes; on Android the question opens once the menu has
+closed; a no leaves the row untouched. A destructive action keeps the destructive role and tint,
+but never asks the system to remove the row by itself: the core removes it, so an action that
+does not remove its row leaves the row on screen.
 
 ## Badges
 

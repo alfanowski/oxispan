@@ -1,8 +1,5 @@
 package dev.ferrux
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -35,12 +32,14 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.animateFloatingActionButton
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -143,17 +142,15 @@ internal fun ActionButton(action: Node, renderer: Renderer, modifier: Modifier =
     }
 }
 
-/** `Action`, when it is the one thing a page is for. Material never disables this button: it goes away. */
+/** `Action`, when it is the one thing a page is for. Material hides this button with its own motion. */
 @Composable
 internal fun FloatingAction(action: Node, renderer: Renderer) {
     val props = action.props
     val onClick = { renderer.perform(action) }
-    AnimatedVisibility(props.enabled, enter = scaleIn(), exit = scaleOut()) {
-        Tipped(props.tip) { place ->
-            when (val symbol = props.symbol) {
-                null -> ExtendedFloatingActionButton(onClick, place) { Text(props.title) }
-                else -> FloatingActionButton(onClick, place) { SymbolIcon(symbol, description = props.title) }
-            }
+    Tipped(props.tip, Modifier.animateFloatingActionButton(props.enabled, Alignment.Center)) { place ->
+        when (val symbol = props.symbol) {
+            null -> ExtendedFloatingActionButton(onClick, place) { Text(props.title) }
+            else -> FloatingActionButton(onClick, place) { SymbolIcon(symbol, description = props.title) }
         }
     }
 }
@@ -182,7 +179,9 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
             when {
                 offer.kind == Kind.Menu -> customItem(
                     appbarContent = { MenuButton(offer, renderer) },
-                    menuContent = { overflow -> MenuItems(offer.children, renderer, overflow::dismiss) },
+                    menuContent = { overflow ->
+                        MenuItems(offer.children, overflow::dismiss) { renderer.perform(it) }
+                    },
                 )
                 toggle && symbol != null -> toggleableItem(
                     checked = props.on == true,
@@ -193,7 +192,7 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
                 )
                 toggle -> customItem(
                     appbarContent = { ActionButton(offer, renderer) },
-                    menuContent = { overflow -> MenuItems(listOf(offer), renderer, overflow::dismiss) },
+                    menuContent = { overflow -> MenuItems(listOf(offer), overflow::dismiss) { renderer.perform(it) } },
                 )
                 symbol == null -> customItem(
                     appbarContent = {
@@ -201,7 +200,7 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
                             TextButton(onClick, place, enabled = props.enabled) { Text(props.title) }
                         }
                     },
-                    menuContent = { overflow -> MenuItems(listOf(offer), renderer, overflow::dismiss) },
+                    menuContent = { overflow -> MenuItems(listOf(offer), overflow::dismiss) { renderer.perform(it) } },
                 )
                 else -> clickableItem(
                     onClick = onClick,
@@ -230,11 +229,11 @@ private fun MenuButton(menu: Node, renderer: Renderer) {
 
 @Composable
 internal fun ActionMenu(menu: Node, renderer: Renderer, isOpen: Boolean, onDismiss: () -> Unit) {
-    DropdownMenu(isOpen, onDismiss) { MenuItems(menu.children, renderer, onDismiss) }
+    DropdownMenu(isOpen, onDismiss) { MenuItems(menu.children, onDismiss) { renderer.perform(it) } }
 }
 
 @Composable
-internal fun MenuItems(actions: List<Node>, renderer: Renderer, onDismiss: () -> Unit) {
+internal fun MenuItems(actions: List<Node>, onDismiss: () -> Unit, onAction: (Node) -> Unit) {
     val error = MaterialTheme.colorScheme.error
     for (action in actions) {
         val props = action.props
@@ -243,7 +242,7 @@ internal fun MenuItems(actions: List<Node>, renderer: Renderer, onDismiss: () ->
         val enabled = props.enabled
         val click = {
             onDismiss()
-            renderer.perform(action)
+            onAction(action)
         }
         val on = props.on
         val destructive = props.role == Role.Destructive
