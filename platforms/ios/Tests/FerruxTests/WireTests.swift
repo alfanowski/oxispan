@@ -35,41 +35,30 @@ final class WireTests: XCTestCase {
     // Edges the vector file does not name, kept only where it has no line.
 
     func testBadFlagsInDataAndRequestsAreRefused() {
-        let badFlags: [(String, [UInt8])] = [
-            ("data", setOp(.data, [0, 2])),
-            ("share text", setOp(.request, [0, 2])),
-            ("pick file", setOp(.request, [4, 2])),
-        ]
-        for (name, op) in badFlags {
-            XCTAssertThrowsError(try decode(batchBytes([op])), name)
-        }
+        // Each message is whole but for the flag, so that nothing else can be what is refused.
+        assertRefused(setOp(.data, [0, 2]), .unknown("flag", 2))
+        assertRefused(setOp(.request, [0, 2, 0, 0]), .unknown("flag", 2))
+        assertRefused(setOp(.request, [4, 2]), .unknown("flag", 2))
+        assertRefused(setOp(.range, [UInt8](repeating: 0, count: 16) + [2]), .unknown("flag", 2))
     }
 
     func testInvalidDaysAndTimesOutsideTheVectorAreRefused() {
         let overflowYear = varint(65536) + [1, 1]
-        for (key, payload) in [
-            (PropKey.moment, [0] + overflowYear),
-            (PropKey.period, overflowYear + day(2026, 1, 1)),
-            (PropKey.marked, varint(1) + overflowYear),
-            (PropKey.marked, varint(1) + day(2100, 2, 29)),
-        ] {
-            XCTAssertThrowsError(try decode(batchBytes([setOp(key, payload)])), "\(key) \(payload)")
-        }
+        assertRefused(setOp(.moment, [0] + overflowYear), .overflow)
+        assertRefused(setOp(.period, overflowYear + day(2026, 1, 1)), .overflow)
+        assertRefused(setOp(.marked, varint(1) + overflowYear), .overflow)
+        assertRefused(setOp(.marked, varint(1) + day(2100, 2, 29)), .moment)
         for time: [UInt8] in [[24, 0], [23, 60]] {
             let event = [10] + text("Dinner") + day(2026, 12, 24) + time
-                + day(2026, 12, 24) + [21, 0] + [0]
-            XCTAssertThrowsError(try decode(batchBytes([setOp(.request, event)])), "event \(time)")
+                + day(2026, 12, 25) + [21, 0] + [0]
+            assertRefused(setOp(.request, event), .moment)
         }
     }
 
     func testIndicesBeyondThirtyTwoBitsOutsideTheVectorAreRefused() {
         let tooBig = varint(UInt64(UInt32.max) + 1)
-        for (name, op) in [
-            ("chosen", setOp(.chosen, varint(1) + tooBig)),
-            ("media", setOp(.request, [2] + tooBig)),
-        ] {
-            XCTAssertThrowsError(try decode(batchBytes([op])), name)
-        }
+        assertRefused(setOp(.chosen, varint(1) + tooBig), .overflow)
+        assertRefused(setOp(.request, [2] + tooBig), .overflow)
     }
 
     func testIndicesAtTheirMissingMaximumAreRead() throws {
@@ -85,6 +74,12 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(props.selected, Int(UInt32.max))
         XCTAssertEqual(props.chosen, [Int(UInt32.max)])
         XCTAssertEqual(props.request, .pickMedia(limit: UInt32.max))
+    }
+
+    private func assertRefused(_ op: [UInt8], _ reason: WireError, line: UInt = #line) {
+        XCTAssertThrowsError(try decode(batchBytes([op])), line: line) { error in
+            XCTAssertEqual(error as? WireError, reason, line: line)
+        }
     }
 
     private func batchBytes(_ ops: [[UInt8]]) -> [UInt8] {

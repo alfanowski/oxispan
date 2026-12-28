@@ -34,7 +34,7 @@ package struct Batch: Sendable {
 
 /// A batch that cannot be read is a bug in the core or here, never a condition
 /// to recover from.
-package enum WireError: Error {
+package enum WireError: Error, Equatable {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow, overlong
     case text, number, moment, coordinate, value, depth
 }
@@ -166,7 +166,6 @@ private struct Reader {
 
     /// The bytes choose how deep this recursion goes, so it has an end of its own.
     private mutating func value(depth: Int = 0) throws(WireError) -> WireValue {
-        guard depth <= WireValue.deepest else { throw .depth }
         let tag = try byte()
         switch tag {
         case 0: return .flag(try flag())
@@ -174,6 +173,7 @@ private struct Reader {
         case 2: return .text(try text())
         case 3: return .numbers(try numbers())
         case 4:
+            guard depth < WireValue.deepest else { throw .depth }
             var values: [WireValue] = []
             for _ in 0..<(try integer()) { values.append(try value(depth: depth + 1)) }
             return .list(values)
@@ -251,9 +251,8 @@ private struct Reader {
         case .moment: let moment = try moment(); return .set(id, key) { $0.moment = moment }
         case .range:
             let (min, max) = (try number(), try number())
-            guard min < max else { throw .value }
             let step = try flag() ? try number() : nil
-            if let step, step <= 0 { throw .value }
+            guard min < max, step.map({ $0 > 0 }) ?? true else { throw .value }
             return .set(id, key) { $0.range = min...max; $0.step = step }
         case .amount: let amount = try number(); return .set(id, key) { $0.amount = amount }
         case .source:

@@ -21,7 +21,7 @@ final class WireVectorsTests: XCTestCase {
                 XCTFail("duplicate specimen \(meaning)")
             }
         }
-        let full = fullProps()
+        let (blank, full) = (Props(), fullProps())
 
         for (index, line) in contents.components(separatedBy: .newlines).enumerated() {
             if line.isEmpty || line.hasPrefix("#") { continue }
@@ -37,8 +37,11 @@ final class WireVectorsTests: XCTestCase {
             case "read":
                 do {
                     let batch = try decode(bytes)
-                    XCTAssertEqual(show(batch), meaning, "line \(number)")
-                    for op in batch.ops { assertOnlyItsPropertyChanges(op, from: full, line: number) }
+                    // On a node that says nothing yet and on one that says something else everywhere:
+                    // a value that was there before cannot pass for the one that was read.
+                    for start in [blank, full] {
+                        XCTAssertEqual(try show(batch, from: start, line: number), meaning, "line \(number)")
+                    }
                 } catch {
                     XCTFail("line \(number): \(error)")
                 }
@@ -59,28 +62,6 @@ final class WireVectorsTests: XCTestCase {
         for meaning in specimens.keys.sorted() {
             XCTFail("no line for specimen \(meaning)")
         }
-    }
-
-    /// What a read did, seen against a state where every field already says something else.
-    private func assertOnlyItsPropertyChanges(_ op: Op, from full: Props, line: Int) {
-        let key: PropKey
-        switch op {
-        case .set(_, let k, _), .clear(_, let k, _): key = k
-        case .write: key = .text
-        case .drawing: key = .drawing
-        case .create, .place, .remove: return
-        }
-        var state = full
-        apply(op, to: &state)
-        if case .clear(_, _, _) = op {
-            XCTAssertEqual(state, cleared(full, key), "line \(line)")
-            return
-        }
-        var changed = state
-        var unchanged = full
-        reset(&changed, key)
-        reset(&unchanged, key)
-        XCTAssertEqual(changed, unchanged, "line \(line): \(key)")
     }
 
     private func reason(_ error: Error) -> String {
@@ -175,9 +156,17 @@ final class WireVectorsTests: XCTestCase {
         let answers: [AskAnswer] = [
             .nothing,
             .files([file("first answer"), file("second answer")]),
+            .files([]),
             .contact(contact()),
+            .contact(AskContact(
+                identifier: contact().identifier, name: contact().name, phoneNumbers: [], addresses: []
+            )),
             .place(place()),
             .credential(credential()),
+            .credential(AskCredential(
+                identifier: credential().identifier, name: nil, email: text("someone@mail.example"),
+                token: nil, code: nil
+            )),
             .cancelled,
         ] + Refusal.allCases.map { .refused($0) } + [
             .file(file("one answer")),
@@ -186,6 +175,7 @@ final class WireVectorsTests: XCTestCase {
             .activated(id),
             .textEdited(id, text("edited text"), revision: (1 << 63) + 5),
             .toggled(id, true),
+            .toggled(id, false),
             .left(id),
             .selected(id, 0x8000_0003),
             .picked(id, .date(year: 2028, month: 2, day: 29)),
@@ -195,12 +185,14 @@ final class WireVectorsTests: XCTestCase {
             .spanned(id, 0.25, 0.75),
             .periodPicked(id, day(2026, 12, 31), day(2027, 1, 9)),
             .chosen(id, [2, 300, 0x8000_0004]),
+            .chosen(id, []),
             .tokensEdited(id, [text("token first"), text("token second")]),
             .colorPicked(id, color()),
             .fontPicked(id, text("font family")),
             .pasted(id, text("pasted text")),
             .navigated(id, text("https://navigated.example")),
             .played(id, true),
+            .played(id, false),
             .drawn(id, Data([4, 5, 6, 8]), revision: 9),
             .reported(id, 3, [
                 .flag(true),
@@ -398,21 +390,21 @@ final class WireVectorsTests: XCTestCase {
         }
     }
 
-    private func showProp(_ key: PropKey, _ props: Props, revision: UInt64? = nil) -> String {
+    private func showProp(_ key: PropKey, _ props: Props, revision: UInt64?) throws -> String {
         switch key {
         case .title: return one("Title", "text", quote(props.title))
-        case .detail: return one("Detail", "text", quote(props.detail!))
-        case .symbol: return one("Symbol", "symbol", name(props.symbol!))
+        case .detail: return try one("Detail", "text", quote(XCTUnwrap(props.detail)))
+        case .symbol: return try one("Symbol", "symbol", name(XCTUnwrap(props.symbol)))
         case .role: return one("Role", "role", name(props.role))
         case .enabled: return one("Enabled", "enabled", boolean(props.enabled))
         case .opens: return one("Opens", "opens", boolean(props.opens))
         case .purpose: return one("Purpose", "purpose", name(props.purpose))
         case .text:
-            return call("Text", [("value", quote(props.text)), ("revision", "\(revision!)")])
-        case .on: return one("On", "on", boolean(props.on!))
+            return try call("Text", [("value", quote(props.text)), ("revision", "\(XCTUnwrap(revision))")])
+        case .on: return try one("On", "on", boolean(XCTUnwrap(props.on)))
         case .options: return one("Options", "options", list(props.options, quote))
-        case .selected: return one("Selected", "index", "\(props.selected!)")
-        case .moment: return one("Moment", "moment", showMoment(props.moment!))
+        case .selected: return try one("Selected", "index", "\(XCTUnwrap(props.selected))")
+        case .moment: return try one("Moment", "moment", showMoment(XCTUnwrap(props.moment)))
         case .range:
             return call("Range", [
                 ("min", double(props.range.lowerBound)),
@@ -420,31 +412,31 @@ final class WireVectorsTests: XCTestCase {
                 ("step", optional(props.step, double)),
             ])
         case .amount: return one("Amount", "amount", double(props.amount))
-        case .source: return one("Source", "source", showSource(props.source!))
-        case .badge: return one("Badge", "count", "\(props.badge!)")
-        case .refreshing: return one("Refreshing", "refreshing", boolean(props.refreshing!))
-        case .tip: return one("Tip", "text", quote(props.tip!))
+        case .source: return try one("Source", "source", showSource(XCTUnwrap(props.source)))
+        case .badge: return try one("Badge", "count", "\(XCTUnwrap(props.badge))")
+        case .refreshing: return try one("Refreshing", "refreshing", boolean(XCTUnwrap(props.refreshing)))
+        case .tip: return try one("Tip", "text", quote(XCTUnwrap(props.tip)))
         case .span:
-            let span = props.span!
+            let span = try XCTUnwrap(props.span)
             return showSpan(span.from, span.to)
         case .period:
-            let period = props.period!
+            let period = try XCTUnwrap(props.period)
             return call("Period", [("from", showDate(period.from)), ("to", showDate(period.to))])
         case .marked: return one("Marked", "days", list(props.marked, showDate))
-        case .color: return call("Color", showColorFields(props.color!))
+        case .color: return try call("Color", showColorFields(XCTUnwrap(props.color)))
         case .font: return one("Font", "family", quote(props.font))
         case .chosen: return one("Chosen", "indexes", list(props.chosen) { "\($0)" })
         case .tokens: return one("Tokens", "tokens", list(props.tokens, quote))
-        case .request: return one("Request", "request", showRequest(props.request!))
-        case .address: return one("Address", "address", quote(props.address!))
+        case .request: return try one("Request", "request", showRequest(XCTUnwrap(props.request)))
+        case .address: return try one("Address", "address", quote(XCTUnwrap(props.address)))
         case .hosts: return one("Hosts", "hosts", list(props.hosts, quote))
         case .persistent: return one("Persistent", "persistent", boolean(props.persistent))
         case .playing: return one("Playing", "playing", boolean(props.playing))
-        case .coordinate: return call("Coordinate", showCoordinateFields(props.coordinate!))
+        case .coordinate: return try call("Coordinate", showCoordinateFields(XCTUnwrap(props.coordinate)))
         case .drawing:
             return call("Drawing", [
                 ("value", showBytes(Array(props.drawing ?? Data()))),
-                ("revision", "\(revision!)"),
+                ("revision", "\(try XCTUnwrap(revision))"),
             ])
         case .component: return one("Component", "name", quote(props.component))
         case .data: return one("Data", "value", showValue(props.data))
@@ -459,22 +451,25 @@ final class WireVectorsTests: XCTestCase {
         [("latitude", double(coordinate.latitude)), ("longitude", double(coordinate.longitude))]
     }
 
-    private func show(_ op: Op) -> String {
+    /// What `op` does to a node that says `start`: the property it names, and nothing else.
+    private func show(_ op: Op, from start: Props, line: Int) throws -> String {
+        func after(_ key: PropKey) -> Props {
+            var props = start
+            apply(op, to: &props)
+            XCTAssertEqual(cleared(props, key), cleared(start, key), "line \(line): \(key) and more")
+            return props
+        }
+        func set(_ id: NodeId, _ key: PropKey, revision: UInt64? = nil) throws -> String {
+            withId("Set", id, [("prop", try showProp(key, after(key), revision: revision))])
+        }
         switch op {
         case .create(let id, let kind): return withId("Create", id, [("kind", name(kind))])
-        case .set(let id, let key, let change):
-            var props = fullProps()
-            change(&props)
-            return withId("Set", id, [("prop", showProp(key, props))])
-        case .clear(let id, let key, _): return withId("Clear", id, [("key", name(key))])
-        case .write(let id, let text, let revision):
-            var props = fullProps()
-            props.text = text
-            return withId("Set", id, [("prop", showProp(.text, props, revision: revision))])
-        case .drawing(let id, let data, let revision):
-            var props = fullProps()
-            props.drawing = data
-            return withId("Set", id, [("prop", showProp(.drawing, props, revision: revision))])
+        case .set(let id, let key, _): return try set(id, key)
+        case .write(let id, _, let revision): return try set(id, .text, revision: revision)
+        case .drawing(let id, _, let revision): return try set(id, .drawing, revision: revision)
+        case .clear(let id, let key, _):
+            XCTAssertEqual(after(key), cleared(start, key), "line \(line): \(key)")
+            return withId("Clear", id, [("key", name(key))])
         case .place(let parent, let child, let after):
             return call("Place", [
                 ("parent", "\(parent)"),
@@ -485,8 +480,9 @@ final class WireVectorsTests: XCTestCase {
         }
     }
 
-    private func show(_ batch: Batch) -> String {
-        call("Batch", [("sequence", "\(batch.sequence)"), ("ops", list(batch.ops) { show($0) })])
+    private func show(_ batch: Batch, from start: Props, line: Int) throws -> String {
+        let ops = try batch.ops.map { try show($0, from: start, line: line) }
+        return call("Batch", [("sequence", "\(batch.sequence)"), ("ops", list(ops) { $0 })])
     }
 
     private func show(_ event: Event) -> String {
