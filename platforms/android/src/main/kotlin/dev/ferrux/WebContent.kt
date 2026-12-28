@@ -93,6 +93,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private var asked = Asked(null, emptyList(), node.props.persistent)
     private var reported: String? = null
     private var mainLink = false
+    private val allowedMain = mutableSetOf<String>()
+    private var ownExpected: String? = null
     private var paused = true
     private var released = false
 
@@ -173,6 +175,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             return move(PageState.Failed(context.getString(R.string.ferrux_bad_address), PageState.Loading(url, own)))
         }
         mainLink = false
+        allowedMain.clear()
+        ownExpected = if (own) url else null
         move(PageState.Loading(url, own))
         if (!paused) view?.loadUrl(url)
     }
@@ -184,6 +188,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
     private fun move(next: PageState) {
         state = next
+        if (next !is PageState.Loading) {
+            allowedMain.clear()
+            ownExpected = null
+        }
         when (next) {
             PageState.Nothing -> {}
             is PageState.Loading -> if (next.own) rule.loadAddress() else rule.settle()
@@ -226,7 +234,9 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         saved = null
         // What could not be restored is loaded again, now or when it is resumed.
         val shown = (state as? PageState.Shown)?.takeIf { restored == null }
-        move(if (shown == null) state else PageState.Loading(shown.url, own = false))
+        val next = if (shown == null) state else PageState.Loading(shown.url, own = false)
+        move(next)
+        ownExpected = (next as? PageState.Loading)?.takeIf { it.own }?.url
         if (paused) created.onPause() else (state as? PageState.Loading)?.let { created.loadUrl(it.url) }
         return created
     }
@@ -271,6 +281,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         val current = view
         view = null
         canGoBack = false
+        allowedMain.clear()
+        ownExpected = null
         if (current != null) {
             current.stopLoading()
             (current.parent as? ViewGroup)?.removeView(current)
@@ -319,9 +331,20 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         canGoBack = view?.canGoBack() == true
     }
 
+    /** A navigation other than an address redirect superseded the app's own load. */
+    private fun stopOwnLoad() {
+        ownExpected = null
+        val loading = state as? PageState.Loading ?: return
+        if (!loading.own) return
+        state = loading.copy(own = false)
+        rule.settle()
+    }
+
     /** Stops a navigation the rule refused and puts the page the user was on back in view. */
     private fun leave(target: WebView) {
         mainLink = false
+        allowedMain.clear()
+        ownExpected = null
         target.stopLoading()
         val previous = (state as? PageState.Shown)?.url
         if (target.canGoBack() && (previous == null || target.url != previous)) target.goBack()
@@ -335,9 +358,29 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             val main = request.isForMainFrame
             val frame = if (main) WebFrame.Main else WebFrame.Subframe
             val isLink = if (request.isRedirect && main) mainLink else request.hasGesture()
+            val text = uri.toString()
+            val loading = state as? PageState.Loading
+            val addressRedirect = main && request.isRedirect && rule.isLoadingAddress && !isLink
+            val initialOwn = main && loading?.own == true && !request.isRedirect &&
+                ownExpected != null && !request.hasGesture()
             if (main && !request.isRedirect) mainLink = isLink
-            val decision = rule.decide(uri.scheme, uri.host, frame, isLink)
-            if (main && decision != WebDecision.Allow) mainLink = false
+            val decision = if (initialOwn) WebDecision.Allow else rule.decide(uri.scheme, uri.host, frame, isLink, request.isRedirect)
+            if (main) {
+                when (decision) {
+                    WebDecision.Allow -> {
+                        if (addressRedirect) {
+                            ownExpected = text
+                        } else if (!initialOwn) {
+                            stopOwnLoad()
+                        }
+                        allowedMain += text
+                    }
+                    else -> {
+                        mainLink = false
+                        allowedMain.clear()
+                    }
+                }
+            }
             return when (decision) {
                 WebDecision.Allow -> false
                 WebDecision.Cancel -> true
@@ -351,14 +394,27 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val target = view?.takeIf { it === this@WebContent.view } ?: return
             val uri = url?.let(Uri::parse) ?: return
-            // A form POST never reaches shouldOverrideUrlLoading: judge its main frame here too,
-            // without a gesture, so only inside hosts and an address load may proceed.
-            if (rule.decide(uri.scheme, uri.host, WebFrame.Main, isLink = false) != WebDecision.Allow) {
-                return leave(target)
+            val text = uri.toString()
+            val judged = allowedMain.firstOrNull { samePage(text, it) }?.also { allowedMain.remove(it) } != null
+            val own = (state as? PageState.Loading)?.own == true && ownExpected != null
+            if (own) ownExpected = null
+            if (!judged && !own) {
+                // A form POST never reaches shouldOverrideUrlLoading: judge its main frame here
+                // too, without a gesture, by the ordinary rule.
+                mainLink = false
+                if (rule.decide(uri.scheme, uri.host, WebFrame.Main, isLink = false, isRedirect = false) != WebDecision.Allow) {
+                    return leave(target)
+                }
             }
-            val own = (state as? PageState.Loading)?.own == true
-            move(PageState.Loading(uri.toString(), own))
+            move(PageState.Loading(text, own))
             refreshBack()
+        }
+
+        override fun onPageCommitVisible(view: WebView?, url: String?) {
+            if (view == null || view !== this@WebContent.view) return
+            val loading = state as? PageState.Loading ?: return
+            // No server redirect can follow a commit: the address load's redirect trust ends here.
+            if (loading.own && (url == null || samePage(url, loading.url))) rule.settle()
         }
 
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -368,6 +424,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         override fun onPageFinished(view: WebView?, url: String?) {
             val target = view?.takeIf { it === this@WebContent.view } ?: return
             refreshBack()
+            allowedMain.clear()
             if (state is PageState.Failed || paused) return
             mainLink = false
             val ended = target.url ?: url ?: return
