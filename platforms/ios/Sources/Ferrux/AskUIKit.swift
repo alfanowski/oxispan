@@ -178,11 +178,11 @@ private final class VideoEditorCoordinator: AskCoordinator, UIVideoEditorControl
         let original = original
         Task { @MainActor in
             let file = await Task.detached {
-                try? AskFiles.copy(
-                    URL(fileURLWithPath: editedVideoPath),
-                    contentType: original.contentType,
-                    name: "edited-\(original.name)"
-                )
+                let source = URL(fileURLWithPath: editedVideoPath)
+                defer { try? FileManager.default.removeItem(at: source) }
+                let name = "edited-\(original.name)"
+                return (try? AskFiles.move(source, contentType: original.contentType, name: name))
+                    ?? (try? AskFiles.copy(source, contentType: original.contentType, name: name))
             }.value
             self.finish(editor, file.map(AskAnswer.file) ?? .refused(.failed))
         }
