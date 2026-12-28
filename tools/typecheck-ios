@@ -28,9 +28,13 @@ for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
     module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
         platforms/ios/Sources/"$target"/*.swift
 done
-module FerruxChart -I "$dir" -I platforms/ios/Sources/CFerrux \
-    -I platforms/ios/Sources/CFerruxChart platforms/ios/Sources/FerruxChart/*.swift
+module Theatre -I "$dir" -I platforms/ios/Sources/CFerrux \
+    -import-objc-header examples/theatre/ios/App/Bindings.h examples/theatre/ios/App/*.swift
 check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
     platforms/ios/Tests/FerruxTests/*.swift
 check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
     platforms/ios/Tests/FerruxWebTests/*.swift
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    examples/theatre/ios/UnitTests/*.swift
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    examples/theatre/ios/Tests/*.swift

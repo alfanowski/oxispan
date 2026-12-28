@@ -1,6 +1,6 @@
 //! The part of the data on the screen, and what is where in it.
 
-use crate::Span;
+use super::Span;
 
 /// How many of the sorted `xs` are below `x`, in logarithmic time.
 pub(crate) const fn below(xs: &[f64], x: f64) -> usize {

@@ -27,7 +27,6 @@ android {
 
 dependencies {
     implementation(project(":ferrux"))
-    implementation(project(":ferrux-chart"))
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.test)
     androidTestImplementation(libs.test.runner)
