@@ -340,8 +340,8 @@ final class SliderCell: FilledCell<UIStackView> {
             amount = range.lowerBound + ((amount - range.lowerBound) / step).rounded() * step
         }
         amount = min(max(amount, range.lowerBound), range.upperBound)
-        guard amount != node.props.amount else { return }
         if Float(amount) != slider.value { slider.setValue(Float(amount), animated: true) }
+        guard amount != node.props.amount else { return }
         node.props.amount = amount
         renderer?.send(.slid(node.id, amount))
     }
