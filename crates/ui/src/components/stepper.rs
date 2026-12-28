@@ -6,7 +6,7 @@ use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, within};
 
 /// An integer changed one step at a time, kept equal to a signal.
 #[derive(Clone)]
@@ -54,10 +54,10 @@ impl OnlyOn<Stepper> {
     }
 }
 
-/// The integer `amount` holds, if it is a whole number inside the stepper's
+/// The integer `amount` holds, when it is a whole number inside the stepper's
 /// range.
-fn integer(amount: f64, min: i32, max: i32) -> Option<i32> {
-    if amount < f64::from(min) || amount > f64::from(max) || amount.fract() != 0.0 {
+fn integer(amount: f64) -> Option<i32> {
+    if amount.fract() != 0.0 {
         return None;
     }
     #[expect(
@@ -84,7 +84,8 @@ impl Describe for Stepper {
             move |value| Some(Prop::Amount(f64::from((*value).clamp(min, max)))),
             move |event| match event {
                 Event::Slid { amount, .. } => {
-                    let value = integer(*amount, min, max)?;
+                    let amount = within(*amount, f64::from(min), f64::from(max))?;
+                    let value = integer(amount)?;
                     let aligned = (i64::from(value) - i64::from(min)) % i64::from(step) == 0;
                     aligned.then_some(value)
                 }

@@ -4,7 +4,7 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, index_of};
 
 /// One option out of several, kept equal to a signal.
 #[derive(Clone)]
@@ -50,7 +50,8 @@ impl<T: Clone + PartialEq + 'static> Describe for Choice<T> {
             },
             move |event| match event {
                 Event::Selected { index, .. } => {
-                    let (value, _) = heard.get(usize::try_from(*index).ok()?)?;
+                    let index = index_of(*index, heard.len())?;
+                    let (value, _) = heard.get(index)?;
                     Some(value.clone())
                 }
                 _ => None,

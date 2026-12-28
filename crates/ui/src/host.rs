@@ -11,6 +11,18 @@ use crate::dynamic::Dynamic;
 
 type Listener = Rc<dyn Fn(&Event)>;
 
+/// An amount the renderer reports, if it lies inside the range it was shown.
+///
+/// The bounds are finite and ordered, so a NaN or infinity falls outside.
+pub(crate) fn within(amount: f64, min: f64, max: f64) -> Option<f64> {
+    (min <= amount && amount <= max).then_some(amount)
+}
+
+/// An index the renderer reports, if it names one of `count`.
+pub(crate) fn index_of(index: u32, count: usize) -> Option<usize> {
+    usize::try_from(index).ok().filter(|index| *index < count)
+}
+
 /// The core's side of one tree: the ops not sent yet, and who listens to what.
 pub struct Host {
     next: Cell<u32>,
