@@ -35,11 +35,12 @@ internal fun Screen(renderer: Renderer) {
 @Composable
 private fun Tabs(tabs: Node, renderer: Renderer) {
     val stacks = tabs.children
-    val open = tabs.props.selected ?: 0
+    if (stacks.isEmpty()) return
+    val open = (tabs.props.selected ?: 0L).coerceIn(0L, stacks.lastIndex.toLong()).toInt()
     val places = rememberSaveableStateHolder()
     fun select(index: Int) {
-        if (index == tabs.props.selected) return
-        renderer.change(tabs, Event.Selected(tabs.id, index)) { it.copy(selected = index) }
+        if (index.toLong() == tabs.props.selected) return
+        renderer.change(tabs, Event.Selected(tabs.id, index.toLong())) { it.copy(selected = index.toLong()) }
     }
 
     // As everywhere on Android, back goes to the first destination before it leaves the app. A page

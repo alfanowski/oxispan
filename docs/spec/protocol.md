@@ -157,9 +157,10 @@ event as `Title` and has at most one `Action` child, such as Undo. A renderer sh
 passing, keeps it above the keyboard and announces it to VoiceOver; when its text changes
 it announces the new text and restarts its time. Its time runs only while it is on screen and the
 app is active; each system gives the longer time it recommends to whoever uses assistive
-technology, and any interruption starts the whole time again. It can be dismissed by hand, by its
-action, or by the escape gesture; its action dismisses it after reporting `Activated`. When a notice
-goes away, by itself or by hand, it reports `Left`, and the core clears the signal.
+technology, and any interruption starts the whole time again. It can be dismissed by hand or by
+its action, and on iOS by the escape gesture; on Android back belongs to navigation and a notice
+does not take it. Its action dismisses it after reporting `Activated`. When a notice goes away, by
+itself or by hand, it reports `Left`, and the core clears the signal.
 
 ## Asking the system
 

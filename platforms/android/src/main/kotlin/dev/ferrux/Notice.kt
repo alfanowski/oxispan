@@ -63,7 +63,7 @@ private fun NoticeFlow(host: SnackbarHostState, notice: Node, renderer: Renderer
         NOTICE_LIFETIME,
         containsIcons = true,
         containsText = true,
-        containsControls = action != null,
+        containsControls = true,
     ) ?: NOTICE_LIFETIME
     LaunchedEffect(notice.id, action?.id, content) {
         host.showSnackbar(NoticeVisuals(message, actionTitle, action))

@@ -48,16 +48,27 @@ private fun share(request: AskRequest.Share, session: AskSession, activity: Comp
     val context = activity.applicationContext
     AskFiles.offMain({ AskFiles.adoptAll(request.files) }) { outcome ->
         outcome.fold(
-            { files -> showShare(text, files, session, context) },
+            { adopted -> showShare(text, adopted.files, adopted.copies, session, context) },
             { error -> session.send(AskAnswer.failed(error)) },
         )
     }
 }
 
-private fun showShare(text: String?, files: List<AskFile>, session: AskSession, context: Context) {
+private fun showShare(
+    text: String?,
+    files: List<AskFile>,
+    copies: List<AskFile>,
+    session: AskSession,
+    context: Context,
+) {
+    if (session.isFinished) {
+        AskFiles.discard(copies)
+        return
+    }
     val uris = try {
         files.map { AskFiles.uri(context, it) }
     } catch (error: IOException) {
+        AskFiles.discard(copies)
         session.send(AskAnswer.failed(error))
         return
     }
@@ -91,7 +102,7 @@ private fun showShare(text: String?, files: List<AskFile>, session: AskSession, 
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = send.clipData
     }
-    session.present(chooser)
+    if (!session.present(chooser)) AskFiles.discard(copies)
 }
 
 private fun browse(address: String, session: AskSession, activity: ComponentActivity) {
@@ -251,16 +262,21 @@ private fun viewFile(file: AskFile, type: String, session: AskSession, activity:
     val context = activity.applicationContext
     AskFiles.offMain({ AskFiles.adopt(file) }) { outcome ->
         outcome.fold(
-            { shown -> presentAdopted(shown, type, session, context) },
+            { shown -> presentAdopted(shown, shown !== file, type, session, context) },
             { error -> session.send(AskAnswer.failed(error)) },
         )
     }
 }
 
-private fun presentAdopted(file: AskFile, type: String, session: AskSession, context: Context) {
+private fun presentAdopted(file: AskFile, owned: Boolean, type: String, session: AskSession, context: Context) {
+    if (session.isFinished) {
+        if (owned) AskFiles.discard(listOf(file))
+        return
+    }
     val uri = try {
         AskFiles.uri(context, file)
     } catch (error: IOException) {
+        if (owned) AskFiles.discard(listOf(file))
         session.send(AskAnswer.failed(error))
         return
     }
@@ -268,5 +284,5 @@ private fun presentAdopted(file: AskFile, type: String, session: AskSession, con
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = ClipData.newUri(context.contentResolver, null, uri)
     }
-    session.present(intent)
+    if (!session.present(intent) && owned) AskFiles.discard(listOf(file))
 }

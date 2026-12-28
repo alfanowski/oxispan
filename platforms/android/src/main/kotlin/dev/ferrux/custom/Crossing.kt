@@ -9,7 +9,11 @@ import java.nio.DoubleBuffer
 /** What crosses for a custom component. It says what it is. */
 sealed interface WireValue {
     data class Flag(val flag: Boolean) : WireValue
-    data class Number(val number: Double) : WireValue
+    data class Number(val number: Double) : WireValue {
+        init {
+            require(number.isFinite()) { "a number is not finite" }
+        }
+    }
     data class Text(val text: String) : WireValue
     data class Packed(val numbers: Numbers) : WireValue
     data class Many(val values: List<WireValue>) : WireValue

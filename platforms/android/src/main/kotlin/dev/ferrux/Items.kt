@@ -220,10 +220,11 @@ private fun ToggleItem(toggle: Node, renderer: Renderer, modifier: Modifier) {
 @Composable
 private fun ChoiceItem(choice: Node, renderer: Renderer, modifier: Modifier) {
     val props = choice.props
+    val selected = props.selected
     var isOpen by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(isOpen, onExpandedChange = { isOpen = it }, modifier.fillMaxWidth().inset()) {
         OutlinedTextField(
-            value = props.selected?.let(props.options::get).orEmpty(),
+            value = selected?.takeIf { it in 0L..Int.MAX_VALUE.toLong() }?.let { props.options.getOrNull(it.toInt()) }.orEmpty(),
             onValueChange = {},
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
             readOnly = true,
@@ -237,11 +238,11 @@ private fun ChoiceItem(choice: Node, renderer: Renderer, modifier: Modifier) {
                     text = { Text(name) },
                     onClick = {
                         isOpen = false
-                        if (index != props.selected) {
-                            renderer.change(choice, Event.Selected(choice.id, index)) { it.copy(selected = index) }
+                        if (index.toLong() != props.selected) {
+                            renderer.change(choice, Event.Selected(choice.id, index.toLong())) { it.copy(selected = index.toLong()) }
                         }
                     },
-                    trailingIcon = slot(Symbol.Done.takeIf { index == props.selected }) { SymbolIcon(it) },
+                    trailingIcon = slot(Symbol.Done.takeIf { index.toLong() == props.selected }) { SymbolIcon(it) },
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                 )
             }
@@ -487,13 +488,14 @@ private fun FiltersItem(filter: Node, renderer: Renderer, modifier: Modifier) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             props.options.forEachIndexed { index, name ->
+                val id = index.toLong()
                 FilterChip(
-                    selected = index in props.chosen,
+                    selected = id in props.chosen,
                     onClick = {
-                        val chosen = if (index in props.chosen) {
-                            props.chosen - index
+                        val chosen = if (id in props.chosen) {
+                            props.chosen - id
                         } else {
-                            (props.chosen + index).sorted()
+                            (props.chosen + id).sorted()
                         }
                         renderer.change(filter, Event.Chosen(filter.id, chosen)) { it.copy(chosen = chosen) }
                     },
