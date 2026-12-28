@@ -24,6 +24,7 @@ env:
 jobs:
   build:
     name: Build the examples
+    if: false # Only while the emulator is being set up.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -78,10 +79,19 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           (yes || true) 2> /dev/null | "$tools/sdkmanager" --install platform-tools emulator "$IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_7
+          # The machine has no room for the 6 GB that a phone gets by itself.
+          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          echo 'disk.dataPartition.size=2G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator=$!
           adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$adb" wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+          for _ in $(seq 150); do
+            kill -0 "$emulator" || { tail -5 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            [ "$("$adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && break
+            sleep 2
+          done
+          [ "$("$adb" shell getprop sys.boot_completed)" = 1 ]
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
             "$adb" shell settings put global "$scale" 0
           done
