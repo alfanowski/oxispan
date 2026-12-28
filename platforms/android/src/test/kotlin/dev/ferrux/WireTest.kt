@@ -20,7 +20,7 @@ class WireTest {
     fun readsTheBatchOfTheSpec() {
         val read = Batch.read(batch)
         val set = read.ops.single() as Op.Set
-        assertEquals(2L, read.sequence)
+        assertEquals(2uL, read.sequence)
         assertEquals(2, set.id)
         assertEquals("3 notes", set.change(Props()).title)
     }
@@ -66,9 +66,8 @@ class WireTest {
     }
 
     @Test
-    fun aKindFromTheFutureIsForeign() {
-        val node = Batch.read(bytes(1, 1, 1, 0, 1, 200)).ops.single() as Op.Create
-        assertEquals(Kind.Foreign, node.kind)
+    fun aKindFromTheFutureIsRefused() {
+        refuses(bytes(1, 1, 1, 0, 1, 200))
     }
 
     /** A flag, a text, packed numbers and a list, as crates/protocol writes them. */
@@ -135,14 +134,14 @@ class WireTest {
         assertEquals(listOf(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)), props.marked)
         assertEquals(Rgb(0, 128, 255), props.color)
         assertEquals("Avenir Next", props.font)
-        assertEquals(listOf(0, 300), props.chosen)
+        assertEquals(listOf(0L, 300L), props.chosen)
         assertEquals(listOf("draft", "è"), props.tokens)
         assertEquals("https://example.com", props.address)
         assertEquals(listOf("example", "docs.example"), props.hosts)
         assertEquals(true, props.persistent)
         assertEquals(false, props.playing)
         assertEquals(Coordinate(45.0703, 7.6869), props.coordinate)
-        assertEquals(DrawingData(byteArrayOf(0, 1, 2, 3), 7), props.drawing)
+        assertEquals(DrawingData(byteArrayOf(0, 1, 2, 3), 7uL), props.drawing)
     }
 
     @Test
@@ -179,7 +178,7 @@ class WireTest {
             if (key == PropKey.Text) {
                 val write = op as Op.Write
                 assertEquals("typed", write.text)
-                assertEquals(5L, write.revision)
+                assertEquals(5uL, write.revision)
             } else {
                 props = (op as Op.Set).change(props)
             }
@@ -251,13 +250,44 @@ class WireTest {
     }
 
     @Test
+    fun anIndexOrRevisionWithItsHighBitSetIsNotNegative() {
+        val highIndex = intArrayOf(0x80, 0x80, 0x80, 0x80, 0x08) // 2^31
+        val selected = Batch.read(bytes(1, 1, 1, 1, 1, 10, *highIndex)).ops.single() as Op.Set
+        assertEquals(0x8000_0000L, selected.change(Props()).selected)
+        val chosen = Batch.read(bytes(1, 1, 1, 1, 1, 23, 1, *highIndex)).ops.single() as Op.Set
+        assertEquals(listOf(0x8000_0000L), chosen.change(Props()).chosen)
+
+        val highRevision = intArrayOf(0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01)
+        assertEquals(1uL shl 63, Batch.read(bytes(1, *highRevision, 0)).sequence)
+        val write = Batch.read(bytes(1, 1, 1, 1, 1, 7, 1, 'x'.code, *highRevision)).ops.single() as Op.Write
+        assertEquals(1uL shl 63, write.revision)
+
+        writes(Event.Selected(1, 0xffff_ffffL), 1, 4, 1, 0xff, 0xff, 0xff, 0xff, 0x0f)
+        writes(Event.Chosen(7, listOf(0x8000_0000L)), 1, 10, 7, 1, *highIndex)
+        writes(Event.TextEdited(1, "x", 1uL shl 63), 1, 1, 1, 1, 'x'.code, *highRevision)
+
+        assertThrows(IllegalArgumentException::class.java) { Event.Selected(1, -1L) }
+        assertThrows(IllegalArgumentException::class.java) { Event.Selected(1, 0x1_0000_0000L) }
+        assertThrows(IllegalArgumentException::class.java) { Event.Chosen(1, listOf(-1L)) }
+    }
+
+    @Test
+    fun refusesToWriteANumberThatIsNotFinite() {
+        val nan = Numbers(1).also { it[0] = Double.NaN }
+        assertThrows(IllegalArgumentException::class.java) { Event.Slid(1, Double.NaN).bytes() }
+        assertThrows(IllegalArgumentException::class.java) { Event.Spanned(1, 0.0, Double.POSITIVE_INFINITY).bytes() }
+        assertThrows(IllegalArgumentException::class.java) { Event.Reported(1, 2, listOf(WireValue.Packed(nan))).bytes() }
+        assertThrows(IllegalArgumentException::class.java) { WireValue.Number(Double.NEGATIVE_INFINITY) }
+    }
+
+    @Test
     fun writesEveryEvent() {
         writes(Event.Activated(3), 1, 0, 3)
         writes(Event.Activated(-1), 1, 0, 0xff, 0xff, 0xff, 0xff, 0x0f)
-        writes(Event.TextEdited(1, "è", 300), 1, 1, 1, 2, 0xc3, 0xa8, 0xac, 2)
+        writes(Event.TextEdited(1, "è", 300uL), 1, 1, 1, 2, 0xc3, 0xa8, 0xac, 2)
         writes(Event.Toggled(1, true), 1, 2, 1, 1)
         writes(Event.Left(1), 1, 3, 1)
-        writes(Event.Selected(1, 2), 1, 4, 1, 2)
+        writes(Event.Selected(1, 2L), 1, 4, 1, 2)
         writes(Event.Picked(1, Moment.Day(LocalDate.of(2026, 2, 28))), 1, 5, 1, 0, 0xea, 0x0f, 2, 28)
         writes(Event.Picked(1, Moment.Hour(LocalTime.of(9, 30))), 1, 5, 1, 1, 9, 30)
         writes(Event.Slid(1, 1.0), 1, 6, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
@@ -270,7 +300,7 @@ class WireTest {
             Event.PeriodPicked(7, LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
             1, 9, 7, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1,
         )
-        writes(Event.Chosen(7, listOf(0, 300)), 1, 10, 7, 2, 0, 0xac, 2)
+        writes(Event.Chosen(7, listOf(0L, 300L)), 1, 10, 7, 2, 0, 0xac, 2)
         writes(
             Event.TokensEdited(7, listOf("draft", "è")),
             1, 11, 7, 2, 5, 100, 114, 97, 102, 116, 2, 0xc3, 0xa8,
@@ -300,7 +330,7 @@ class WireTest {
         purpose = Purpose.Email,
         on = true,
         options = listOf("One", "Two"),
-        selected = 1,
+        selected = 1L,
         moment = Moment.Day(LocalDate.of(2028, 2, 29)),
         range = -1.0..2.0,
         step = 0.5,
@@ -314,14 +344,14 @@ class WireTest {
         marked = listOf(LocalDate.of(2026, 12, 31)),
         color = Rgb(0, 128, 255),
         font = "Georgia",
-        chosen = listOf(0, 2),
+        chosen = listOf(0L, 2L),
         tokens = listOf("draft", "è"),
         address = "https://example.com/notes",
         hosts = listOf("example.com"),
         persistent = true,
         playing = true,
         coordinate = Coordinate(45.0703, 7.6869),
-        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7),
+        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7uL),
         request = AskRequest.CurrentLocation,
         component = "SeatingPlan",
         data = WireValue.Many(listOf(WireValue.Flag(true), WireValue.Text("a"))),

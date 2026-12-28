@@ -30,7 +30,7 @@ class ViewsTest {
         val tree = Tree({})
         tree.apply(
             Batch(
-                1,
+                1uL,
                 listOf(
                     Op.Create(1, Kind.Map, Props(title = "Places")),
                     Op.Create(2, Kind.Pin, Props(title = "First", coordinate = Coordinate(45.0, 9.0), symbol = Symbol.Location)),

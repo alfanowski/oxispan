@@ -19,7 +19,7 @@ class AskTest {
 
     private val events = mutableListOf<Event>()
     private lateinit var show: (Batch) -> Unit
-    private var sequence = 0L
+    private var sequence = 0uL
 
     private fun renderer(modules: List<Module> = emptyList()) = Renderer(
         modules = modules,

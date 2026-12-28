@@ -25,12 +25,12 @@ private typealias Change = (Props) -> Props
 internal sealed interface Op {
     class Create(val id: NodeId, val kind: Kind, var props: Props = Props()) : Op
     class Set(val id: NodeId, val change: (Props) -> Props) : Op
-    class Write(val id: NodeId, val text: String, val revision: Long) : Op
+    class Write(val id: NodeId, val text: String, val revision: ULong) : Op
     class Place(val parent: NodeId, val child: NodeId, val after: NodeId?) : Op
     class Remove(val id: NodeId) : Op
 }
 
-internal class Batch(val sequence: Long, val ops: List<Op>) {
+internal class Batch(val sequence: ULong, val ops: List<Op>) {
     companion object {
         /** Reads a whole batch, or throws a [WireError]: a bug here or in the core, not something to recover from. */
         fun read(bytes: ByteArray): Batch = Reader(bytes).batch()
@@ -87,7 +87,7 @@ private class Reader(private val bytes: ByteArray) {
             }
             PropKey.On -> saying(flag()) { copy(on = it) }
             PropKey.Options -> saying(texts()) { copy(options = it) }
-            PropKey.Selected -> saying(length()) { copy(selected = it) }
+            PropKey.Selected -> saying(cardinal()) { copy(selected = it) }
             PropKey.Moment -> saying(moment()) { copy(moment = it) }
             PropKey.Range -> saying(range() to step()) { (range, step) -> copy(range = range, step = step) }
             PropKey.Amount -> saying(number()) { copy(amount = it) }
@@ -138,7 +138,7 @@ private class Reader(private val bytes: ByteArray) {
             PropKey.Marked -> saying<List<LocalDate>>(emptyList()) { copy(marked = it) }
             PropKey.Color -> saying(null) { copy(color = null) }
             PropKey.Font -> saying("") { copy(font = it) }
-            PropKey.Chosen -> saying<List<Int>>(emptyList()) { copy(chosen = it) }
+            PropKey.Chosen -> saying<List<Long>>(emptyList()) { copy(chosen = it) }
             PropKey.Tokens -> saying<List<String>>(emptyList()) { copy(tokens = it) }
             PropKey.Request -> saying(null) { copy(request = it) }
             PropKey.Address -> saying<String?>(null) { copy(address = it) }
@@ -161,12 +161,12 @@ private class Reader(private val bytes: ByteArray) {
         return bytes[position++].toInt() and 0xff
     }
 
-    private fun varint(): Long {
-        var value = 0L
+    private fun varint(): ULong {
+        var value = 0uL
         for (shift in 0 until Long.SIZE_BITS step 7) {
             val byte = byte()
-            val bits = (byte and 0x7f).toLong()
-            if (((bits shl shift) ushr shift) != bits) break
+            val bits = (byte and 0x7f).toULong()
+            if (((bits shl shift) shr shift) != bits) break
             value = value or (bits shl shift)
             if (byte < 0x80) return value
         }
@@ -175,21 +175,21 @@ private class Reader(private val bytes: ByteArray) {
 
     private fun id(): NodeId {
         val id = varint()
-        if (id ushr Int.SIZE_BITS != 0L) refuse("an id is out of range")
+        if (id shr Int.SIZE_BITS != 0uL) refuse("an id is out of range")
         return id.toInt()
     }
 
     private fun length(): Int {
         val length = varint()
-        if (length !in 0L..Int.MAX_VALUE.toLong()) refuse("a length is out of range")
+        if (length > Int.MAX_VALUE.toULong()) refuse("a length is out of range")
         return length.toInt()
     }
 
     /** A number of 32 bits without a sign, kept as a [Long] because counts can exceed [Int]. */
     private fun cardinal(): Long {
         val value = varint()
-        if (value ushr Int.SIZE_BITS != 0L) refuse("a count is out of range")
-        return value
+        if (value shr Int.SIZE_BITS != 0uL) refuse("a count is out of range")
+        return value.toLong()
     }
 
     private fun flag(): Boolean = when (val tag = byte()) {
@@ -247,7 +247,7 @@ private class Reader(private val bytes: ByteArray) {
 
     private fun date(): LocalDate {
         val year = varint()
-        if (year !in 0L..0xffffL) refuse("a year is out of range")
+        if (year !in 0uL..0xffffuL) refuse("a year is out of range")
         return try {
             LocalDate.of(year.toInt(), byte(), byte())
         } catch (_: DateTimeException) {
@@ -269,7 +269,7 @@ private class Reader(private val bytes: ByteArray) {
 
     private fun rgb(): Rgb = Rgb(byte(), byte(), byte())
 
-    private fun indexes(): List<Int> = buildList { repeat(length()) { add(length()) } }
+    private fun indexes(): List<Long> = buildList { repeat(length()) { add(cardinal()) } }
 
     private fun source(): Source = if (flag()) Source.Url(text()) else Source.Asset(text())
 
@@ -310,8 +310,8 @@ private class Reader(private val bytes: ByteArray) {
         1 -> AskRequest.Browse(text())
         2 -> {
             val limit = varint()
-            if (limit !in 1..0xffff_ffffL) refuse("a media limit is out of range")
-            AskRequest.PickMedia(limit)
+            if (limit !in 1uL..0xffff_ffffuL) refuse("a media limit is out of range")
+            AskRequest.PickMedia(limit.toLong())
         }
         3 -> AskRequest.TakePhoto
         4 -> AskRequest.PickFile(flag())
@@ -374,14 +374,14 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
     fun bytes(): ByteArray = Writer().run {
         byte(WIRE_VERSION)
         byte(tag)
-        varint(id.toUInt().toLong())
+        varint(id.toUInt().toULong())
         content()
         toByteArray()
     }
 
     class Activated(id: NodeId) : Event(0, id)
 
-    class TextEdited(id: NodeId, private val text: String, private val revision: Long) : Event(1, id) {
+    class TextEdited(id: NodeId, private val text: String, private val revision: ULong) : Event(1, id) {
         override fun Writer.content() {
             this.text(text)
             varint(revision)
@@ -394,8 +394,12 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
 
     class Left(id: NodeId) : Event(3, id)
 
-    class Selected(id: NodeId, private val index: Int) : Event(4, id) {
-        override fun Writer.content() = varint(index.toLong())
+    class Selected(id: NodeId, private val index: Long) : Event(4, id) {
+        init {
+            require(index in 0L..0xffff_ffffL) { "an index is out of range" }
+        }
+
+        override fun Writer.content() = varint(index.toULong())
     }
 
     class Picked(id: NodeId, private val moment: Moment) : Event(5, id) {
@@ -432,16 +436,20 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         }
     }
 
-    class Chosen(id: NodeId, private val indexes: List<Int>) : Event(10, id) {
+    class Chosen(id: NodeId, private val indexes: List<Long>) : Event(10, id) {
+        init {
+            require(indexes.all { it in 0L..0xffff_ffffL }) { "an index is out of range" }
+        }
+
         override fun Writer.content() {
-            varint(indexes.size.toLong())
-            for (index in indexes) varint(index.toLong())
+            varint(indexes.size.toULong())
+            for (index in indexes) varint(index.toULong())
         }
     }
 
     class TokensEdited(id: NodeId, private val tokens: List<String>) : Event(11, id) {
         override fun Writer.content() {
-            varint(tokens.size.toLong())
+            varint(tokens.size.toULong())
             for (token in tokens) text(token)
         }
     }
@@ -487,28 +495,29 @@ internal class Writer : ByteArrayOutputStream() {
     /** The low eight bits of [value]. */
     fun byte(value: Int) = write(value)
 
-    fun varint(value: Long) {
+    fun varint(value: ULong) {
         var rest = value
-        while (rest ushr 7 != 0L) {
-            byte(rest.toInt() and 0x7f or 0x80)
-            rest = rest ushr 7
+        while (rest shr 7 != 0uL) {
+            byte((rest and 0x7fuL).toInt() or 0x80)
+            rest = rest shr 7
         }
         byte(rest.toInt())
     }
 
     fun text(value: String) {
         val encoded = value.encodeToByteArray()
-        varint(encoded.size.toLong())
+        varint(encoded.size.toULong())
         write(encoded, 0, encoded.size)
     }
 
     fun number(value: Double) {
+        require(value.isFinite()) { "a number is not finite" }
         val bits = value.toRawBits()
         for (shift in 0 until Long.SIZE_BITS step Byte.SIZE_BITS) byte((bits ushr shift).toInt())
     }
 
     fun date(value: LocalDate) {
-        varint(value.year.toLong())
+        varint(value.year.toULong())
         byte(value.monthValue)
         byte(value.dayOfMonth)
     }
@@ -519,7 +528,7 @@ internal class Writer : ByteArrayOutputStream() {
     }
 
     fun texts(list: List<String>) {
-        varint(list.size.toLong())
+        varint(list.size.toULong())
         for (value in list) text(value)
     }
 
@@ -530,7 +539,7 @@ internal class Writer : ByteArrayOutputStream() {
     }
 
     fun files(list: List<AskFile>) {
-        varint(list.size.toLong())
+        varint(list.size.toULong())
         for (value in list) file(value)
     }
 
@@ -587,7 +596,7 @@ internal class Writer : ByteArrayOutputStream() {
     }
 
     fun values(list: List<WireValue>) {
-        varint(list.size.toLong())
+        varint(list.size.toULong())
         for (value in list) {
             when (value) {
                 is WireValue.Flag -> {
@@ -604,7 +613,7 @@ internal class Writer : ByteArrayOutputStream() {
                 }
                 is WireValue.Packed -> {
                     byte(3)
-                    varint(value.numbers.size.toLong())
+                    varint(value.numbers.size.toULong())
                     for (index in 0 until value.numbers.size) number(value.numbers[index])
                 }
                 is WireValue.Many -> {
