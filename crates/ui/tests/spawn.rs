@@ -66,7 +66,9 @@ fn a_panicking_work_drops_its_continuation_and_the_runtime_lives() {
         .recv_timeout(PATIENCE)
         .expect("the continuation was dropped");
     runtime.dispatch(Event::Activated { id: ping });
-    let batch = shown.recv_timeout(PATIENCE).expect("the runtime is still alive");
+    let batch = shown
+        .recv_timeout(PATIENCE)
+        .expect("the runtime is still alive");
     assert_eq!(
         batch.ops,
         [Op::Set {

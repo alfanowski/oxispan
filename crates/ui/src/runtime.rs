@@ -173,14 +173,16 @@ pub fn spawn<T: Send + 'static>(
     });
     thread::Builder::new()
         .name("ferrux work".into())
-        .spawn(move || match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
-            Ok(result) => {
-                let _ = outbox.send(Message::Done(number, Box::new(result)));
-            }
-            Err(payload) => {
-                let _ = outbox.send(Message::Lost(number));
-                std::panic::resume_unwind(payload);
-            }
-        })
+        .spawn(
+            move || match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+                Ok(result) => {
+                    let _ = outbox.send(Message::Done(number, Box::new(result)));
+                }
+                Err(payload) => {
+                    let _ = outbox.send(Message::Lost(number));
+                    std::panic::resume_unwind(payload);
+                }
+            },
+        )
         .expect("the system can start a thread");
 }

@@ -90,14 +90,14 @@ fn a_drawing_drops_a_write_older_than_its_last_stroke() {
             ],
         ))
         .expect("a drawing");
-    for stroke in 1_u64..=4 {
-        let event = screen.type_drawing(id, &[stroke as u8]);
+    for stroke in 1_u8..=4 {
+        let event = screen.type_drawing(id, &[stroke]);
         assert_eq!(
             event,
             Event::Drawn {
                 id,
-                drawing: vec![stroke as u8],
-                revision: stroke,
+                drawing: vec![stroke],
+                revision: u64::from(stroke),
             }
         );
     }

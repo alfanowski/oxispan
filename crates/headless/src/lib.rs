@@ -252,11 +252,13 @@ impl Headless {
         view.revision += 1;
         let revision = view.revision;
         let value = drawing.to_vec();
-        view.props
-            .insert(PropKey::Drawing, Prop::Drawing {
+        view.props.insert(
+            PropKey::Drawing,
+            Prop::Drawing {
                 value: value.clone(),
                 revision,
-            });
+            },
+        );
         Event::Drawn {
             id: canvas,
             drawing: value,

@@ -62,7 +62,10 @@ fn a_slider_ignores_a_slid_amount_outside_its_range() {
     let id = device.find(Kind::Slider, "Volume");
     for bad in [-0.5, 1.5, 50.0] {
         assert_eq!(device.send(&Event::Slid { id, amount: bad }), []);
-        assert_eq!(volume.get(), 0.5, "{bad} is not on the slider");
+        assert!(
+            (volume.get() - 0.5).abs() < f64::EPSILON,
+            "{bad} is not on the slider"
+        );
     }
 }
 
@@ -165,4 +168,3 @@ fn tabs_open_from_either_side() {
     let prop = Prop::Selected(0);
     assert_eq!(device.turn(), [Op::Set { id, prop }]);
 }
-

@@ -132,7 +132,8 @@ fn trigger_app(
 }
 
 fn scratch(name: &str) -> File {
-    let directory = std::env::temp_dir().join(format!("ferrux-runtime-{}-{name}", std::process::id()));
+    let directory =
+        std::env::temp_dir().join(format!("ferrux-runtime-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a scratch directory");
     let path = directory.join(name);
     std::fs::write(&path, "hello").expect("a scratch file");
@@ -167,7 +168,10 @@ fn an_answer_after_an_event_removed_the_page_is_discarded() {
     runtime.dispatch(Event::Activated { id: work });
     shown.recv_timeout(PATIENCE).expect("the turn after Work");
     assert_eq!(seen.load(Ordering::SeqCst), 0, "the callback must not run");
-    assert!(!Path::new(&file.path).exists(), "the answer's file is deleted");
+    assert!(
+        !Path::new(&file.path).exists(),
+        "the answer's file is deleted"
+    );
     clean_up(&file);
 }
 
@@ -183,20 +187,28 @@ fn an_answer_after_spawn_removed_the_page_is_discarded() {
                 Arc::clone(&trigger.ask),
                 trigger.file.clone(),
             );
-            spawn(move || (), move |()| {
-                let ask = ask.lock().unwrap().expect("the ask id");
-                path.set(Vec::new());
-                runtime.dispatch(Event::Answered {
-                    id: ask,
-                    answer: Answer::Files(vec![file.clone()]),
-                });
-            });
+            spawn(
+                move || (),
+                move |()| {
+                    let ask = ask.lock().unwrap().expect("the ask id");
+                    path.set(Vec::new());
+                    runtime.dispatch(Event::Answered {
+                        id: ask,
+                        answer: Answer::Files(vec![file.clone()]),
+                    });
+                },
+            );
         })
     });
     runtime.dispatch(Event::Activated { id: work });
-    shown.recv_timeout(PATIENCE).expect("the turn after the work");
+    shown
+        .recv_timeout(PATIENCE)
+        .expect("the turn after the work");
     assert_eq!(seen.load(Ordering::SeqCst), 0, "the callback must not run");
-    assert!(!Path::new(&file.path).exists(), "the answer's file is deleted");
+    assert!(
+        !Path::new(&file.path).exists(),
+        "the answer's file is deleted"
+    );
     clean_up(&file);
 }
 
