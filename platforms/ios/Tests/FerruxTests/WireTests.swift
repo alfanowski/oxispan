@@ -11,7 +11,8 @@ final class WireTests: XCTestCase {
         for key in PropKey.allCases {
             let batch = try decode(batchBytes([setOp(key, payload(for: key))]))
             XCTAssertEqual(batch.ops.count, 1, "\(key)")
-            var props = Props()
+            var props = expected
+            reset(&props, key)
             apply(try XCTUnwrap(batch.ops.first), to: &props)
             XCTAssertEqual(props, expected, "\(key)")
         }
@@ -269,33 +270,48 @@ final class WireTests: XCTestCase {
 
     private func cleared(_ full: Props, _ key: PropKey) -> Props {
         var props = full
-        switch key {
-        case .detail: props.detail = nil
-        case .symbol: props.symbol = nil
-        case .opens: props.opens = Props().opens
-        case .selected: props.selected = nil
-        case .amount: props.amount = Props().amount
-        case .source: props.source = nil
-        case .badge: props.badge = nil
-        case .refreshing: props.refreshing = nil
-        case .tip: props.tip = nil
-        case .span: props.span = nil
-        case .period: props.period = nil
-        case .marked: props.marked = []
-        case .color: props.color = nil
-        case .font: props.font = ""
-        case .chosen: props.chosen = []
-        case .tokens: props.tokens = []
-        case .request: props.request = nil
-        case .address: props.address = nil
-        case .hosts: props.hosts = []
-        case .persistent: props.persistent = false
-        case .playing: props.playing = false
-        case .coordinate: props.coordinate = nil
-        case .drawing: props.drawing = nil
-        case .title, .role, .enabled, .purpose, .text, .on, .options, .moment, .range, .component, .data:
-            XCTFail("\(key) cannot be cleared")
-        }
+        reset(&props, key)
         return props
+    }
+
+    /// Returns one field to what `Props()` says before the property is set.
+    private func reset(_ props: inout Props, _ key: PropKey) {
+        let blank = Props()
+        switch key {
+        case .title: props.title = blank.title
+        case .detail: props.detail = blank.detail
+        case .symbol: props.symbol = blank.symbol
+        case .role: props.role = blank.role
+        case .enabled: props.enabled = blank.enabled
+        case .opens: props.opens = blank.opens
+        case .purpose: props.purpose = blank.purpose
+        case .text: props.text = blank.text
+        case .on: props.on = blank.on
+        case .options: props.options = blank.options
+        case .selected: props.selected = blank.selected
+        case .moment: props.moment = blank.moment
+        case .range: props.range = blank.range
+        case .amount: props.amount = blank.amount
+        case .source: props.source = blank.source
+        case .badge: props.badge = blank.badge
+        case .refreshing: props.refreshing = blank.refreshing
+        case .tip: props.tip = blank.tip
+        case .span: props.span = blank.span
+        case .period: props.period = blank.period
+        case .marked: props.marked = blank.marked
+        case .color: props.color = blank.color
+        case .font: props.font = blank.font
+        case .chosen: props.chosen = blank.chosen
+        case .tokens: props.tokens = blank.tokens
+        case .request: props.request = blank.request
+        case .address: props.address = blank.address
+        case .hosts: props.hosts = blank.hosts
+        case .persistent: props.persistent = blank.persistent
+        case .playing: props.playing = blank.playing
+        case .coordinate: props.coordinate = blank.coordinate
+        case .drawing: props.drawing = blank.drawing
+        case .component: props.component = blank.component
+        case .data: props.data = blank.data
+        }
     }
 }

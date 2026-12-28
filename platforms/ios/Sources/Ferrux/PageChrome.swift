@@ -158,7 +158,15 @@ final class PageChrome: NSObject {
                 }
                 return
             }
-            if sheet.isBeingPresented || sheet.isBeingDismissed { return }
+            if sheet.isBeingPresented { return }
+            if sheet.isBeingDismissed {
+                if let transition = sheet.transitionCoordinator {
+                    transition.animate(alongsideTransition: nil) { [weak self] _ in self?.reconcileSheet() }
+                } else {
+                    DispatchQueue.main.async { [weak self] in self?.reconcileSheet() }
+                }
+                return
+            }
             self.sheet = nil
             if sheet.presentingViewController != nil {
                 sheet.dismiss(animated: true) { [weak self] in self?.reconcileSheet() }
