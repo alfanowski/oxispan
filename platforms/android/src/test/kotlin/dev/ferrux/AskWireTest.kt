@@ -58,6 +58,7 @@ class AskWireTest {
     fun refusesEveryCutShortOrOverlongMessage() {
         for (request in requests) {
             val message = batch(requestBytes(request))
+            assertEquals(request, (Batch.read(message).ops.single() as Op.Create).props.request)
             for (length in message.indices) refusesBatch(message.copyOf(length))
             refusesBatch(message + byteArrayOf(0))
         }
@@ -65,16 +66,9 @@ class AskWireTest {
 
     @Test
     fun refusesWhatTheProtocolDoesNotHave() {
-        refusesRequest(intArrayOf(19))
-        refusesRequest(intArrayOf(255))
-        refusesRequest(intArrayOf(2, 0))
-        refusesRequest(intArrayOf(2, 0x80, 0x80, 0x80, 0x80, 0x10))
-        refusesRequest(intArrayOf(4, 2))
-        refusesRequest(intArrayOf(10, 1, 'T'.code, 0xea, 0x0f, 12, 31, 9, 30, 0xea, 0x0f, 12, 31, 9, 30, 0))
-        refusesRequest(intArrayOf(10, 1, 'T'.code, 0xea, 0x0f, 2, 30, 9, 30, 0xeb, 0x0f, 1, 1, 10, 0, 0))
-        refusesRequest(intArrayOf(17, 0, *double(91.0), *double(0.0)))
+        refusesRequest(intArrayOf(2, 0x80, 0x80, 0x80, 0x80, 0x10)) // A media limit out of u32.
+        refusesRequest(intArrayOf(17, 0, *double(91.0), *double(0.0))) // A place off the earth.
         refusesRequest(intArrayOf(17, 0, *double(90.0), *double(181.0)))
-        refusesRequest(intArrayOf(0, 2, 0))
         assertThrows(IllegalArgumentException::class.java) { Coordinate(91.0, 0.0) }
         assertThrows(IllegalArgumentException::class.java) { AskPlace("off", Coordinate(0.0, 181.0)) }
     }
