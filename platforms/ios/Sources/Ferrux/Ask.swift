@@ -2,7 +2,7 @@ import UIKit
 import os
 
 /// Why the system did not do what was asked. Tags match `Refusal` on the wire.
-package enum Refusal: UInt8, Sendable {
+package enum Refusal: UInt8, CaseIterable, Sendable {
     case denied = 0
     case unavailable = 1
     case failed = 2
