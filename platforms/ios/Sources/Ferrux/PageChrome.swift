@@ -8,7 +8,6 @@ final class PageChrome: NSObject {
     private unowned let renderer: Renderer
     private weak var host: UIViewController?
     private var sheet: SheetController?
-    private var isChangingSheet = false
     /// The sheet the user has dismissed, until the core removes it.
     private var left: NodeId?
     private var noticeController: NoticeController?
@@ -68,7 +67,9 @@ final class PageChrome: NSObject {
             self.renderer.perform(node, from: host, source: item)
         }) {
             item.customView = control
+            item.isEnabled = props.enabled
             item.accessibilityLabel = props.title
+            item.accessibilityHint = props.tip
             return item
         }
         item.title = props.title
@@ -82,7 +83,7 @@ final class PageChrome: NSObject {
             item.primaryAction = UIAction(
                 title: props.title,
                 image: props.symbol?.image,
-                attributes: props.enabled ? [] : [.disabled]
+                attributes: renderer.actionAttributes(props)
             ) { [weak self, weak host, weak node, weak item] _ in
                 guard let self, let host, let node else { return }
                 self.renderer.perform(node, from: host, source: item) { [weak item, weak node] _ in
@@ -143,32 +144,48 @@ final class PageChrome: NSObject {
     // MARK: Sheet
 
     func reconcileSheet() {
-        guard let host, host.viewIfLoaded?.window != nil, !isChangingSheet else { return }
+        guard let host, host.viewIfLoaded?.window != nil else { return }
         let wanted = Array(node.children).last { $0.kind == .sheet }
         if wanted?.id != left { left = nil }
         let target = wanted?.id == left ? nil : wanted
-        guard target !== sheet?.node else { return }
 
-        isChangingSheet = true
-        let done = { [weak self] in
-            self?.isChangingSheet = false
-            self?.reconcileSheet()
-        }
         if let sheet {
+            if target === sheet.node {
+                // UIKit refused a presentation, leaving nothing to wait for.
+                if sheet.presentingViewController == nil, !sheet.isBeingPresented, !sheet.isBeingDismissed {
+                    self.sheet = nil
+                    reconcileSheet()
+                }
+                return
+            }
+            if sheet.isBeingPresented { return }
+            if sheet.isBeingDismissed {
+                if let transition = sheet.transitionCoordinator {
+                    transition.animate(alongsideTransition: nil) { [weak self] _ in self?.reconcileSheet() }
+                } else {
+                    DispatchQueue.main.async { [weak self] in self?.reconcileSheet() }
+                }
+                return
+            }
             self.sheet = nil
-            sheet.dismiss(animated: true, completion: done)
-        } else if let target {
-            let next = SheetController(target, renderer: renderer) { [weak self] in self?.sheetLeft(target.id) }
-            sheet = next
-            host.present(next, animated: true, completion: done)
-        } else {
-            isChangingSheet = false
+            if sheet.presentingViewController != nil {
+                sheet.dismiss(animated: true) { [weak self] in self?.reconcileSheet() }
+            } else {
+                reconcileSheet()
+            }
+            return
         }
+
+        guard let target, host.presentedViewController == nil else { return }
+        let next = SheetController(target, renderer: renderer) { [weak self] in self?.sheetLeft(target.id) }
+        sheet = next
+        host.present(next, animated: true) { [weak self] in self?.reconcileSheet() }
     }
 
     private func sheetLeft(_ id: NodeId) {
         (sheet, left) = (nil, id)
         renderer.send(.left(id))
+        reconcileSheet()
     }
 
     // MARK: Search

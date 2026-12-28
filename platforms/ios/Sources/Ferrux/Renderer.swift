@@ -24,6 +24,11 @@ final class Renderer: Owner {
 
     func node(_ id: NodeId) -> Node? { tree[id] }
 
+    /// Closes any ask whose node was removed, so its screen goes and it answers once.
+    func forgotten(_ id: NodeId) {
+        asks[id]?.cancel()
+    }
+
     /// The view content of a word an optional module draws.
     func content(for node: Node) -> any ViewContent {
         registry.content(for: node)
@@ -71,19 +76,29 @@ final class Renderer: Owner {
         source: (any UIPopoverPresentationControllerSourceItem)?,
         completion: ((Bool) -> Void)? = nil
     ) {
+        guard action.props.enabled else { return completion?(false) ?? () }
+        let actionId = action.id
         let ask = action.child(.ask)
         // Its screen is open already.
         if let ask, asks[ask.id] != nil { return completion?(false) ?? () }
-        let run = { [weak self, weak controller, weak action] in
-            guard let self, let action else { return }
+        let page = pageScreen(from: controller) ?? pageScreen(from: action.controller)
+        let reconcile: @MainActor () -> Void = { [weak self, weak controller] in
+            if let page { page.reconcileSheet() }
+            else if let self { self.reconcileSheet(from: controller) }
+        }
+        let finish: @MainActor (Bool) -> Void = { performed in
+            completion?(performed)
+            reconcile()
+        }
+        let run: @MainActor () -> Void = { [weak self, weak controller] in
+            guard let self, self.node(actionId) === action else { return finish(false) }
             if let ask {
-                open(ask, from: controller, source: source)
-            } else if action.kind == .action, action.props.on != nil {
-                toggle(action)
-            } else {
-                send(.activated(action.id))
+                guard self.node(ask.id) === ask, self.asks[ask.id] == nil else { return finish(false) }
+                self.open(ask, from: controller ?? page, source: source, page: page)
+            } else if !self.fire(action) {
+                return finish(false)
             }
-            completion?(true)
+            finish(true)
         }
         guard let question = action.child(.confirm) else { return run() }
         let alert = UIAlertController(
@@ -92,29 +107,84 @@ final class Renderer: Owner {
             preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in run() })
-        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { _ in completion?(false) })
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak self, weak controller, weak alert] _ in
+            let ready: Bool
+            if let self {
+                if let ask {
+                    ready = self.node(actionId) === action && self.node(ask.id) === ask
+                } else {
+                    ready = self.fire(action)
+                }
+            } else {
+                ready = false
+            }
+            afterGone(alert) {
+                guard let self, ready, self.node(actionId) === action else {
+                    return finish(false)
+                }
+                if let ask {
+                    guard self.node(ask.id) === ask, self.asks[ask.id] == nil else { return finish(false) }
+                    self.open(ask, from: controller ?? page, source: source, page: page)
+                }
+                finish(true)
+            }
+        })
+        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { [weak alert] _ in
+            completion?(false)
+            afterGone(alert, then: reconcile)
+        })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
+    }
+
+    /// Performs an action that does not present anything, if its node is still there.
+    private func fire(_ action: Node) -> Bool {
+        guard node(action.id) === action else { return false }
+        if action.kind == .action, action.props.on != nil {
+            toggle(action)
+        } else {
+            send(.activated(action.id))
+        }
+        return true
+    }
+
+    /// Asks the page that owns `controller` whether a sheet can present now.
+    private func pageScreen(from controller: UIViewController?) -> (any PageScreen)? {
+        var current = controller
+        while let candidate = current {
+            if let page = candidate as? any PageScreen { return page }
+            current = candidate.parent
+        }
+        return nil
+    }
+
+    private func reconcileSheet(from controller: UIViewController?) {
+        pageScreen(from: controller)?.reconcileSheet()
     }
 
     /// Shows the system screen that `ask` wants, and answers on its node.
     private func open(
         _ ask: Node,
         from controller: UIViewController?,
-        source: (any UIPopoverPresentationControllerSourceItem)?
+        source: (any UIPopoverPresentationControllerSourceItem)?,
+        page: (any PageScreen)?
     ) {
         let id = ask.id
+        let page = page ?? pageScreen(from: controller)
         guard let request = ask.props.request, let controller, let screen = registry.screen(for: request) else {
-            return send(.answered(id, .refused(.unavailable)))
+            send(.answered(id, .refused(.unavailable)))
+            page?.reconcileSheet()
+            return
         }
-        let session = AskSession(request, source: source) { [weak self] answer in
+        let session = AskSession(request, source: source) { [weak self, weak controller] answer in
             guard let self else {
                 AskFiles.discard(answer)
+                page?.reconcileSheet()
                 return
             }
             asks[id] = nil
             send(.answered(id, answer))
+            if let page { page.reconcileSheet() } else { reconcileSheet(from: controller) }
         }
         asks[id] = session
         screen(session, controller)
@@ -123,8 +193,13 @@ final class Renderer: Owner {
     /// The system control for an asking action, when its handler requires
     /// one of its own, such as the Apple sign-in button.
     func askControl(for action: Node, run: @escaping @MainActor () -> Void) -> UIControl? {
-        guard let ask = action.child(.ask), let request = ask.props.request else { return nil }
-        return registry.control(for: request, run: run)
+        guard let ask = action.child(.ask), let request = ask.props.request,
+              let control = registry.control(for: request, run: run)
+        else { return nil }
+        control.isEnabled = action.props.enabled
+        control.accessibilityHint = action.props.tip
+        control.toolTip = action.props.tip
+        return control
     }
 
     /// Flips a toggle action and tells the core.
@@ -134,17 +209,26 @@ final class Renderer: Owner {
         send(.toggled(node.id, on))
     }
 
+    /// The attributes every action's `UIAction` carries, from the same props.
+    func actionAttributes(_ props: Props) -> UIMenuElement.Attributes {
+        var attributes: UIMenuElement.Attributes = []
+        if !props.enabled { attributes.insert(.disabled) }
+        if props.role == .destructive { attributes.insert(.destructive) }
+        return attributes
+    }
+
     /// The system's own form of `node`, an action or a menu.
     func element(for node: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> UIMenuElement {
         let (props, image) = (node.props, node.props.symbol?.image)
         if node.kind == .menu {
             return UIMenu(title: props.title, image: image, children: elements(of: node, in: controller, source: source))
         }
+        let element: UIAction
         if node.kind == .action, props.on != nil {
-            return UIAction(
+            element = UIAction(
                 title: props.title,
                 image: image,
-                attributes: props.enabled ? [] : [.disabled],
+                attributes: actionAttributes(props),
                 state: props.on == true ? .on : .off
             ) { [weak self, weak controller, weak node] action in
                 guard let self, let controller, let node else { return }
@@ -153,14 +237,15 @@ final class Renderer: Owner {
                     action.state = node.props.on == true ? .on : .off
                 }
             }
-        }
-        let element = UIAction(
-            title: props.title,
-            image: image,
-            attributes: [props.enabled ? [] : .disabled, props.role == .destructive ? .destructive : []]
-        ) { [weak self, weak controller, weak node] _ in
-            guard let self, let controller, let node else { return }
-            perform(node, from: controller, source: source())
+        } else {
+            element = UIAction(
+                title: props.title,
+                image: image,
+                attributes: actionAttributes(props)
+            ) { [weak self, weak controller, weak node] _ in
+                guard let self, let controller, let node else { return }
+                perform(node, from: controller, source: source())
+            }
         }
         element.accessibilityHint = props.tip
         return element

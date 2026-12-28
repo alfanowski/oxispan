@@ -217,6 +217,19 @@ final class NavigationRuleTests: XCTestCase {
                 ]
             ),
             (
+                "an intermediate redirect host does not stay inside",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .decide("https://hop.example/", isLink: false, .allow),
+                    .decide("https://final.example/", isLink: false, .allow),
+                    .settle,
+                    .decide("https://hop.example/next", isLink: true, .openInBrowser),
+                    .decide("https://final.example/next", isLink: true, .allow),
+                ]
+            ),
+            (
                 "an outside link followed during the address load opens in the browser",
                 "https://example.com",
                 [],
@@ -283,6 +296,40 @@ final class NavigationRuleTests: XCTestCase {
         XCTAssertEqual(
             rule.decide(url: URL(string: "https://docs.example.com/a"), frame: .main, isLink: true),
             .allow
+        )
+    }
+
+    func testAddressTrustEndsAtCommit() {
+        var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
+        rule.loadAddress()
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: false),
+            .allow
+        )
+        rule.settle()
+        XCTAssertFalse(rule.isLoadingAddress)
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://other.example/"), frame: .main, isLink: false),
+            .cancel
+        )
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/next"), frame: .main, isLink: false),
+            .allow
+        )
+    }
+
+    func testAddressLoadLeftBeforeCommitDoesNotJoinItsHost() {
+        var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
+        rule.loadAddress()
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: false),
+            .allow
+        )
+        rule.abandon()
+        XCTAssertFalse(rule.isLoadingAddress)
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/next"), frame: .main, isLink: true),
+            .openInBrowser
         )
     }
 

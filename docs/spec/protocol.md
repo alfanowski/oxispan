@@ -299,10 +299,10 @@ and logs why once, when Google Play services or the app's Maps API key is missin
 | Text | Length in bytes, then UTF-8 |
 | Boolean | One byte, `0` or `1` |
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
-| Date | `0`, year, month, day; always Gregorian |
-| Time | `1`, hour, minute |
+| Date | Year, month, day; always Gregorian |
+| Time | Hour, minute |
 | Moment | `0`, date; or `1`, time |
-| DateTime | Date, then time |
+| DateTime | Date, then time, with no other tag |
 | Drawing | Length in bytes, then the bytes |
 | Colour | Red, green, blue bytes, in sRGB |
 | Text, index or day list | Count, then each item |

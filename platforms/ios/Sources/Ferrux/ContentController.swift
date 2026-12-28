@@ -4,6 +4,7 @@ import UIKit
 @MainActor
 protocol PageScreen: UIViewController, Owner {
     var node: Node { get }
+    func reconcileSheet()
 }
 
 /// The controller for a page: a collection, or the one view that fills it.
@@ -57,6 +58,10 @@ final class ContentController: UIViewController, PageScreen {
         }
         chrome.reconcileSheet()
         chrome.reconcileNotice()
+    }
+
+    func reconcileSheet() {
+        chrome.reconcileSheet()
     }
 
     private func show() {
