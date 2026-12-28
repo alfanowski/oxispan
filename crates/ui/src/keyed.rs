@@ -5,7 +5,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use ferrux_core::untracked;
-use ferrux_protocol::{Coordinate, NodeId, Op, Prop, PropKey, Source, Symbol};
+use ferrux_protocol::NodeId;
 
 use crate::host::{Host, Mounted};
 use crate::order::staying;
@@ -16,7 +16,7 @@ pub(crate) trait Value {
     /// Creates the child node for this value.
     fn mount(&self, host: &Rc<Host>) -> Mounted;
     /// Turns `node`, which shows `previous`, into this value.
-    fn update(&self, node: &mut Mounted, previous: &Self);
+    fn update(&self, node: &mut Mounted, previous: Self);
 }
 
 /// The children of a keyed collection, matched by key.
@@ -157,69 +157,8 @@ where
 {
     if entry.item != *item {
         let value = untracked(|| build(item));
-        value.update(&mut entry.node, &entry.value);
-        entry.value = value;
+        let previous = std::mem::replace(&mut entry.value, value);
+        entry.value.update(&mut entry.node, previous);
         entry.item = item.clone();
-    }
-}
-
-/// One property of a value, borrowed so that comparing costs no clone.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Property<'a> {
-    Title(&'a str),
-    Detail(&'a str),
-    Symbol(Symbol),
-    Source(&'a Source),
-    Badge(u32),
-    Opens(bool),
-    Coordinate(Coordinate),
-}
-
-impl Property<'_> {
-    fn key(&self) -> PropKey {
-        match self {
-            Self::Title(_) => PropKey::Title,
-            Self::Detail(_) => PropKey::Detail,
-            Self::Symbol(_) => PropKey::Symbol,
-            Self::Source(_) => PropKey::Source,
-            Self::Badge(_) => PropKey::Badge,
-            Self::Opens(_) => PropKey::Opens,
-            Self::Coordinate(_) => PropKey::Coordinate,
-        }
-    }
-
-    pub(crate) fn into_prop(self) -> Prop {
-        match self {
-            Self::Title(title) => Prop::Title(title.to_owned()),
-            Self::Detail(detail) => Prop::Detail(detail.to_owned()),
-            Self::Symbol(symbol) => Prop::Symbol(symbol),
-            Self::Source(source) => Prop::Source(source.clone()),
-            Self::Badge(count) => Prop::Badge(count),
-            Self::Opens(opens) => Prop::Opens(opens),
-            Self::Coordinate(coordinate) => Prop::Coordinate(coordinate),
-        }
-    }
-}
-
-/// Makes `node` say `current`, in place of the properties in `previous`.
-///
-/// A property that disappeared is cleared, and only the properties that
-/// differ are sent, cloning only those. A node has a bounded number of
-/// properties, so the pair of scans is a constant per changed node.
-pub(crate) fn update_props<'a>(
-    node: &Mounted,
-    previous: &(impl Iterator<Item = Property<'a>> + Clone),
-    current: impl Iterator<Item = Property<'a>> + Clone,
-) {
-    for prop in previous.clone() {
-        let key = prop.key();
-        if current.clone().all(|new| new.key() != key) {
-            node.host().push(Op::Clear { id: node.id, key });
-        }
-    }
-    for prop in current {
-        if !previous.clone().any(|old| old == prop) {
-            node.set(prop.into_prop());
-        }
     }
 }

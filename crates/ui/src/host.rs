@@ -84,6 +84,30 @@ impl Mounted {
         self.host.push(Op::Set { id: self.id, prop });
     }
 
+    /// Keeps `prop` equal to `current`, knowing what `previous` said.
+    ///
+    /// On mount `previous` is `None`; on update only what differs is sent.
+    /// A value that became `None` clears its key. Nothing is cloned unless it
+    /// is sent: clearing moves the old value into `prop` to learn its key.
+    pub(crate) fn say<'a, T>(
+        &self,
+        previous: Option<T>,
+        current: impl Into<Option<&'a T>>,
+        prop: impl FnOnce(T) -> Prop,
+    ) where
+        T: Clone + PartialEq + 'a,
+    {
+        match (previous, current.into()) {
+            (Some(old), Some(new)) if old == *new => {}
+            (_, Some(new)) => self.set(prop(new.clone())),
+            (Some(old), None) => self.host.push(Op::Clear {
+                id: self.id,
+                key: prop(old).key(),
+            }),
+            (None, None) => {}
+        }
+    }
+
     /// Keeps a property equal to `value`.
     pub(crate) fn bind<T>(&mut self, value: &Dynamic<T>, prop: fn(T) -> Prop)
     where
