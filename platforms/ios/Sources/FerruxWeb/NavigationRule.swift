@@ -65,6 +65,17 @@ package struct WebNavigationRule: Equatable {
         reached = nil
     }
 
+    /// Whether `url` is an http(s) address with a host.
+    package static func isWebAddress(_ url: URL?) -> Bool { webHost(url) != nil }
+
+    private static func webHost(_ url: URL?) -> String? {
+        guard let url,
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(), !host.isEmpty
+        else { return nil }
+        return host
+    }
+
     private func contains(_ host: String) -> Bool {
         hosts.contains(host) || joined.contains(host) || addressHost == host
     }
@@ -72,10 +83,7 @@ package struct WebNavigationRule: Equatable {
     package mutating func decide(url: URL?, frame: WebFrame, isLink: Bool) -> WebDecision {
         guard let url else { return .cancel }
         if frame == .subframe { return .allow }
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
-            return .cancel
-        }
-        guard let host = url.host?.lowercased(), !host.isEmpty else { return .cancel }
+        guard let host = Self.webHost(url) else { return .cancel }
         if loadingAddress, frame == .main, !isLink {
             reached = host
             return .allow

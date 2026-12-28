@@ -86,7 +86,9 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var badAddress: String { URLError(.badURL).localizedDescription }
 
     private func loadTarget() {
-        guard let target else {
+        guard let target, WebNavigationRule.isWebAddress(target) else {
+            webView.stopLoading()
+            rule.settle()
             showFailure(badAddress)
             return
         }
@@ -118,9 +120,15 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     private func failed(_ error: Error) {
         let error = error as NSError
-        if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled { return }
-        // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
-        if error.domain == "WebKitErrorDomain", error.code == 102 { return }
+        let cancelled = (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
+            // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
+            || (error.domain == "WebKitErrorDomain" && error.code == 102)
+        if cancelled {
+            guard rule.isLoadingAddress else { return }
+            rule.settle()
+            showFailure(badAddress)
+            return
+        }
         rule.settle()
         showFailure(error.localizedDescription)
     }
