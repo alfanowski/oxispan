@@ -1,5 +1,7 @@
 //! The shapes and values that `kept!` writes and reads.
 
+use std::any::TypeId;
+
 use ferrux_protocol::{Color, Coordinate, Date, DateTime, Moment, Time};
 
 use crate::fingerprint::Hash;
@@ -10,7 +12,7 @@ pub(crate) const MAX_DEPTH: usize = 128;
 #[doc(hidden)]
 pub struct Shape {
     hash: Hash,
-    open: Vec<&'static str>,
+    open: Vec<TypeId>,
 }
 
 impl Shape {
@@ -31,14 +33,17 @@ impl Shape {
         self.hash = self.hash.byte(tag).name(text);
     }
 
-    /// Describes a user-defined type; a type containing itself ends as its name.
-    pub fn user(&mut self, name: &'static str, body: impl FnOnce(&mut Self)) {
-        if self.open.contains(&name) {
-            self.token(3, name);
+    /// Describes a user-defined type; a type containing itself ends with how
+    /// many levels up the open type it repeats.
+    pub fn user<T: 'static>(&mut self, name: &'static str, body: impl FnOnce(&mut Self)) {
+        let id = TypeId::of::<T>();
+        if let Some(index) = self.open.iter().rposition(|open| *open == id) {
+            let up = self.open.len() - index;
+            self.hash = self.hash.byte(3).bytes(&(up as u64).to_le_bytes());
             return;
         }
         self.token(1, name);
-        self.open.push(name);
+        self.open.push(id);
         body(self);
         self.open.pop();
         self.token(2, "");
@@ -396,7 +401,7 @@ macro_rules! from_fields {
             }
 
             fn shape(shape: &mut Shape) {
-                shape.user($name, |shape| {
+                shape.user::<$type>($name, |shape| {
                     $( shape.field($field); <$fty as Kept>::shape(shape); )+
                 });
             }
@@ -463,7 +468,7 @@ impl Kept for Moment {
     }
 
     fn shape(shape: &mut Shape) {
-        shape.user("Moment", |shape| {
+        shape.user::<Self>("Moment", |shape| {
             shape.variant("Date");
             Date::shape(shape);
             shape.variant("Time");

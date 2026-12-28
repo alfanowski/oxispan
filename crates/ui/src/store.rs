@@ -46,14 +46,20 @@ enum Value {
     Waiting(RawEntry),
 }
 
+enum State {
+    Idle,
+    Live,
+    Closing,
+}
+
 struct Store {
-    live: bool,
+    state: State,
     values: BTreeMap<String, Value>,
 }
 
 thread_local! {
     static STORE: RefCell<Store> = const { RefCell::new(Store {
-        live: false,
+        state: State::Idle,
         values: BTreeMap::new(),
     }) };
     static RESTORE: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
@@ -67,12 +73,20 @@ pub(crate) fn restore_next(bytes: Vec<u8>) {
 /// Owns the store for the life of one [`App`](crate::App).
 pub(crate) struct Guard;
 
+struct Reopen;
+
+impl Drop for Reopen {
+    fn drop(&mut self) {
+        STORE.with_borrow_mut(|store| store.state = State::Idle);
+    }
+}
+
 impl Guard {
     pub(crate) fn start(bytes: Option<&[u8]>) -> Self {
         let from_runtime = RESTORE.with_borrow_mut(Option::take);
-        let bytes = bytes.map(<[u8]>::to_vec).or(from_runtime);
+        let bytes = bytes.or(from_runtime.as_deref());
         STORE.with_borrow_mut(|store| {
-            if store.live {
+            if !matches!(store.state, State::Idle) {
                 std::panic::panic_any(
                     "an App is already running on this thread; drop it before launching another"
                         .to_owned(),
@@ -84,18 +98,11 @@ impl Guard {
                         .to_owned(),
                 );
             }
-            store.values.clear();
-            store.live = true;
+            store.state = State::Live;
         });
         if let Some(bytes) = bytes {
-            let entries = decode(&bytes).unwrap_or_default();
-            let old = STORE.with_borrow_mut(|store| {
-                let values = entries
-                    .into_iter()
-                    .map(|(name, raw)| (name, Value::Waiting(raw)))
-                    .collect();
-                std::mem::replace(&mut store.values, values)
-            });
+            let values = decode(bytes).unwrap_or_default();
+            let old = STORE.with_borrow_mut(|store| std::mem::replace(&mut store.values, values));
             drop(old);
         }
         Self
@@ -105,9 +112,10 @@ impl Guard {
 impl Drop for Guard {
     fn drop(&mut self) {
         let old = STORE.with_borrow_mut(|store| {
-            store.live = false;
+            store.state = State::Closing;
             std::mem::take(&mut store.values)
         });
+        let _reopen = Reopen;
         drop(old);
     }
 }
@@ -151,6 +159,10 @@ pub fn kept<T: Kept>(name: &str, initial: T) -> Signal<T> {
     if let Some(signal) = existing {
         return signal;
     }
+    let closing = STORE.with_borrow(|store| matches!(store.state, State::Closing));
+    if closing {
+        return Signal::new(initial);
+    }
     let waiting = STORE.with_borrow_mut(|store| {
         if !matches!(store.values.get(name), Some(Value::Waiting(_))) {
             return None;
@@ -161,22 +173,21 @@ pub fn kept<T: Kept>(name: &str, initial: T) -> Signal<T> {
         }
     });
     let shape = shape_of::<T>();
-    let mut value = initial;
-    if let Some(raw) = waiting {
-        if raw.shape == shape {
-            let mut input = Input::new(&raw.value);
-            if let Some(decoded) = T::read(&mut input)
-                && input.is_empty()
-            {
-                value = decoded;
-            }
-        } else {
+    let restored = waiting.and_then(|raw| {
+        if raw.shape != shape {
             #[cfg(debug_assertions)]
             eprintln!("kept({name:?}) was dropped: its shape changed");
+            return None;
         }
-    }
+        let mut input = Input::new(&raw.value);
+        T::read(&mut input).filter(|_| input.is_empty())
+    });
+    let (value, unused) = match restored {
+        Some(value) => (value, Some(initial)),
+        None => (initial, None),
+    };
     let signal = Signal::new(value);
-    STORE.with_borrow_mut(|store| {
+    let replaced = STORE.with_borrow_mut(|store| {
         store.values.insert(
             name.to_owned(),
             Value::Live(Stored {
@@ -184,8 +195,10 @@ pub fn kept<T: Kept>(name: &str, initial: T) -> Signal<T> {
                 type_name: type_name::<T>(),
                 signal: Box::new(signal.clone()),
             }),
-        );
+        )
     });
+    drop(replaced);
+    drop(unused);
     signal
 }
 
@@ -195,13 +208,18 @@ pub fn forget(name: &str) {
     drop(removed);
 }
 
-fn write_entry(out: &mut Vec<u8>, name: &str, shape: u64, value: &[u8]) {
+fn begin_entry(out: &mut Vec<u8>, name: &str, shape: u64) -> (usize, usize) {
     write_len_bytes(out, name.len());
     out.extend_from_slice(name.as_bytes());
     out.extend_from_slice(&shape.to_le_bytes());
-    let length = u64::try_from(value.len()).expect("a value fits in 64 bits");
-    out.extend_from_slice(&length.to_le_bytes());
-    out.extend_from_slice(value);
+    let length_at = out.len();
+    out.extend_from_slice(&0_u64.to_le_bytes());
+    (length_at, out.len())
+}
+
+fn finish_entry(out: &mut [u8], length_at: usize, value_start: usize) {
+    let length = u64::try_from(out.len() - value_start).expect("a value fits in 64 bits");
+    out[length_at..length_at + 8].copy_from_slice(&length.to_le_bytes());
 }
 
 /// Writes every live and waiting value, sealed as one message.
@@ -210,35 +228,33 @@ pub(crate) fn snapshot() -> Vec<u8> {
         let mut out = Vec::from(MAGIC.as_slice());
         out.push(VERSION);
         for (name, entry) in &store.values {
-            match entry {
+            let shape = match entry {
+                Value::Live(stored) => stored.shape,
+                Value::Waiting(raw) => raw.shape,
+            };
+            let start = out.len();
+            let (length_at, value_start) = begin_entry(&mut out, name, shape);
+            let failed = match entry {
                 Value::Live(stored) => {
-                    let start = out.len();
-                    write_len_bytes(&mut out, name.len());
-                    out.extend_from_slice(name.as_bytes());
-                    out.extend_from_slice(&stored.shape.to_le_bytes());
-                    let length_at = out.len();
-                    out.extend_from_slice(&0_u64.to_le_bytes());
-                    let value_start = out.len();
-                    let failed = {
-                        let mut writer = Out::new(&mut out);
-                        stored.signal.write(&mut writer);
-                        writer.failed
-                    };
-                    if failed {
-                        out.truncate(start);
-                        #[cfg(debug_assertions)]
-                        eprintln!(
-                            "kept({name:?}) was not saved: it is nested deeper than {}",
-                            crate::codec::MAX_DEPTH
-                        );
-                        continue;
-                    }
-                    let length =
-                        u64::try_from(out.len() - value_start).expect("a value fits in 64 bits");
-                    out[length_at..length_at + 8].copy_from_slice(&length.to_le_bytes());
+                    let mut writer = Out::new(&mut out);
+                    stored.signal.write(&mut writer);
+                    writer.failed
                 }
-                Value::Waiting(raw) => write_entry(&mut out, name, raw.shape, &raw.value),
+                Value::Waiting(raw) => {
+                    out.extend_from_slice(&raw.value);
+                    false
+                }
+            };
+            if failed {
+                out.truncate(start);
+                #[cfg(debug_assertions)]
+                eprintln!(
+                    "kept({name:?}) was not saved: it is nested deeper than {}",
+                    crate::codec::MAX_DEPTH
+                );
+                continue;
             }
+            finish_entry(&mut out, length_at, value_start);
         }
         let seal = Hash::NEW.bytes(&out).finish();
         out.extend_from_slice(&seal.to_le_bytes());
@@ -246,7 +262,7 @@ pub(crate) fn snapshot() -> Vec<u8> {
     })
 }
 
-fn decode(bytes: &[u8]) -> Option<BTreeMap<String, RawEntry>> {
+fn decode(bytes: &[u8]) -> Option<BTreeMap<String, Value>> {
     let body_end = bytes.len().checked_sub(8)?;
     let given = u64::from_le_bytes(bytes[body_end..].try_into().ok()?);
     if given != Hash::NEW.bytes(&bytes[..body_end]).finish() {
@@ -262,33 +278,230 @@ fn decode(bytes: &[u8]) -> Option<BTreeMap<String, RawEntry>> {
         let shape = u64::from_le_bytes(input.take(8)?.try_into().ok()?);
         let length = usize::try_from(u64::from_le_bytes(input.take(8)?.try_into().ok()?)).ok()?;
         let value = input.take(length)?.to_vec();
-        entries.insert(name, RawEntry { shape, value });
+        entries.insert(name, Value::Waiting(RawEntry { shape, value }));
     }
     Some(entries)
 }
 
 #[cfg(test)]
-#[rustfmt::skip]
 mod tests {
+    use std::fmt::Debug;
+
+    use ferrux_protocol::{Coordinate, Date, Moment, Time};
+
     use super::*;
     use crate::codec::MAX_DEPTH;
 
-    #[derive(Debug, PartialEq)]
-    enum Deep { End, More(Vec<Deep>) }
-
-    impl Kept for Deep {
-        fn write(&self, out: &mut Out<'_>) { match self { Self::End => out.push(0), Self::More(items) => { out.push(1); items.write(out); } } }
-        fn read(input: &mut Input<'_>) -> Option<Self> { Some(if input.read_u8()? == 0 { Self::End } else { Self::More(Vec::read(input)?) }) }
-        fn shape(_: &mut Shape) {}
+    crate::kept! {
+        #[derive(Clone, Debug, PartialEq)]
+        enum Deep {
+            End,
+            More(Vec<Deep>),
+        }
     }
 
-    fn at_depth(levels: usize) -> Vec<u8> {
-        (0..levels).fold(vec![0], |bytes, _| { let mut next = vec![1, 1]; next.extend(bytes); next })
+    crate::kept! {
+        #[derive(Clone, Debug, PartialEq)]
+        struct Reentry(u8);
+    }
+
+    impl Drop for Reentry {
+        fn drop(&mut self) {
+            match self.0 {
+                1 => {
+                    let _ = kept("x", Reentry(2));
+                }
+                2 => forget("other"),
+                _ => {}
+            }
+        }
+    }
+
+    fn deep(levels: usize) -> Vec<u8> {
+        let mut bytes = Vec::from(&b"\x03End"[..]);
+        for _ in 0..levels {
+            let mut next = Vec::from(&b"\x04More\x01"[..]);
+            next.extend_from_slice(&bytes);
+            bytes = next;
+        }
+        bytes
     }
 
     #[test]
     fn reading_stops_at_the_depth_limit() {
-        assert!(Deep::read(&mut Input::new(&at_depth(MAX_DEPTH))).is_some());
-        assert!(Deep::read(&mut Input::new(&at_depth(MAX_DEPTH + 1))).is_none());
+        assert!(Deep::read(&mut Input::new(&deep(MAX_DEPTH))).is_some());
+        assert!(Deep::read(&mut Input::new(&deep(MAX_DEPTH + 1))).is_none());
+    }
+
+    fn sealed(prefix: &[u8], body: &[u8]) -> Vec<u8> {
+        let mut out = prefix.to_vec();
+        out.extend_from_slice(body);
+        let seal = Hash::NEW.bytes(&out).finish();
+        out.extend_from_slice(&seal.to_le_bytes());
+        out
+    }
+
+    fn sealed_body(body: &[u8]) -> Vec<u8> {
+        sealed(b"FRXK\x02", body)
+    }
+
+    fn entry_body(name: &str, shape: u64, value: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let (length_at, value_start) = begin_entry(&mut out, name, shape);
+        out.extend_from_slice(value);
+        finish_entry(&mut out, length_at, value_start);
+        out
+    }
+
+    fn restore<T: Kept + Clone + Debug + PartialEq>(
+        name: &str,
+        shape: u64,
+        value: &[u8],
+        initial: T,
+    ) -> T {
+        let bytes = sealed_body(&entry_body(name, shape, value));
+        let guard = Guard::start(Some(&bytes));
+        let got = kept(name, initial).get();
+        drop(guard);
+        got
+    }
+
+    fn fallback<T: Kept + Clone + Debug + PartialEq>(name: &str, value: &[u8], initial: T) -> T {
+        restore(name, shape_of::<T>(), value, initial)
+    }
+
+    #[test]
+    fn a_message_that_breaks_the_header_is_refused() {
+        let body = entry_body("x", shape_of::<u8>(), &[7]);
+        assert!(decode(&sealed_body(&[])).is_some());
+        assert!(decode(&sealed(b"FRXL\x02", &body)).is_none());
+        assert!(decode(&sealed(b"FRXK\x03", &body)).is_none());
+        assert!(decode(&sealed(b"FRX", &body)).is_none());
+        let mut bad_value = sealed_body(&body);
+        let inside = bad_value.len() - 9;
+        bad_value[inside] ^= 1;
+        assert!(decode(&bad_value).is_none());
+        let mut short_seal = sealed_body(&body);
+        short_seal.pop();
+        assert!(decode(&short_seal).is_none());
+    }
+
+    #[test]
+    fn an_entry_with_a_cut_length_is_refused() {
+        assert!(decode(&sealed_body(&[5, b'a'])).is_none());
+        let mut bad_name = vec![1, 0xff];
+        bad_name.extend_from_slice(&shape_of::<u8>().to_le_bytes());
+        bad_name.extend_from_slice(&0_u64.to_le_bytes());
+        assert!(decode(&sealed_body(&bad_name)).is_none());
+        let mut shape_cut = vec![1, b'x', 1, 2, 3];
+        assert!(decode(&sealed_body(&shape_cut)).is_none());
+        shape_cut.extend_from_slice(&[0; 5]);
+        shape_cut.extend_from_slice(&[1, 2, 3]);
+        assert!(decode(&sealed_body(&shape_cut)).is_none());
+        let mut value_cut = entry_body("x", shape_of::<u8>(), &[7]);
+        value_cut.truncate(value_cut.len() - 1);
+        assert!(decode(&sealed_body(&value_cut)).is_none());
+        let mut declared_too_long = Vec::new();
+        write_len_bytes(&mut declared_too_long, 1);
+        declared_too_long.push(b'x');
+        declared_too_long.extend_from_slice(&shape_of::<u8>().to_le_bytes());
+        declared_too_long.extend_from_slice(&5_u64.to_le_bytes());
+        declared_too_long.extend_from_slice(&[1, 2]);
+        assert!(decode(&sealed_body(&declared_too_long)).is_none());
+    }
+
+    #[test]
+    fn a_length_that_overflows_is_refused() {
+        let mut too_wide = vec![0x80; 9];
+        too_wide.push(0x02);
+        too_wide.extend_from_slice(&0_u64.to_le_bytes());
+        too_wide.extend_from_slice(&0_u64.to_le_bytes());
+        assert!(decode(&sealed_body(&too_wide)).is_none());
+        let mut endless = vec![0x80; 9];
+        endless.push(0x80);
+        endless.push(0x00);
+        assert!(decode(&sealed_body(&endless)).is_none());
+        assert_eq!(fallback("varint", &endless, "init".to_owned()), "init");
+    }
+
+    #[test]
+    fn a_value_that_does_not_read_falls_back() {
+        let date = Date::new(2000, 1, 1).unwrap();
+        let time = Time::new(1, 2).unwrap();
+        let moment = Moment::Time(time);
+        let place = Coordinate::new(0.0, 0.0).unwrap();
+        assert_eq!(fallback("str", &[1, 0xff], "init".to_owned()), "init");
+        assert_eq!(fallback("str-cut", &[5, b'a'], String::new()), "");
+        assert_eq!(fallback("u32-short", &[1, 2, 3], 7_u32), 7);
+        assert!(!fallback("bool-bad", &[2], false));
+        assert_eq!(fallback("opt-bad", &[2], Some(9_u8)), Some(9));
+        assert_eq!(fallback("opt-cut", &[1], Some(9_u8)), Some(9));
+        assert_eq!(fallback("vec-short", &[3, 1, 2], vec![9_u8]), vec![9_u8]);
+        assert_eq!(fallback("trailing", &[7, 8], 9_u8), 9);
+        assert_eq!(fallback("vec-trailing", &[1, 7, 0], vec![9_u8]), vec![9_u8]);
+        assert_eq!(fallback("moment-bad", &[2], moment), moment);
+        assert_eq!(fallback("moment-time", &[1, 24, 0], moment), moment);
+        let mut bad_date = Vec::new();
+        bad_date.extend_from_slice(&2026_u16.to_le_bytes());
+        bad_date.extend_from_slice(&[2, 30]);
+        assert_eq!(fallback("date", &bad_date, date), date);
+        assert_eq!(fallback("time", &[24, 0], time), time);
+        let mut bad_place = Vec::new();
+        bad_place.extend_from_slice(&91.0_f64.to_le_bytes());
+        bad_place.extend_from_slice(&0.0_f64.to_le_bytes());
+        assert_eq!(fallback("place", &bad_place, place), place);
+        assert_eq!(
+            fallback("vec-huge", &[0xff, 0xff, 0xff, 0xff, 0x0f], vec![9_u8]),
+            vec![9_u8]
+        );
+        let wrong_shape = restore("shape", shape_of::<u8>() ^ 1, &[7], 9_u8);
+        assert_eq!(wrong_shape, 9);
+    }
+
+    #[test]
+    fn a_replacement_drops_outside_the_borrow() {
+        let got: Vec<Reentry> = restore("x", shape_of::<Vec<Reentry>>(), &[2, 1], Vec::new());
+        assert_eq!(got, Vec::<Reentry>::new());
+    }
+
+    #[test]
+    fn random_values_behind_the_seal_never_panic() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        for _ in 0..1000 {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            let first = usize::try_from((state >> 33) % 48).expect("small");
+            let mut value = Vec::new();
+            for _ in 0..first {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                value.push(u8::try_from((state >> 33) & 0xff).expect("a byte"));
+            }
+            let body = entry_body("fuzz-bool", shape_of::<bool>(), &value);
+            let bytes = sealed_body(&body);
+            let guard = Guard::start(Some(&bytes));
+            let _ = kept("fuzz-bool", false).get();
+            drop(guard);
+
+            let body = entry_body("fuzz-string", shape_of::<String>(), &value);
+            let bytes = sealed_body(&body);
+            let guard = Guard::start(Some(&bytes));
+            let _ = kept("fuzz-string", String::new()).get();
+            drop(guard);
+
+            let body = entry_body("fuzz-vec", shape_of::<Vec<u64>>(), &value);
+            let bytes = sealed_body(&body);
+            let guard = Guard::start(Some(&bytes));
+            let _ = kept("fuzz-vec", Vec::<u64>::new()).get();
+            drop(guard);
+
+            let body = entry_body("fuzz-option", shape_of::<Option<(u8, String)>>(), &value);
+            let bytes = sealed_body(&body);
+            let guard = Guard::start(Some(&bytes));
+            let _ = kept("fuzz-option", None::<(u8, String)>).get();
+            drop(guard);
+        }
     }
 }

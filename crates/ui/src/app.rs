@@ -67,11 +67,12 @@ impl App {
         }
     }
 
-    /// The bytes of every kept value, after effects have settled.
+    /// The bytes of every kept value.
     ///
-    /// Run on the core thread. Effects run first, so a value an effect writes
-    /// is in the bytes even when no turn has been taken yet.
-    pub fn save(&self) -> Vec<u8> {
+    /// Takes the driver exclusively: call between turns, on the core thread,
+    /// never inside `Signal::update` or an effect. Pending effects run first,
+    /// so a value an effect writes is in the bytes.
+    pub fn save(&mut self) -> Vec<u8> {
         flush();
         store::snapshot()
     }

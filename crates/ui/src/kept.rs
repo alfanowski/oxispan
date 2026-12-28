@@ -11,14 +11,13 @@
 /// ferrux::kept! { #[derive(Clone, PartialEq)] pub enum Mode { Off, Named { label: String }, Pair(u32, String) } }
 /// ```
 #[macro_export]
-#[rustfmt::skip]
 macro_rules! kept {
     ($(#[$m:meta])* $v:vis struct $n:ident { $($(#[$fm:meta])* $fv:vis $f:ident: $t:ty),* $(,)? }) => {
         $(#[$m])* $v struct $n { $($(#[$fm])* $fv $f: $t,)* }
         impl $crate::__kept::Kept for $n {
             fn write(&self, out: &mut $crate::__kept::Out<'_>) { $( <$t as $crate::__kept::Kept>::write(&self.$f, out); )* }
             fn read(input: &mut $crate::__kept::Input<'_>) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { $($f: <$t as $crate::__kept::Kept>::read(input)?,)* }) }
-            fn shape(shape: &mut $crate::__kept::Shape) { shape.user(::core::stringify!($n), |shape| { $( shape.field(::core::stringify!($f)); <$t as $crate::__kept::Kept>::shape(shape); )* }); }
+            fn shape(shape: &mut $crate::__kept::Shape) { shape.user::<Self>(::core::stringify!($n), |shape| { $( shape.field(::core::stringify!($f)); <$t as $crate::__kept::Kept>::shape(shape); )* }); }
         }
     };
     ($(#[$m:meta])* $v:vis struct $n:ident($fv:vis $t:ty $(,)?);) => {
@@ -26,7 +25,7 @@ macro_rules! kept {
         impl $crate::__kept::Kept for $n {
             fn write(&self, out: &mut $crate::__kept::Out<'_>) { <$t as $crate::__kept::Kept>::write(&self.0, out); }
             fn read(input: &mut $crate::__kept::Input<'_>) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self(<$t as $crate::__kept::Kept>::read(input)?)) }
-            fn shape(shape: &mut $crate::__kept::Shape) { shape.user(::core::stringify!($n), |shape| { <$t as $crate::__kept::Kept>::shape(shape); }); }
+            fn shape(shape: &mut $crate::__kept::Shape) { shape.user::<Self>(::core::stringify!($n), |shape| { <$t as $crate::__kept::Kept>::shape(shape); }); }
         }
     };
     ($(#[$m:meta])* $v:vis enum $n:ident { $($body:tt)* }) => {
@@ -37,7 +36,6 @@ macro_rules! kept {
 /// One accumulator over an enum's variants: declaration, write, read and shape.
 #[doc(hidden)]
 #[macro_export]
-#[rustfmt::skip]
 macro_rules! __kept_enum {
     ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] {}) => {
         $(#[$m])* $v enum $n { $($d)* }
@@ -47,7 +45,7 @@ macro_rules! __kept_enum {
                 let tag = $crate::__kept::read_str($i)?;
                 match tag { $($r)* _ => ::core::option::Option::None }
             }
-            fn shape($s: &mut $crate::__kept::Shape) { $s.user(::core::stringify!($n), |$s| { $($q)* }); }
+            fn shape($s: &mut $crate::__kept::Shape) { $s.user::<Self>(::core::stringify!($n), |$s| { $($q)* }); }
         }
     };
     ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] { , $($rest:tt)* }) => {
@@ -85,7 +83,6 @@ macro_rules! __kept_enum {
 /// Pairs a tuple variant's fields with pattern bindings for its write arm.
 #[doc(hidden)]
 #[macro_export]
-#[rustfmt::skip]
 macro_rules! __kept_binds {
     ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] { $($rest:tt)* } [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] $var:ident [$b:ident $($pool:ident)*] [$($pat:ident,)*] [$t:ty $(, $more:ty)*]) => {
         $crate::__kept_binds!([$v $n [$($m)*] $o $i $s] { $($rest)* } [$($d)*] [$($w)*] [$($r)*] [$($q)*]
