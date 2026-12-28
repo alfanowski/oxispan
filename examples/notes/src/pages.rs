@@ -1,8 +1,8 @@
 //! What the app shows.
 
 use ferrux::{
-    Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu, page,
-    row, section, slider, stack, tabs, time_picker, toggle,
+    Load, Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu,
+    page, row, section, slider, stack, tabs, time_picker, toggle,
 };
 
 use crate::model::{Note, State, Template};
@@ -17,7 +17,7 @@ pub(crate) fn root(state: &State) -> Tabs {
         .tab(
             "Notes",
             Symbol::Document,
-            stack(notes_page(state), &state.path, note),
+            stack(notes_page(state), &state.open, note),
         )
         .tab(
             "Settings",
@@ -30,11 +30,15 @@ fn notes_page(state: &State) -> Page {
     let note_row = {
         let state = state.clone();
         move |note: &Note| -> Row {
-            let (path, note) = (state.path.clone(), note.clone());
+            let (state, id) = (state.clone(), note.id);
             row(&note.name)
                 .detail(format!("{} words", note.words))
-                .on_open(move || path.update(|path| path.push(note.clone())))
+                .on_open(move || state.open(id))
         }
+    };
+    let ready = {
+        let notes = state.notes.clone();
+        move || notes.with(|load| matches!(load, Load::Ready(_)))
     };
     let add = {
         let state = state.clone();
@@ -53,13 +57,14 @@ fn notes_page(state: &State) -> Page {
         .action(
             action("Add", add.clone())
                 .symbol(Symbol::Add)
-                .role(Role::Primary),
+                .role(Role::Primary)
+                .enabled(ready.clone()),
         )
         .content(
             list(&state.notes, |note| note.id, note_row).otherwise(
                 empty("No notes yet")
                     .detail("The ones you add will be here.")
-                    .action(action("Add a note", add)),
+                    .action(action("Add a note", add).enabled(ready)),
                 failed(
                     "Couldn't load your notes",
                     action("Try again", reload).symbol(Symbol::Retry),
@@ -70,9 +75,12 @@ fn notes_page(state: &State) -> Page {
 }
 
 fn new_note_page(state: &State) -> Page {
-    let has_name = {
-        let draft = state.draft.clone();
-        move || draft.with(|name| !name.trim().is_empty())
+    let can_save = {
+        let (draft, notes) = (state.draft.clone(), state.notes.clone());
+        move || {
+            notes.with(|load| matches!(load, Load::Ready(_)))
+                && draft.with(|name| !name.trim().is_empty())
+        }
     };
     let save = {
         let state = state.clone();
@@ -83,7 +91,7 @@ fn new_note_page(state: &State) -> Page {
             action("Save", save)
                 .symbol(Symbol::Done)
                 .role(Role::Primary)
-                .enabled(has_name),
+                .enabled(can_save),
         )
         .content(
             section()
