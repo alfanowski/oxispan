@@ -5,7 +5,7 @@ mod device;
 use device::Device;
 use ferrux::{Load, Page, Row, Signal, action, empty, failed, list, page, row};
 use ferrux_headless::View;
-use ferrux_protocol::{Kind, NodeId, Op};
+use ferrux_protocol::{Kind, NodeId, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Note {
@@ -173,6 +173,62 @@ fn reconciliation_matches_a_naive_model_after_every_edit() {
             .count();
         assert_eq!(places, minimum_moves(&before, &after), "{ops:?}");
     }
+}
+
+#[test]
+fn rows_leave_in_the_order_they_stood() {
+    let (mut device, notes) = notes_device(&[1, 2, 3, 4, 5, 6]);
+    let leaving =
+        ["Note 1", "Note 3", "Note 4", "Note 6"].map(|title| device.find(Kind::Row, title));
+
+    set_notes(&notes, &[5, 2]);
+    let removed: Vec<NodeId> = device
+        .turn()
+        .iter()
+        .filter_map(|op| match op {
+            Op::Remove { id } => Some(*id),
+            _ => None,
+        })
+        .collect();
+
+    assert_eq!(removed, leaving);
+}
+
+#[test]
+fn a_row_says_when_it_starts_and_stops_leading_somewhere() {
+    let opens = Signal::new(Load::Ready(vec![(1, true), (2, false)]));
+    let content = list(
+        &opens,
+        |(id, _)| *id,
+        |(id, opens)| {
+            let row = row(format!("Row {id}"));
+            if *opens { row.on_open(|| {}) } else { row }
+        },
+    )
+    .otherwise(
+        empty("No rows"),
+        failed("Couldn't load", action("Try again", || {})),
+    );
+    let mut device = Device::page(page("Rows").content(content));
+    let [first, second] = ["Row 1", "Row 2"].map(|title| device.find(Kind::Row, title));
+    assert_eq!(device.prop(first, PropKey::Opens), Some(&Prop::Opens(true)));
+    assert_eq!(device.prop(second, PropKey::Opens), None);
+
+    opens.set(Load::Ready(vec![(1, false), (2, true)]));
+
+    assert_eq!(
+        device.turn(),
+        [
+            Op::Clear {
+                id: first,
+                key: PropKey::Opens,
+            },
+            Op::Set {
+                id: second,
+                prop: Prop::Opens(true),
+            },
+        ]
+    );
 }
 
 #[cfg(debug_assertions)]

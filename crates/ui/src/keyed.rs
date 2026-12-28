@@ -92,13 +92,11 @@ where
             return;
         }
 
-        let mut old: Vec<Option<Entry<T, K, V>>> =
-            self.entries.drain(prefix..old_end).map(Some).collect();
-        let mut positions: HashMap<K, usize> = HashMap::with_capacity(old.len());
-        for (position, entry) in old.iter().enumerate() {
-            if let Some(entry) = entry {
-                positions.insert(entry.key.clone(), position);
-            }
+        let mut old = Vec::with_capacity(old_end - prefix);
+        let mut positions = HashMap::with_capacity(old_end - prefix);
+        for (position, entry) in self.entries.drain(prefix..old_end).enumerate() {
+            positions.insert(entry.key.clone(), position);
+            old.push(Some(entry));
         }
 
         let mut middle = Vec::with_capacity(new_end - prefix);
