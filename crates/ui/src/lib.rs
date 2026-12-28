@@ -42,6 +42,7 @@ mod dynamic;
 mod elsewhere;
 mod fingerprint;
 mod host;
+mod kept;
 mod keyed;
 mod order;
 mod runtime;
@@ -50,7 +51,9 @@ pub use app::{App, Root};
 pub use components::*;
 pub use dynamic::Dynamic;
 pub use elsewhere::{Native, OnlyOn};
-pub use ferrux_core::{Effect, Signal, untracked};
+pub use ferrux_core::{CodecInput, Effect, Kept, Signal, forget, kept, untracked};
+#[doc(hidden)]
+pub use ferrux_core::{kept_read_string as __kept_read_string, kept_write_len as __kept_write_len};
 pub use ferrux_protocol::{
     Batch, Color, Contact, Coordinate, Credential, Date, DateTime, Event, File, Moment, Place,
     Purpose, Refusal, Role, Source, Symbol, Time,

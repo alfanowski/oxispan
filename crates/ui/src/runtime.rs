@@ -19,6 +19,8 @@ enum Message {
     Done(u64, Box<dyn Any + Send>),
     /// The work with this number panicked, so there is no result.
     Lost(u64),
+    /// Asks the core thread for the bytes of the kept values.
+    Save(Sender<Vec<u8>>),
     /// Nobody holds the runtime any more.
     Stop,
 }
@@ -70,11 +72,32 @@ impl Runtime {
         launch: impl FnOnce() -> App + Send + 'static,
         show: impl Fn(Batch) + Send + 'static,
     ) -> Self {
+        Self::start_with(None, launch, show)
+    }
+
+    /// Starts the core thread from saved bytes, before `launch` builds the
+    /// application, so every [`kept`](crate::kept()) it asks for is restored.
+    pub fn start_from(
+        bytes: impl Into<Vec<u8>>,
+        launch: impl FnOnce() -> App + Send + 'static,
+        show: impl Fn(Batch) + Send + 'static,
+    ) -> Self {
+        Self::start_with(Some(bytes.into()), launch, show)
+    }
+
+    fn start_with(
+        bytes: Option<Vec<u8>>,
+        launch: impl FnOnce() -> App + Send + 'static,
+        show: impl Fn(Batch) + Send + 'static,
+    ) -> Self {
         let (outbox, inbox) = channel();
         let results = outbox.clone();
         thread::Builder::new()
             .name("ferrux".into())
             .spawn(move || {
+                if let Some(bytes) = bytes {
+                    ferrux_core::restore_kept(&bytes);
+                }
                 LOCAL.set(Some(Local {
                     outbox: results,
                     next: 0,
@@ -93,9 +116,22 @@ impl Runtime {
         if let Err(error) = self.0.0.send(Message::Event(event)) {
             match error.0 {
                 Message::Event(event) => crate::ask::discard_event(&event),
-                Message::Done(..) | Message::Lost(_) | Message::Stop => {}
+                Message::Done(..) | Message::Lost(_) | Message::Stop | Message::Save(_) => {}
             }
         }
+    }
+
+    /// The bytes of every kept value, asked of the core thread after its
+    /// effects have settled. Returns empty bytes if the core thread is gone.
+    ///
+    /// Run from a thread other than the core one; the core thread does the
+    /// work and this call waits for its answer.
+    pub fn save(&self) -> Vec<u8> {
+        let (answer, bytes) = channel();
+        if self.0.0.send(Message::Save(answer)).is_err() {
+            return Vec::new();
+        }
+        bytes.recv().unwrap_or_default()
     }
 }
 
@@ -134,6 +170,9 @@ fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Ba
                     }
                 }
                 Message::Lost(number) => drop(take_waiting(number)),
+                Message::Save(answer) => {
+                    let _ = answer.send(app.save());
+                }
             }
         }
     }

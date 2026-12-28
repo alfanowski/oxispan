@@ -2,14 +2,16 @@
 
 use std::time::Duration;
 
-use ferrux::{Load, Signal, Time, spawn};
+use ferrux::{Load, Signal, Time, kept, spawn};
 
-/// A note.
-#[derive(Clone, PartialEq)]
-pub struct Note {
-    pub(crate) id: u32,
-    pub(crate) name: String,
-    pub(crate) words: u32,
+ferrux::kept! {
+    /// A note.
+    #[derive(Debug)]
+    pub struct Note {
+        pub(crate) id: u32,
+        pub(crate) name: String,
+        pub(crate) words: u32,
+    }
 }
 
 impl Note {
@@ -23,12 +25,14 @@ impl Note {
     }
 }
 
-/// How a new note starts.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Template {
-    Blank,
-    Checklist,
-    Letter,
+ferrux::kept! {
+    /// How a new note starts.
+    #[derive(Copy)]
+    pub(crate) enum Template {
+        Blank,
+        Checklist,
+        Letter,
+    }
 }
 
 /// Everything the app remembers. A clone is another handle on the same state.
@@ -54,11 +58,11 @@ impl State {
     /// Never: half past nine exists.
     pub fn new() -> Self {
         Self {
-            tab: Signal::new(0),
+            tab: kept("tab", 0),
             notes: Signal::new(Load::Loading),
-            path: Signal::new(Vec::new()),
-            adding: Signal::new(None),
-            draft: Signal::new(String::new()),
+            path: kept("path", Vec::new()),
+            adding: kept("adding", None),
+            draft: kept("draft", String::new()),
             reminder: Signal::new(true),
             reminder_time: Signal::new(Time::new(9, 30).expect("it exists")),
             template: Signal::new(Template::Blank),

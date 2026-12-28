@@ -75,6 +75,18 @@ page(title).action(action("Add", add))
 Changing `count` marks one effect, the title. The page is never described again and there is no
 tree to compare. Ten changes in one turn still make one batch.
 
+State that must outlive the core and the process asks the store instead:
+
+```rust
+let draft = kept("draft", String::new());
+```
+
+The store owns the value from the first call, so dismissing the page does not lose it, and the
+same bytes bring it back after a reload or after the system kills the app. Damaged bytes, a
+changed type or a name nobody asks for leave the initial value for that name only. The bytes are
+versioned and checked; they sit on disk in the clear, so passwords and tokens belong in the
+credential store, never in `kept`.
+
 ### 2. A turn becomes bytes
 
 The user taps *Add*. The renderer sends three bytes:
@@ -235,7 +247,8 @@ and which one is under a finger. If one of the two files is missing, the app doe
 | Android renderer, in Jetpack Compose | Written, its tests not run yet |
 | Custom components, and a line chart made of one | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
-| Hot reload | Designed |
+| Kept state across reloads and killed apps | Written and tested in the core |
+| Hot reload | Designed; the tool does not save the old core yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it
@@ -267,7 +280,7 @@ App
 ferrux
 ├── crates
 │   ├── ui            the components: what an app imports
-│   ├── core          signals and effects
+│   ├── core          signals, effects and kept state
 │   ├── protocol      what crosses to the renderers
 │   ├── ffi           the way across, and the only unsafe code
 │   ├── chart         a line chart, as a component of its own
