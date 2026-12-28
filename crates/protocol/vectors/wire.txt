@@ -151,6 +151,12 @@ read 018794ebdc030101818c8d9e02320f Batch(sequence=1000000007, ops=[Set(id=60000
 read 018794ebdc030101818c8d9e0232102265646974656420766964656f207061746820c3a8202271756f746564220a6c696e652265646974656420766964656f207479706520c3a8202271756f746564220a6c696e652265646974656420766964656f206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=EditVideo(file=File(path="edited video path è \"quoted\"\nline", content_type="edited video type è \"quoted\"\nline", name="edited video name è \"quoted\"\nline"))))])
 read 018794ebdc030101818c8d9e0232111b706c616365206e616d6520c3a8202271756f746564220a6c696e6500000000009046400000000000002340 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ShowPlace(place=Place(name="place name è \"quoted\"\nline", coordinate=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000)))))])
 read 018794ebdc030101818c8d9e0232121b706c616365206e616d6520c3a8202271756f746564220a6c696e6500000000009046400000000000002340 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=LookAround(place=Place(name="place name è \"quoted\"\nline", coordinate=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000)))))])
+read 018794ebdc030101818c8d9e02320000012668747470733a2f2f73686172652e6578616d706c6520c3a8202271756f746564220a6c696e6500 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Share(text=none, address="https://share.example è \"quoted\"\nline", files=[])))])
+read 018794ebdc030101818c8d9e023202ffffffff0f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=PickMedia(limit=4294967295)))])
+read 018794ebdc030101818c8d9e02320400 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=PickFile(multiple=false)))])
+read 018794ebdc030101818c8d9e0232060000011a6d61696c20626f647920c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ComposeMail(to=[], subject=none, body="mail body è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e0232070000 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ComposeMessage(to=[], body=none)))])
+read 018794ebdc030101818c8d9e02320a1c6576656e74207469746c6520c3a8202271756f746564220a6c696e65ea0f0c1f173beb0f0101000000 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=AddEvent(title="event title è \"quoted\"\nline", start=DateTime(date=Date(year=2026, month=12, day=31), time=Time(hour=23, minute=59)), end=DateTime(date=Date(year=2027, month=1, day=1), time=Time(hour=0, minute=0)), notes=none)))])
 read 018794ebdc030101818c8d9e025a1f636f6d706f6e656e74206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Component(name="component name è \"quoted\"\nline"))])
 read 018794ebdc030101818c8d9e025b0001 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=Flag(flag=true)))])
 read 018794ebdc030101818c8d9e025b01000000000000e0bf Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=Number(number=xbfe0000000000000)))])
@@ -175,6 +181,7 @@ read 018794ebdc030104ffffffff0f Batch(sequence=1000000007, ops=[Remove(id=429496
 write 010007 Activated(id=7)
 write 0101071c656469746564207465787420c3a8202271756f746564220a6c696e6585808080808080808001 TextEdited(id=7, text="edited text è \"quoted\"\nline", revision=9223372036854775813)
 write 01020701 Toggled(id=7, on=true)
+write 01020700 Toggled(id=7, on=false)
 write 010307 Left(id=7)
 write 0104078380808008 Selected(id=7, index=2147483651)
 write 01050700ec0f021d Picked(id=7, moment=Date(year=2028, month=2, day=29))
@@ -184,15 +191,19 @@ write 010707 Refreshed(id=7)
 write 010807000000000000d03f000000000000e83f Spanned(id=7, span=Span(from=x3fd0000000000000, to=x3fe8000000000000))
 write 010907ea0f0c1feb0f0109 PeriodPicked(id=7, from=Date(year=2026, month=12, day=31), to=Date(year=2027, month=1, day=9))
 write 010a070302ac028480808008 Chosen(id=7, indexes=[2, 300, 2147483652])
+write 010a0700 Chosen(id=7, indexes=[])
 write 010b07021c746f6b656e20666972737420c3a8202271756f746564220a6c696e651d746f6b656e207365636f6e6420c3a8202271756f746564220a6c696e65 TokensEdited(id=7, tokens=["token first è \"quoted\"\nline", "token second è \"quoted\"\nline"])
 write 010c07123456 ColorPicked(id=7, color=Color(red=18, green=52, blue=86))
 write 010d071c666f6e742066616d696c7920c3a8202271756f746564220a6c696e65 FontPicked(id=7, family="font family è \"quoted\"\nline")
 write 010e071c706173746564207465787420c3a8202271756f746564220a6c696e65 Pasted(id=7, text="pasted text è \"quoted\"\nline")
 write 011e0700 Answered(id=7, answer=Nothing)
 write 011e07010222666972737420616e73776572207061746820c3a8202271756f746564220a6c696e6522666972737420616e73776572207479706520c3a8202271756f746564220a6c696e6522666972737420616e73776572206e616d6520c3a8202271756f746564220a6c696e65237365636f6e6420616e73776572207061746820c3a8202271756f746564220a6c696e65237365636f6e6420616e73776572207479706520c3a8202271756f746564220a6c696e65237365636f6e6420616e73776572206e616d6520c3a8202271756f746564220a6c696e65 Answered(id=7, answer=Files(files=[File(path="first answer path è \"quoted\"\nline", content_type="first answer type è \"quoted\"\nline", name="first answer name è \"quoted\"\nline"), File(path="second answer path è \"quoted\"\nline", content_type="second answer type è \"quoted\"\nline", name="second answer name è \"quoted\"\nline")]))
+write 011e070100 Answered(id=7, answer=Files(files=[]))
 write 011e070223636f6e74616374206964656e74696669657220c3a8202271756f746564220a6c696e651d636f6e74616374206e616d6520c3a8202271756f746564220a6c696e65021a70686f6e65206f6e6520c3a8202271756f746564220a6c696e651a70686f6e652074776f20c3a8202271756f746564220a6c696e65021c61646472657373206f6e6520c3a8202271756f746564220a6c696e651c616464726573732074776f20c3a8202271756f746564220a6c696e65 Answered(id=7, answer=Contact(contact=Contact(identifier="contact identifier è \"quoted\"\nline", name="contact name è \"quoted\"\nline", phone_numbers=["phone one è \"quoted\"\nline", "phone two è \"quoted\"\nline"], addresses=["address one è \"quoted\"\nline", "address two è \"quoted\"\nline"])))
+write 011e070223636f6e74616374206964656e74696669657220c3a8202271756f746564220a6c696e651d636f6e74616374206e616d6520c3a8202271756f746564220a6c696e650000 Answered(id=7, answer=Contact(contact=Contact(identifier="contact identifier è \"quoted\"\nline", name="contact name è \"quoted\"\nline", phone_numbers=[], addresses=[])))
 write 011e07031b706c616365206e616d6520c3a8202271756f746564220a6c696e6500000000009046400000000000002340 Answered(id=7, answer=Place(place=Place(name="place name è \"quoted\"\nline", coordinate=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000))))
 write 011e07042663726564656e7469616c206964656e74696669657220c3a8202271756f746564220a6c696e65012063726564656e7469616c206e616d6520c3a8202271756f746564220a6c696e6500012163726564656e7469616c20746f6b656e20c3a8202271756f746564220a6c696e65012063726564656e7469616c20636f646520c3a8202271756f746564220a6c696e65 Answered(id=7, answer=Credential(credential=Credential(identifier="credential identifier è \"quoted\"\nline", name="credential name è \"quoted\"\nline", email=none, token="credential token è \"quoted\"\nline", code="credential code è \"quoted\"\nline")))
+write 011e07042663726564656e7469616c206964656e74696669657220c3a8202271756f746564220a6c696e65000125736f6d656f6e65406d61696c2e6578616d706c6520c3a8202271756f746564220a6c696e650000 Answered(id=7, answer=Credential(credential=Credential(identifier="credential identifier è \"quoted\"\nline", name=none, email="someone@mail.example è \"quoted\"\nline", token=none, code=none)))
 write 011e0705 Answered(id=7, answer=Cancelled)
 write 011e070600 Answered(id=7, answer=Refused(refusal=Denied))
 write 011e070601 Answered(id=7, answer=Refused(refusal=Unavailable))
@@ -200,6 +211,7 @@ write 011e070602 Answered(id=7, answer=Refused(refusal=Failed))
 write 011e0707206f6e6520616e73776572207061746820c3a8202271756f746564220a6c696e65206f6e6520616e73776572207479706520c3a8202271756f746564220a6c696e65206f6e6520616e73776572206e616d6520c3a8202271756f746564220a6c696e65 Answered(id=7, answer=File(file=File(path="one answer path è \"quoted\"\nline", content_type="one answer type è \"quoted\"\nline", name="one answer name è \"quoted\"\nline")))
 write 012d072a68747470733a2f2f6e61766967617465642e6578616d706c6520c3a8202271756f746564220a6c696e65 Navigated(id=7, address="https://navigated.example è \"quoted\"\nline")
 write 012e0701 Played(id=7, playing=true)
+write 012e0700 Played(id=7, playing=false)
 write 012f07040405060809 Drawn(id=7, drawing=[4, 5, 6, 8], revision=9)
 write 013c0703050001010000000000000c40021e7265706f72746564207465787420c3a8202271756f746564220a6c696e650302000000000000124000000000000017c00401010000000000802240 Reported(id=7, event=3, values=[Flag(flag=true), Number(number=x400c000000000000), Text(text="reported text è \"quoted\"\nline"), Numbers(numbers=[x4012000000000000, xc017000000000000]), List(values=[Number(number=x4022800000000000)])])
 # refusals
@@ -249,6 +261,7 @@ refuse 01010101010b00ea0f0d01 Moment
 refuse 01010101010b00ea0f0400 Moment
 refuse 01010101010b00ea0f041f Moment
 refuse 01010101010b01173c Moment
+refuse 01010101015b04010401040104010401040104010401040104010401040104010401040104010400 Depth
 refuse 010101020100 UnknownTag
 refuse 010101020103 UnknownTag
 refuse 010101020104 UnknownTag
