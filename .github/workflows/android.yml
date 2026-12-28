@@ -42,6 +42,10 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --target aarch64-linux-android
           rustup default stable
+      - name: The NDK
+        run: |
+          version=$(sed -n 's/^ndk = "\(.*\)"$/\1/p' platforms/android/libs.versions.toml)
+          (yes || true) 2> /dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" > /dev/null
       - name: Build it for development and for release
         working-directory: examples/${{ matrix.example }}/android
         run: ./gradlew :assembleDebug :assembleRelease
@@ -54,6 +58,7 @@ jobs:
     timeout-minutes: 30
     env:
       IMAGE: system-images;android-36;google_apis;x86_64
+      ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -70,7 +75,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          (yes || true) | "$tools/sdkmanager" --install platform-tools emulator "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          (yes || true) 2> /dev/null | "$tools/sdkmanager" --install platform-tools emulator "$IMAGE" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$IMAGE" --device pixel_7
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
