@@ -45,7 +45,6 @@ Beside the library there are two more things, each for who needs it:
 
 | Where | What |
 | --- | --- |
-| `chart` | The drawing of the `ferrux-chart` crate, in a module of its own: an app without charts does not carry it |
 | `scan` | The ML Kit document scanner, for `scan`, in a module of its own: an app without it carries no Play services for scanning |
 | `sign-in` | Google sign-in through Credential Manager, for `sign_in`, in a module of its own |
 | `video` | The Media3 Compose video view, for `video`, in a module of its own |
@@ -195,9 +194,9 @@ class MainActivity : FerruxActivity() {
 }
 ```
 
-`examples/theatre/android` has one, and a chart. The bindings of every app are in the package
-`dev.ferrux.custom`, because the names of JNI functions contain it. An app that shrinks its code has
-to keep the names of native methods, as the default Android rules do.
+`examples/theatre/android` has both: a seating plan and a chart. The bindings of every app are
+in the package `dev.ferrux.custom`, because the names of JNI functions contain it. An app that
+shrinks its code has to keep the names of native methods, as the default Android rules do.
 
 ## Asking the system
 

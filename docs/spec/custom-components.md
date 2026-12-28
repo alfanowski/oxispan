@@ -1,7 +1,8 @@
 # Custom components
 
-Implemented in Rust and in both renderers. The first one is a [line chart](../../crates/chart).
-What it costs on a frame has not been measured: that is the [second milestone](../roadmap.md).
+Implemented in Rust and in both renderers. [`examples/theatre`](../../examples/theatre) has two of
+them: a seating plan and a line chart. What it costs on a frame has not been measured: that is
+the [second milestone](../roadmap.md).
 
 **Rust thinks. Native draws.**
 
@@ -15,7 +16,7 @@ Ask in this order:
 
 | | Rust | Swift and Kotlin |
 | --- | --- | --- |
-| Chart | Domains, ticks, visible window, points worth drawing, nearest point | Axes, labels, scrubbing, haptics, audio graph |
+| Chart (in the example) | Domains, ticks, visible window, points worth drawing, nearest point | Axes, labels, scrubbing, haptics, audio graph |
 | Gauge | Range, sweep, marker position | Arc, text, colours, fill animation |
 | Waveform | Peaks, visible window, playhead position | Strokes, scrubbing, haptics |
 | Seating plan | Where each seat is, which one is under a finger | Outlines, colours, taps, the words for a screen reader |
@@ -134,8 +135,7 @@ were written from, and the renderer compares the two before it uses anything of 
    }
    ```
 
-   In Xcode, the header is the app's bridging header. An app with charts also takes the
-   `FerruxChart` library, or the `:ferrux-chart` module.
+   In Xcode, the header is the app's bridging header.
 
 5. **Put it on a page.** The title is not optional: it is what a screen reader says first.
 
@@ -187,8 +187,8 @@ component is for whoever cannot see it:
 | `values` | One thing with many values, such as a line | Go through them with a swipe up or down, as with a slider |
 
 The drawing gives the words and the place of each part, and the renderer does the rest, the same
-for every component. On iOS a chart can also be heard: `audioGraph` describes it to VoiceOver.
-Android has nothing like it.
+for every component. On iOS a component can also be heard: `audioGraph` describes it to
+VoiceOver. Android has nothing like it.
 
 On Android each of the `parts` is a node of its own, always there: fine for hundreds, not for
 thousands.
@@ -197,6 +197,8 @@ A component that reaches a screen reader as a picture is not finished.
 
 ## In the framework or in the app?
 
-What many apps need, such as a chart or a gauge, belongs to Ferrux. What gives one app
-its character belongs to that app. The contract is the same: the chart uses nothing that
-an app cannot use.
+Nothing that draws belongs to Ferrux: every pixel, touch and movement comes from a component
+whose look and behaviour Apple or Google decided
+([decision 10](../decisions/0010-ferrux-draws-nothing.md)). What an app needs and no system
+has, such as a chart or a gauge, is a custom component of that app. The contract is the same:
+the chart and the seating plan of the example use nothing that an app cannot use.
