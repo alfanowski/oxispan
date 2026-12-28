@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::wire::{Reader, Writer};
-use crate::{AnswerTag, Coordinate, DateTime, DecodeError, RequestTag};
+use crate::{AnswerTag, Coordinate, DateTime, DecodeError, Refusal, RequestTag};
 
 /// A file the app shares, previews, edits, or receives from the system.
 ///
@@ -132,35 +132,6 @@ impl Credential {
             email: input.optional_text()?,
             token: input.optional_text()?,
             code: input.optional_text()?,
-        })
-    }
-}
-
-/// Why the system did not do what was asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
-pub enum Refusal {
-    /// The user said no, or the system forbids it.
-    Denied = 0,
-    /// This system or this app cannot show it.
-    Unavailable = 1,
-    /// It was shown, and did not finish.
-    Failed = 2,
-}
-
-impl Refusal {
-    /// The refusal's stable tag on the wire.
-    pub const fn tag(self) -> u8 {
-        self as u8
-    }
-
-    /// The refusal with this tag, if there is one.
-    pub const fn from_tag(tag: u8) -> Option<Self> {
-        Some(match tag {
-            0 => Self::Denied,
-            1 => Self::Unavailable,
-            2 => Self::Failed,
-            _ => return None,
         })
     }
 }

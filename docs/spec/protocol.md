@@ -207,10 +207,10 @@ against the bytes that are left, so a message is bounded by its own size.
 
 A decode error is never guessed: an unknown tag, a place off the earth, a media limit of zero,
 an event whose end is not after its start, a range that is empty or reversed or has a step
-that is not positive, a reversed span, a number that is not finite, a day or time that does
-not exist, a list more than 16 deep, a message cut short, a message with bytes after it,
-another version byte, or an integer written in more bytes than it needs (an overlong varint,
-`81 00` for `1`) are all refused. `Event::decode` and `Batch::decode` are total over arbitrary
+that is not positive, a span or two days in the wrong order, a number that is not finite, a day
+or time that does not exist, a list more than 16 deep, a message cut short, a message with bytes
+after it, another version byte, an integer larger than its type, or one written in more bytes
+than it needs (an overlong varint, `81 00` for `1`) are all refused. `Event::decode` and `Batch::decode` are total over arbitrary
 bytes, and whatever they accept encodes back to the same bytes.
 
 The full request and answer model is in
@@ -310,11 +310,8 @@ and logs why once, when Google Play services or the app's Maps API key is missin
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
 
-The tags are the numbers in the source: [kinds, roles, purposes, symbols,
-property keys and the tags of events, requests and
-answers](../../crates/protocol/src/vocabulary.rs),
-[ops](../../crates/protocol/src/op.rs) and
-[events](../../crates/protocol/src/event.rs).
+The tags are the numbers in the source: [everything that has a
+name](../../crates/protocol/src/vocabulary.rs), and [ops](../../crates/protocol/src/op.rs).
 
 The committed vectors for the bytes everyone must read and write are in
 [`crates/protocol/vectors/wire.txt`](../../crates/protocol/vectors/wire.txt),

@@ -387,6 +387,15 @@ impl<'a> Reader<'a> {
         Date::new(year, self.byte()?, self.byte()?).ok_or(DecodeError::Moment)
     }
 
+    /// A first and a last day, in this order.
+    pub(crate) fn period(&mut self) -> Result<(Date, Date), DecodeError> {
+        let (from, to) = (self.date()?, self.date()?);
+        if from > to {
+            return Err(DecodeError::Value);
+        }
+        Ok((from, to))
+    }
+
     pub(crate) fn datetime(&mut self) -> Result<DateTime, DecodeError> {
         let date = self.date()?;
         let time = Time::new(self.byte()?, self.byte()?).ok_or(DecodeError::Moment)?;
@@ -469,10 +478,10 @@ impl<'a> Reader<'a> {
                 let to = self.number()?;
                 Prop::Span(Span::new(from, to).ok_or(DecodeError::Value)?)
             }
-            PropKey::Period => Prop::Period {
-                from: self.date()?,
-                to: self.date()?,
-            },
+            PropKey::Period => {
+                let (from, to) = self.period()?;
+                Prop::Period { from, to }
+            }
             PropKey::Marked => Prop::Marked(self.several(Self::date)?),
             PropKey::Color => Prop::Color(self.color()?),
             PropKey::Font => Prop::Font(self.text()?),

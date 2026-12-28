@@ -162,15 +162,6 @@ fn a_date_range_moves_a_period_and_keeps_the_order() {
     let (from, to) = (day(2026, 12, 2), day(2026, 12, 9));
     assert_eq!(device.send(&Event::PeriodPicked { id, from, to }), []);
     assert_eq!(period.get(), (from, to));
-    assert_eq!(
-        device.send(&Event::PeriodPicked {
-            id,
-            from: to,
-            to: from,
-        }),
-        []
-    );
-    assert_eq!(period.get(), (from, to), "the last day cannot come first");
 
     period.set((day(2026, 12, 20), day(2026, 12, 5)));
     let prop = Prop::Period {

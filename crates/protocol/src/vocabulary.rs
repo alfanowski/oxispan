@@ -399,3 +399,15 @@ vocabulary! {
         File = 7,
     }
 }
+
+vocabulary! {
+    /// Why the system did not do what was asked.
+    Refusal {
+        /// The user said no, or the system forbids it.
+        Denied = 0,
+        /// This system or this app cannot show it.
+        Unavailable = 1,
+        /// It was shown, and did not finish.
+        Failed = 2,
+    }
+}

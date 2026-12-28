@@ -18,7 +18,7 @@ mod value;
 mod vocabulary;
 mod wire;
 
-pub use ask::{Answer, Contact, Credential, File, Place, Refusal, Request};
+pub use ask::{Answer, Contact, Credential, File, Place, Request};
 pub use color::Color;
 pub use coordinate::Coordinate;
 pub use event::Event;
@@ -26,7 +26,9 @@ pub use moment::{Date, DateTime, Moment, Time};
 pub use op::{Batch, NodeId, Op};
 pub use prop::{Prop, Range, Source, Span};
 pub use value::Value;
-pub use vocabulary::{AnswerTag, EventTag, Kind, PropKey, Purpose, RequestTag, Role, Symbol};
+pub use vocabulary::{
+    AnswerTag, EventTag, Kind, PropKey, Purpose, Refusal, RequestTag, Role, Symbol,
+};
 pub use wire::DecodeError;
 
 /// The version of the wire format, the first byte of every message.

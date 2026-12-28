@@ -168,11 +168,10 @@ fn answer_specimens(tag: AnswerTag) -> Vec<Answer> {
         AnswerTag::Place => vec![Answer::Place(place())],
         AnswerTag::Credential => vec![Answer::Credential(credential())],
         AnswerTag::Cancelled => vec![Answer::Cancelled],
-        AnswerTag::Refused => vec![
-            Answer::Refused(Refusal::Denied),
-            Answer::Refused(Refusal::Unavailable),
-            Answer::Refused(Refusal::Failed),
-        ],
+        AnswerTag::Refused => Refusal::ALL
+            .iter()
+            .map(|refusal| Answer::Refused(*refusal))
+            .collect(),
         AnswerTag::File => vec![Answer::File(file("one answer"))],
     }
 }
@@ -823,21 +822,32 @@ fn show_event(event: &Event) -> String {
     }
 }
 
-fn error_name(error: &DecodeError) -> &'static str {
-    match error {
-        DecodeError::Version(_) => "Version",
-        DecodeError::Truncated => "Truncated",
-        DecodeError::TrailingBytes(_) => "TrailingBytes",
-        DecodeError::UnknownTag { .. } => "UnknownTag",
-        DecodeError::Overflow => "Overflow",
-        DecodeError::Overlong => "Overlong",
-        DecodeError::Text => "Text",
-        DecodeError::Number => "Number",
-        DecodeError::Moment => "Moment",
-        DecodeError::Coordinate => "Coordinate",
-        DecodeError::Value => "Value",
-        DecodeError::Depth => "Depth",
-    }
+/// The name of every way to refuse a message. One that is missing does not compile.
+macro_rules! errors {
+    ($($name:ident $({ $($rest:tt)* })? $(($any:tt))?,)+) => {
+        const ERRORS: &[&str] = &[$(stringify!($name),)+];
+
+        fn error_name(error: &DecodeError) -> &'static str {
+            match error {
+                $(DecodeError::$name $({ $($rest)* })? $(($any))? => stringify!($name),)+
+            }
+        }
+    };
+}
+
+errors! {
+    Version(_),
+    Truncated,
+    TrailingBytes(_),
+    UnknownTag { .. },
+    Overflow,
+    Overlong,
+    Text,
+    Number,
+    Moment,
+    Coordinate,
+    Value,
+    Depth,
 }
 
 struct Raw(Vec<u8>);
@@ -1021,6 +1031,18 @@ fn value_refusals() -> Vec<(&'static str, Vec<u8>)> {
         .varint(7)
         .number(0.75)
         .number(0.25);
+    let (first, last) = (day(2026, 10, 27), day(2028, 4, 15));
+    let mut backwards_prop = Raw::new();
+    backwards_prop
+        .batch_op(PropKey::Period)
+        .date(last)
+        .date(first);
+    let mut backwards_event = Raw::new();
+    backwards_event
+        .byte(EventTag::PeriodPicked.tag())
+        .varint(7)
+        .date(last)
+        .date(first);
     let mut add_event = Raw::new();
     let same = at(2026, 11, 23, 17, 42);
     add_event
@@ -1060,6 +1082,8 @@ fn value_refusals() -> Vec<(&'static str, Vec<u8>)> {
         range(1.5, 2.5, Some(0.0)),
         ("Value", reversed_prop.done()),
         ("Value", reversed_event.done()),
+        ("Value", backwards_prop.done()),
+        ("Value", backwards_event.done()),
         ("Value", add_event.done()),
         ("Value", bad_place.done()),
         ("Depth", depth.done()),
@@ -1265,24 +1289,7 @@ fn wire_vectors_match_the_file() {
             other => panic!("line {at}: unknown line kind {other}"),
         }
     }
-    for error in [
-        DecodeError::Version(0),
-        DecodeError::Truncated,
-        DecodeError::TrailingBytes(0),
-        DecodeError::UnknownTag { what: "", tag: 0 },
-        DecodeError::Overflow,
-        DecodeError::Overlong,
-        DecodeError::Text,
-        DecodeError::Number,
-        DecodeError::Moment,
-        DecodeError::Coordinate,
-        DecodeError::Value,
-        DecodeError::Depth,
-    ] {
-        assert!(
-            refused.contains(error_name(&error)),
-            "no refusal names {}",
-            error_name(&error)
-        );
+    for name in ERRORS {
+        assert!(refused.contains(*name), "no refusal names {name}");
     }
 }

@@ -316,11 +316,11 @@ impl Event {
                         span: Span::new(from, to).ok_or(DecodeError::Value)?,
                     }
                 }
-                EventTag::PeriodPicked => Self::PeriodPicked {
-                    id: input.id()?,
-                    from: input.date()?,
-                    to: input.date()?,
-                },
+                EventTag::PeriodPicked => {
+                    let id = input.id()?;
+                    let (from, to) = input.period()?;
+                    Self::PeriodPicked { id, from, to }
+                }
                 EventTag::Chosen => Self::Chosen {
                     id: input.id()?,
                     indexes: input.indexes()?,
