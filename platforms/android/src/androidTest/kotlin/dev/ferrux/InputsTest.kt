@@ -67,7 +67,9 @@ class InputsTest {
 
     private fun sent(expected: Event) = events.any { it.bytes().contentEquals(expected.bytes()) }
 
+    /** What moves is let finish first, or a slow emulator runs out of real time in the middle of it. */
     private fun await(expected: Event) {
+        rule.waitForIdle()
         rule.waitUntil("event ${expected.bytes().toList()}", TIMEOUT) { sent(expected) }
     }
 
