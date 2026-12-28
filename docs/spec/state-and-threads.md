@@ -59,14 +59,17 @@ let draft = kept("draft", String::new());
   `kept` with that name starts from its initial value. Signals already handed out stay usable,
   but are no longer kept.
 - **One store belongs to one `App` on its thread.** It is cleared when the app starts and when it
-  is dropped; a second live `App` on the same thread is refused. A `kept` asked for before the
-  app starts is refused when the app launches: ask inside the builder passed to `App::launch` or
+  is dropped; a second live `App` on the same thread is refused. While the old app's destructors
+  run the store is closing: a `kept` asked then gives a signal that nothing saves, and a launch
+  is refused until the last destructor has finished. A `kept` asked for before the app starts is
+  refused when the app launches: ask inside the builder passed to `App::launch` or
   `App::launch_from`.
-- **Reading and writing never panic.** A value whose shape changed, a name nobody asked for,
-  bytes cut short or damaged, and bytes from another version fall back to the initial value. A
-  name whose shape changed is reported once on stderr in a debug build, naming it. A value
-  nested deeper than 128 levels is left out on writing, with the same debug report; reading
-  applies the same limit. `f64` keeps its bits, `NaN` and infinities included.
+- **Reading and writing never panic.** A value whose shape changed, bytes cut short or damaged,
+  and bytes from another version fall back to the initial value. A name that was saved but never
+  asked for waits instead: it keeps its bytes, is not replaced by an initial value, and is saved
+  back unchanged. A name whose shape changed is reported once on stderr in a debug build, naming
+  it. A value nested deeper than 128 levels is left out on writing, with the same debug report;
+  reading applies the same limit. `f64` keeps its bits, `NaN` and infinities included.
 
 `kept` is a codec of its own, not `Datum` and not part of any component fingerprint. It carries
 `bool`, every integer (`u8`–`u128`, `usize`, `i8`–`i128`, `isize`), `f64`, `String`, `()`,
@@ -78,9 +81,10 @@ type it cannot express is not a supported case.
 Each saved entry carries a 64-bit FNV-1a hash of its value's shape, shared with the contract
 fingerprints rather than copied. `Kept` describes its shape from the type's own name
 (`stringify!`), its fields' or variants' names in order, and the shape of each field, nested
-types included. A type that contains itself through `Vec` or `Option` ends inside its own
-description, where it is written as its name only. Renaming, reordering, adding or changing the
-type of a field changes the hash; moving the type to another file does not.
+types included. The stack of open types is keyed by `TypeId`, so two types with one name in two
+modules are two types; a type that contains itself through `Vec` or `Option` ends inside its own
+description with how many levels up the open type it repeats. Renaming, reordering, adding or
+changing the type of a field changes the hash; moving the type to another file does not.
 
 The bytes are one message: magic `FRXK`, format version `2`, then for every entry its UTF-8 name,
 8-byte shape hash, 8-byte value length and value bytes, then one 8-byte FNV-1a seal over everything
@@ -93,12 +97,14 @@ input panics. Entries restored but not yet asked for are saved back as they came
 is not lost when another page saves first. The format belongs to the core, not to the screen, and
 changes only with its version byte.
 
-`App::save` returns the bytes on the core thread after effects have settled; `App::launch_from`
-adopts them before the builder asks for its signals. `Runtime::save` asks the core thread through
-the queue, between turns, and returns `Option<Vec<u8>>`: `None` when the core thread is gone, so
-a failed save is never stored as an empty one. Called on its own core thread — inside `show` or
-the continuation of `spawn` — it panics and says to ask from another thread. The core does not
-write files itself.
+`App::save` takes the app exclusively: call it on the core thread between turns, never inside
+`update` or an effect. It flushes pending effects and returns the bytes of every kept value.
+`App::launch_from` adopts them before the builder asks for its signals. `Runtime::save` asks the
+core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread is gone,
+so a failed save is never stored as an empty one. A save ends the turn it meets: what came before
+it is settled and shown, then the snapshot is taken, then the queue goes on. Called on its own
+core thread — inside `show` or the continuation of `spawn` — it panics and says to ask from
+another thread. The core does not write files itself.
 
 > [!WARNING]
 > These bytes sit on disk in the clear. Do not keep passwords, tokens or other secrets with
