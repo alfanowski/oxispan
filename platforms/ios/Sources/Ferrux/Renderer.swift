@@ -140,17 +140,26 @@ final class Renderer: Owner {
         send(.toggled(node.id, on))
     }
 
+    /// The attributes every action's `UIAction` carries, from the same props.
+    func actionAttributes(_ props: Props) -> UIMenuElement.Attributes {
+        var attributes: UIMenuElement.Attributes = []
+        if !props.enabled { attributes.insert(.disabled) }
+        if props.role == .destructive { attributes.insert(.destructive) }
+        return attributes
+    }
+
     /// The system's own form of `node`, an action or a menu.
     func element(for node: Node, in controller: UIViewController, source: @escaping () -> (any UIPopoverPresentationControllerSourceItem)?) -> UIMenuElement {
         let (props, image) = (node.props, node.props.symbol?.image)
         if node.kind == .menu {
             return UIMenu(title: props.title, image: image, children: elements(of: node, in: controller, source: source))
         }
+        let element: UIAction
         if node.kind == .action, props.on != nil {
-            return UIAction(
+            element = UIAction(
                 title: props.title,
                 image: image,
-                attributes: props.enabled ? [] : [.disabled],
+                attributes: actionAttributes(props),
                 state: props.on == true ? .on : .off
             ) { [weak self, weak controller, weak node] action in
                 guard let self, let controller, let node else { return }
@@ -159,14 +168,15 @@ final class Renderer: Owner {
                     action.state = node.props.on == true ? .on : .off
                 }
             }
-        }
-        let element = UIAction(
-            title: props.title,
-            image: image,
-            attributes: [props.enabled ? [] : .disabled, props.role == .destructive ? .destructive : []]
-        ) { [weak self, weak controller, weak node] _ in
-            guard let self, let controller, let node else { return }
-            perform(node, from: controller, source: source())
+        } else {
+            element = UIAction(
+                title: props.title,
+                image: image,
+                attributes: actionAttributes(props)
+            ) { [weak self, weak controller, weak node] _ in
+                guard let self, let controller, let node else { return }
+                perform(node, from: controller, source: source())
+            }
         }
         element.accessibilityHint = props.tip
         return element

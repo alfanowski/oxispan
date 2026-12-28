@@ -83,7 +83,7 @@ final class PageChrome: NSObject {
             item.primaryAction = UIAction(
                 title: props.title,
                 image: props.symbol?.image,
-                attributes: props.enabled ? [] : [.disabled]
+                attributes: renderer.actionAttributes(props)
             ) { [weak self, weak host, weak node, weak item] _ in
                 guard let self, let host, let node else { return }
                 self.renderer.perform(node, from: host, source: item) { [weak item, weak node] _ in
