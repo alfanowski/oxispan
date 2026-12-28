@@ -2,6 +2,7 @@ package dev.ferrux
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +30,7 @@ class ViewsTest {
         val tree = Tree({})
         tree.apply(
             Batch(
-                1,
+                1uL,
                 listOf(
                     Op.Create(1, Kind.Map, Props(title = "Places")),
                     Op.Create(2, Kind.Pin, Props(title = "First", coordinate = Coordinate(45.0, 9.0), symbol = Symbol.Location)),
@@ -96,6 +97,20 @@ class ViewsTest {
         val slot = ViewSlot(probe)
         slot.forget()
         assertEquals(listOf("release"), probe.calls)
+        assertTrue(slot.isReleased)
+    }
+
+    @Test
+    fun releaseIsSnapshotState() {
+        val slot = ViewSlot(Probe())
+        val snapshot = Snapshot.takeMutableSnapshot()
+        try {
+            snapshot.enter { slot.release() }
+            assertFalse(slot.isReleased)
+            snapshot.apply()
+        } finally {
+            snapshot.dispose()
+        }
         assertTrue(slot.isReleased)
     }
 }

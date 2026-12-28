@@ -112,7 +112,7 @@ class AskWireTest {
 
     @Test
     fun aBatchCarriesTheRequestPropertyAndClearsIt() {
-        val browse = bytes(1, 1, 'h'.code, 'i'.code).map { it.toInt() and 0xff }.toIntArray()
+        val browse = bytes(1, 2, 'h'.code, 'i'.code).map { it.toInt() and 0xff }.toIntArray()
         val create = bytes(1, 1, 2, 0, 1, 60, 1, 1, 50, *browse)
         val node = Batch.read(create).ops.single() as Op.Create
         assertEquals(Kind.Ask, node.kind)

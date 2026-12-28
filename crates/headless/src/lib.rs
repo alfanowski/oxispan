@@ -8,7 +8,7 @@
 mod outline;
 mod violation;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ferrux_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
 
@@ -21,7 +21,7 @@ pub struct View {
     parent: Option<NodeId>,
     children: Vec<NodeId>,
     props: BTreeMap<PropKey, Prop>,
-    /// The field's own edit count.
+    /// The node's own edit count.
     revision: u64,
 }
 
@@ -72,6 +72,7 @@ impl View {
 #[derive(Clone, Debug)]
 pub struct Headless {
     views: BTreeMap<NodeId, View>,
+    used: BTreeSet<NodeId>,
     sequence: u64,
 }
 
@@ -86,6 +87,7 @@ impl Headless {
     pub fn new() -> Self {
         Self {
             views: BTreeMap::from([(NodeId::ROOT, View::new(Kind::App))]),
+            used: BTreeSet::from([NodeId::ROOT]),
             sequence: 0,
         }
     }
@@ -111,21 +113,29 @@ impl Headless {
     fn apply_op(&mut self, op: &Op) -> Result<(), Violation> {
         match op {
             Op::Create { id, kind } => {
-                if self.views.insert(*id, View::new(*kind)).is_some() {
+                if !self.used.insert(*id) {
                     return Err(Violation::Duplicate(*id));
                 }
+                self.views.insert(*id, View::new(*kind));
             }
             Op::Set { id, prop } => {
                 let view = self.view_mut(*id)?;
-                // The text being typed belongs to the renderer.
-                let outdated =
-                    matches!(prop, Prop::Text { revision, .. } if *revision < view.revision);
+                // The text or drawing being edited belongs to the renderer.
+                let outdated = matches!(
+                    prop,
+                    Prop::Text { revision, .. } | Prop::Drawing { revision, .. }
+                        if *revision < view.revision
+                );
                 if !outdated {
                     view.props.insert(prop.key(), prop.clone());
                 }
             }
             Op::Clear { id, key } => {
-                if self.view_mut(*id)?.props.remove(key).is_none() {
+                let view = self.view_mut(*id)?;
+                if !key.clearable() {
+                    return Err(Violation::NeverCleared(*id, *key));
+                }
+                if view.props.remove(key).is_none() {
                     return Err(Violation::NothingToClear(*id, *key));
                 }
             }
@@ -135,6 +145,7 @@ impl Headless {
                 after,
             } => self.place(*parent, *child, *after)?,
             Op::Remove { id } => {
+                movable(*id)?;
                 self.detach(*id)?;
                 self.forget(*id);
             }
@@ -148,6 +159,7 @@ impl Headless {
         child: NodeId,
         after: Option<NodeId>,
     ) -> Result<(), Violation> {
+        movable(child)?;
         let mut above = Some(parent);
         while let Some(id) = above {
             if id == child {
@@ -230,6 +242,34 @@ impl Headless {
             .collect()
     }
 
+    /// Draws `drawing` on a canvas, as a user would, and returns what the
+    /// renderer reports.
+    ///
+    /// # Panics
+    ///
+    /// When there is no such node.
+    pub fn type_drawing(&mut self, canvas: NodeId, drawing: &[u8]) -> Event {
+        let view = self
+            .views
+            .get_mut(&canvas)
+            .expect("the canvas is in the tree");
+        view.revision += 1;
+        let revision = view.revision;
+        let value = drawing.to_vec();
+        view.props.insert(
+            PropKey::Drawing,
+            Prop::Drawing {
+                value: value.clone(),
+                revision,
+            },
+        );
+        Event::Drawn {
+            id: canvas,
+            drawing: value,
+            revision,
+        }
+    }
+
     /// Types `text` into a field, as a user would, and returns what the
     /// renderer reports.
     ///
@@ -251,5 +291,14 @@ impl Headless {
             text: text.to_owned(),
             revision,
         }
+    }
+}
+
+/// Refuses any removal or placement of the root.
+fn movable(id: NodeId) -> Result<(), Violation> {
+    if id == NodeId::ROOT {
+        Err(Violation::Root(id))
+    } else {
+        Ok(())
     }
 }

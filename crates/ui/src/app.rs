@@ -43,8 +43,10 @@ impl App {
     /// Hands the application something the user did.
     ///
     /// An event for a node already gone is dropped: the user acted on what was
-    /// still on the screen.
+    /// still on the screen. That holds within a turn too: what the events before
+    /// this one removed is gone before it is heard.
     pub fn dispatch(&self, event: &Event) {
+        flush();
         self.host.dispatch(event);
     }
 

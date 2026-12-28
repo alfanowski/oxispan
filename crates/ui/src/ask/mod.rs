@@ -21,6 +21,8 @@ pub use people::{pick_contact, show_contact, sign_in};
 pub use places::{current_location, look_around, show_place};
 pub use web::{browse, define};
 
+use std::ffi::OsStr;
+use std::path::Path;
 use std::rc::Rc;
 
 use ferrux_protocol::{Answer, Contact, Credential, Event, File, Kind, Place, Prop, Refusal};
@@ -88,11 +90,39 @@ macro_rules! from_answer {
 }
 
 from_answer!(() => Nothing);
-from_answer!(File => File(file));
-from_answer!(Vec<File> => Files(files));
 from_answer!(Contact => Contact(contact));
 from_answer!(Place => Place(place));
 from_answer!(Credential => Credential(credential));
+
+impl FromAnswer for File {
+    fn read(answer: &Answer) -> Option<Self> {
+        match answer {
+            Answer::File(file) => Some(plainly_named(file)),
+            _ => None,
+        }
+    }
+}
+
+impl FromAnswer for Vec<File> {
+    fn read(answer: &Answer) -> Option<Self> {
+        match answer {
+            Answer::Files(files) => Some(files.iter().map(plainly_named).collect()),
+            _ => None,
+        }
+    }
+}
+
+/// `file` with a name that stays where the app puts it.
+///
+/// Another app chose the name. One such as `../settings.json`, joined to a
+/// directory of the app, would lead out of it.
+fn plainly_named(file: &File) -> File {
+    let name = Path::new(&file.name).file_name().and_then(OsStr::to_str);
+    File {
+        name: name.unwrap_or("file").into(),
+        ..file.clone()
+    }
+}
 
 impl<A, O> Request<A, O> {
     /// The outcome an answer carries, or `None` when its payload has the

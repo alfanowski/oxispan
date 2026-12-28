@@ -5,7 +5,7 @@ use ferrux_protocol::{Event, Kind, Prop, PropKey, Symbol};
 
 use super::Stack;
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, index_of};
 
 /// One destination in [`Tabs`].
 struct Tab {
@@ -60,8 +60,8 @@ impl Describe for Tabs {
                     .then(|| u32::try_from(*open).ok().map(Prop::Selected))
                     .flatten()
             },
-            |event| match event {
-                Event::Selected { index, .. } => usize::try_from(*index).ok(),
+            move |event| match event {
+                Event::Selected { index, .. } => index_of(*index, count),
                 _ => None,
             },
         );

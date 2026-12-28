@@ -1,5 +1,6 @@
 package dev.ferrux
 
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
@@ -18,7 +19,7 @@ class AskTest {
 
     private val events = mutableListOf<Event>()
     private lateinit var show: (Batch) -> Unit
-    private var sequence = 0L
+    private var sequence = 0uL
 
     private fun renderer(modules: List<Module> = emptyList()) = Renderer(
         modules = modules,
@@ -152,6 +153,19 @@ class AskTest {
         assertEquals(File(cache, "ferrux").canonicalPath, File(copy.path).parentFile?.canonicalPath)
         assertSame(copy, AskFiles.adopt(copy))
         source.delete()
+    }
+
+    @Test
+    fun aBlankOriginalNameIsNotTheStoredFileName() {
+        AskFiles.prepare(rule.activity)
+        val root = File(rule.activity.cacheDir, "ferrux").apply { mkdirs() }
+        val stored = File(root, "stored-name.bin").apply { writeText("data") }
+        val uri = AskFiles.uri(rule.activity, AskFile(stored.absolutePath, "application/octet-stream", ""))
+        val name = rule.activity.contentResolver
+            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        assertEquals("file", name)
+        stored.delete()
     }
 
     @Test

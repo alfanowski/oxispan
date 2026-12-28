@@ -2,11 +2,11 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, Prop, PropKey, Range as PropRange};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, within};
 
 /// An integer changed one step at a time, kept equal to a signal.
 #[derive(Clone)]
@@ -54,10 +54,10 @@ impl OnlyOn<Stepper> {
     }
 }
 
-/// The integer `amount` holds, if it is a whole number inside the stepper's
-/// range.
-fn integer(amount: f64, min: i32, max: i32) -> Option<i32> {
-    if amount < f64::from(min) || amount > f64::from(max) || amount.fract() != 0.0 {
+/// The integer that `amount`, already inside an `i32` range, holds when it is a
+/// whole number.
+fn integer(amount: f64) -> Option<i32> {
+    if amount.fract() != 0.0 {
         return None;
     }
     #[expect(
@@ -73,18 +73,18 @@ impl Describe for Stepper {
         node.bind(&self.title, Prop::Title);
         let (min, max) = (*self.range.start(), *self.range.end());
         let step = self.step;
-        node.set(Prop::Range {
-            min: f64::from(min),
-            max: f64::from(max),
-            step: Some(f64::from(step)),
-        });
+        node.set(Prop::Range(
+            PropRange::new(f64::from(min), f64::from(max), Some(f64::from(step)))
+                .expect("a stepper's range is non-empty"),
+        ));
         node.mirror(
             &self.value,
             PropKey::Amount,
             move |value| Some(Prop::Amount(f64::from((*value).clamp(min, max)))),
             move |event| match event {
                 Event::Slid { amount, .. } => {
-                    let value = integer(*amount, min, max)?;
+                    let amount = within(*amount, f64::from(min), f64::from(max))?;
+                    let value = integer(amount)?;
                     let aligned = (i64::from(value) - i64::from(min)) % i64::from(step) == 0;
                     aligned.then_some(value)
                 }

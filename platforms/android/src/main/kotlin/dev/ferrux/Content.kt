@@ -65,6 +65,21 @@ internal fun Content(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(),
 ) {
+    val reveal = remember { RowReveal() }
+    CompositionLocalProvider(LocalRowReveal provides reveal) {
+        PageBody(page, renderer, modifier, padding, reveal)
+    }
+}
+
+/** What a page holds, inside the one reveal shared by every row on it. */
+@Composable
+private fun PageBody(
+    page: Node,
+    renderer: Renderer,
+    modifier: Modifier,
+    padding: PaddingValues,
+    reveal: RowReveal,
+) {
     val filler = page.pageFiller()
     if (filler != null) {
         if (filler.kind in PageViewKinds) {
@@ -79,7 +94,7 @@ internal fun Content(
     val groups = page.children.filter { it.kind in ContentKinds }
     val refreshable = groups.filter { it.kind != Kind.Section && it.props.refreshing != null }
     if (refreshable.isEmpty()) {
-        PageContent(groups, renderer, modifier, padding)
+        PageContent(groups, renderer, modifier, padding, reveal)
         return
     }
     PullToRefreshBox(
@@ -87,13 +102,19 @@ internal fun Content(
         onRefresh = { for (target in refreshable) renderer.send(Event.Refreshed(target.id)) },
         modifier = modifier,
     ) {
-        PageContent(groups, renderer, Modifier.fillMaxSize(), padding)
+        PageContent(groups, renderer, Modifier.fillMaxSize(), padding, reveal)
     }
 }
 
 /** One lazy grid for every page, unless a stand-in alone in a collection takes the whole page. */
 @Composable
-private fun PageContent(groups: List<Node>, renderer: Renderer, modifier: Modifier, padding: PaddingValues) {
+private fun PageContent(
+    groups: List<Node>,
+    renderer: Renderer,
+    modifier: Modifier,
+    padding: PaddingValues,
+    reveal: RowReveal,
+) {
     val only = groups.singleOrNull()
     val alone = only?.takeIf { it.children.size == 1 }?.children?.single()?.takeIf { it.isStandIn }
     if (only != null && alone != null) {
@@ -101,19 +122,16 @@ private fun PageContent(groups: List<Node>, renderer: Renderer, modifier: Modifi
         return
     }
     val grid = rememberLazyGridState()
-    val reveal = remember { RowReveal() }
     LaunchedEffect(grid, reveal) {
         snapshotFlow { grid.isScrollInProgress }.collect { scrolling -> if (scrolling) reveal.close() }
     }
-    CompositionLocalProvider(LocalRowReveal provides reveal) {
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(cellWidth()),
-            modifier = modifier,
-            state = grid,
-            contentPadding = padding,
-        ) {
-            for (group in groups) group(group, renderer)
-        }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(cellWidth()),
+        modifier = modifier,
+        state = grid,
+        contentPadding = padding,
+    ) {
+        for (group in groups) group(group, renderer)
     }
 }
 

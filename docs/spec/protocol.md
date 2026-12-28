@@ -22,7 +22,7 @@ The core guarantees that:
 - batches are numbered from 1, without gaps;
 - every node is created before it is named, and never named after it is removed;
 - ids are never reused, and id 0 is the root, which always exists;
-- a `Clear` names a property that was set.
+- a `Clear` names a property that was set and that the core clears; `PropKey::clearable` lists them.
 
 A renderer must:
 
@@ -157,9 +157,10 @@ event as `Title` and has at most one `Action` child, such as Undo. A renderer sh
 passing, keeps it above the keyboard and announces it to VoiceOver; when its text changes
 it announces the new text and restarts its time. Its time runs only while it is on screen and the
 app is active; each system gives the longer time it recommends to whoever uses assistive
-technology, and any interruption starts the whole time again. It can be dismissed by hand, by its
-action, or by the escape gesture; its action dismisses it after reporting `Activated`. When a notice
-goes away, by itself or by hand, it reports `Left`, and the core clears the signal.
+technology, and any interruption starts the whole time again. It can be dismissed by hand or by
+its action, and on iOS by the escape gesture; on Android back belongs to navigation and a notice
+does not take it. Its action dismisses it after reporting `Activated`. When a notice goes away, by
+itself or by hand, it reports `Left`, and the core clears the signal.
 
 ## Asking the system
 
@@ -203,10 +204,16 @@ screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
 A file is three texts: path, content type, original name. A file answer is either one file or a
 list of files, and names its copies in Ferrux's temporary directory; its bytes never cross this
 wire. Messages carry no artificial length or count limits: the reader checks every length
-against the bytes that are left, so a message is bounded by its own size. An unknown tag, a
-place off the earth, a media limit of zero, an event whose end is not after its start, or a
-number that is not finite is a decode error, never guessed. `Event::decode` and `Batch::decode`
-are total over arbitrary bytes.
+against the bytes that are left, so a message is bounded by its own size.
+
+A decode error is never guessed: an unknown tag, a clear of a property that always has a value,
+a place off the earth, a media limit of zero, an event whose end is not after its start, a
+range that is empty or reversed or has a step that is not positive, a span or two days in the
+wrong order, a number that is not finite, a day or time that does not exist, a list more than
+16 deep, a message cut short, a message with bytes after it, another version byte, an integer
+larger than its type, or one written in more bytes than it needs (an overlong varint, `81 00`
+for `1`) are all refused. `Event::decode` and `Batch::decode` are total over arbitrary bytes,
+and whatever they accept encodes back to the same bytes.
 
 The full request and answer model is in
 [`crates/protocol/src/ask.rs`](../../crates/protocol/src/ask.rs).
@@ -252,10 +259,14 @@ the main frame when it is inside and follows the same outside rule otherwise.
 
 A redirect is asked again on its destination with the navigation type of the navigation it came
 from. A redirect from a link the user followed to an outside host opens in the browser; a
-redirect from a script, form, history or reload to an outside host is cancelled. While the
-app's own address is loading, its main frame may follow any http(s) redirect wherever it leads,
-and the host where it ends joins the inside ones; afterwards that host stays inside like the
-others. Inside redirects are allowed.
+redirect from a script, form, history or reload to an outside host is cancelled. Inside
+redirects are allowed.
+
+The navigation by which the app loads its own address may follow any http(s) redirect, and the
+host where it ends joins the inside ones. That trust belongs to this one navigation, not to the
+time it takes: whatever else starts meanwhile, a script of the page before included, is judged
+like any other and ends it. What it reached is forgotten when it is left before it commits, or
+when its view goes away. A navigation that the system cannot tell from another is not trusted.
 
 When a page cannot load, or its web process ends, the renderer shows the system's unavailable
 state with a way to try again; after `webViewWebContentProcessDidTerminate` it reloads. What the
@@ -290,7 +301,7 @@ and logs why once, when Google Play services or the app's Maps API key is missin
 | Element | Encoding |
 | --- | --- |
 | Message | One version byte, then the content, then nothing |
-| Integer, id, length | Unsigned LEB128 |
+| Integer, id, length | Unsigned LEB128, shortest spelling |
 | Text | Length in bytes, then UTF-8 |
 | Boolean | One byte, `0` or `1` |
 | Amount | IEEE 754 double, little-endian; never infinite, never NaN |
@@ -305,11 +316,13 @@ and logs why once, when Google Play services or the app's Maps API key is missin
 | Batch | Sequence, number of ops, ops |
 | "No sibling" in `Place` | Id 0, since the root follows nobody |
 
-The tags are the numbers in the source: [kinds, roles, purposes and
-symbols](../../crates/protocol/src/vocabulary.rs), [property
-keys](../../crates/protocol/src/prop.rs),
-[ops](../../crates/protocol/src/op.rs) and
-[events](../../crates/protocol/src/event.rs).
+The tags are the numbers in the source: [everything that has a
+name](../../crates/protocol/src/vocabulary.rs), and [ops](../../crates/protocol/src/op.rs).
+
+The committed vectors for the bytes everyone must read and write are in
+[`crates/protocol/vectors/wire.txt`](../../crates/protocol/vectors/wire.txt),
+written by [`crates/protocol/tests/vectors.rs`](../../crates/protocol/tests/vectors.rs):
+`cargo test` compares, `BLESS=1 cargo test` rewrites.
 
 Core and renderer ship in the same binary, so versions are never negotiated: a
 mismatch is a build mistake and is refused.

@@ -6,7 +6,7 @@ use ferrux_protocol::{Coordinate, Event, Kind, Prop, Symbol};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
-use crate::keyed::{Keyed, Value, update_props};
+use crate::keyed::{Keyed, Value};
 
 /// One place on a map.
 #[derive(Clone)]
@@ -37,15 +37,21 @@ impl Pin {
 }
 
 impl Pin {
-    fn props(&self) -> Vec<Prop> {
-        [
-            Some(Prop::Coordinate(self.coordinate)),
-            Some(Prop::Title(self.title.clone())),
-            self.symbol.map(Prop::Symbol),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+    /// Says what the pin is onto `node`, compared with `previous` when it is
+    /// an update. One description serves both paths.
+    fn describe(&self, node: &Mounted, previous: Option<Self>) {
+        let (coordinate, title, symbol) = match previous {
+            Some(Pin {
+                coordinate,
+                title,
+                symbol,
+                ..
+            }) => (Some(coordinate), Some(title), symbol),
+            None => (None, None, None),
+        };
+        node.say(coordinate, &self.coordinate, Prop::Coordinate);
+        node.say(title, &self.title, Prop::Title);
+        node.say(symbol, self.symbol.as_ref(), Prop::Symbol);
     }
 
     fn listen(&self, node: &Mounted) {
@@ -63,13 +69,13 @@ impl Pin {
 impl Value for Pin {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let node = host.create(Kind::Pin);
-        self.props().into_iter().for_each(|prop| node.set(prop));
+        self.describe(&node, None);
         self.listen(&node);
         node
     }
 
-    fn update(&self, node: &mut Mounted, previous: &Self) {
-        update_props(node, &previous.props(), &self.props());
+    fn update(&self, node: &mut Mounted, previous: Self) {
+        self.describe(node, Some(previous));
         self.listen(node);
     }
 }

@@ -4,7 +4,7 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
 use super::page::{Body, Page};
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, index_of};
 
 /// Sibling pages in one place.
 pub struct Pages {
@@ -48,9 +48,7 @@ impl Describe for Pages {
                 }
             },
             move |event| match event {
-                Event::Selected { index, .. } => {
-                    usize::try_from(*index).ok().filter(|index| *index < count)
-                }
+                Event::Selected { index, .. } => index_of(*index, count),
                 _ => None,
             },
         );

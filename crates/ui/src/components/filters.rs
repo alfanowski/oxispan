@@ -4,7 +4,7 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, index_of};
 
 /// Any number of options out of several, kept equal to a signal.
 #[derive(Clone)]
@@ -54,7 +54,8 @@ impl<T: Clone + PartialEq + 'static> Describe for Filters<T> {
                 Event::Chosen { indexes, .. } => {
                     let mut values = Vec::with_capacity(indexes.len());
                     for index in indexes {
-                        let (value, _) = heard.get(usize::try_from(*index).ok()?)?;
+                        let index = index_of(*index, heard.len())?;
+                        let (value, _) = heard.get(index)?;
                         if !values.contains(value) {
                             values.push(value.clone());
                         }

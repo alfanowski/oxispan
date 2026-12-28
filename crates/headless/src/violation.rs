@@ -14,8 +14,10 @@ pub enum Violation {
     },
     /// An op names a node that is not in the tree.
     Unknown(NodeId),
-    /// A node was created twice.
+    /// A node id was created twice.
     Duplicate(NodeId),
+    /// The root was removed or moved.
+    Root(NodeId),
     /// A node was placed inside itself.
     Cycle(NodeId),
     /// A node was placed after one that is not under the same parent.
@@ -27,6 +29,8 @@ pub enum Violation {
     },
     /// A property was cleared that the node did not have.
     NothingToClear(NodeId, PropKey),
+    /// A property was cleared that the core never clears.
+    NeverCleared(NodeId, PropKey),
 }
 
 impl fmt::Display for Violation {
@@ -37,6 +41,7 @@ impl fmt::Display for Violation {
             }
             Self::Unknown(id) => write!(f, "node {} is not in the tree", id.0),
             Self::Duplicate(id) => write!(f, "node {} was created twice", id.0),
+            Self::Root(id) => write!(f, "node {} is the root, which stays", id.0),
             Self::Cycle(id) => write!(f, "node {} was placed inside itself", id.0),
             Self::NotASibling { child, sibling } => write!(
                 f,
@@ -44,6 +49,13 @@ impl fmt::Display for Violation {
                 child.0, sibling.0
             ),
             Self::NothingToClear(id, key) => write!(f, "node {} has no {key:?} to clear", id.0),
+            Self::NeverCleared(id, key) => {
+                write!(
+                    f,
+                    "node {} clears {key:?}, which the core never clears",
+                    id.0
+                )
+            }
         }
     }
 }

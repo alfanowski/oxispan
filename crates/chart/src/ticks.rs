@@ -260,6 +260,30 @@ mod tests {
     }
 
     #[test]
+    fn a_single_day_is_marked_and_a_span_that_goes_back_is_not() {
+        let day = (2026, 12, 28);
+        assert_eq!(round_dates(day, day, 4), [date(day)]);
+        assert_eq!(round_dates(day, (2026, 12, 1), 4), []);
+        let mut ticks = [0.0; 4];
+        assert_eq!(dates(f64::NAN, date(day), &mut ticks), 0);
+        assert_eq!(dates(date(day), f64::NAN, &mut ticks), 0);
+    }
+
+    #[test]
+    fn long_spans_are_marked_at_round_years() {
+        for years in [
+            1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000,
+        ] {
+            let marks = [1, 2, 3, 4].map(|count| (count * years, 1, 1));
+            assert_eq!(
+                round_dates(marks[0], marks[3], 4),
+                marks.map(date),
+                "every {years} years"
+            );
+        }
+    }
+
+    #[test]
     fn zero_has_no_sign() {
         assert!(round(-0.4, 1.0, 3)[0].is_sign_positive());
     }

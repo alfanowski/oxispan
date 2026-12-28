@@ -5,7 +5,7 @@ use std::hash::Hash;
 use std::rc::Rc;
 
 use ferrux_core::untracked;
-use ferrux_protocol::{NodeId, Op, Prop};
+use ferrux_protocol::NodeId;
 
 use crate::host::{Host, Mounted};
 use crate::order::staying;
@@ -16,7 +16,7 @@ pub(crate) trait Value {
     /// Creates the child node for this value.
     fn mount(&self, host: &Rc<Host>) -> Mounted;
     /// Turns `node`, which shows `previous`, into this value.
-    fn update(&self, node: &mut Mounted, previous: &Self);
+    fn update(&self, node: &mut Mounted, previous: Self);
 }
 
 /// The children of a keyed collection, matched by key.
@@ -26,6 +26,7 @@ pub(crate) struct Keyed<T, K, V> {
     key: Rc<dyn Fn(&T) -> K>,
     build: Rc<dyn Fn(&T) -> V>,
     entries: Vec<Entry<T, K, V>>,
+    shown: HashSet<K>,
 }
 
 struct Entry<T, K, V> {
@@ -53,49 +54,92 @@ where
             key,
             build,
             entries: Vec::new(),
+            shown: HashSet::new(),
         }
     }
 
     /// Turns the children on the screen into those of `items`: removes,
     /// changes, adds and moves only what it has to.
+    ///
+    /// The common prefix and suffix stay in place, so a single changed row
+    /// costs no allocation and no hashing. Only the middle is matched by key
+    /// and ordered with the fewest moves.
     pub(crate) fn show(&mut self, items: &[T]) {
-        let mut keys = HashSet::with_capacity(items.len());
-        let wanted: Vec<(K, &T)> = items
-            .iter()
-            .map(|item| ((self.key)(item), item))
-            .filter(|(key, _)| {
-                let unique = keys.insert(key.clone());
-                debug_assert!(unique, "two items of a collection have the same key");
-                unique
-            })
-            .collect();
+        let old_len = self.entries.len();
+        let new_len = items.len();
+        let build = &*self.build;
+        let key = &*self.key;
 
-        let mut shown = HashMap::with_capacity(self.entries.len());
-        for (position, entry) in std::mem::take(&mut self.entries).into_iter().enumerate() {
-            if keys.contains(&entry.key) {
-                shown.insert(entry.key.clone(), (position, entry));
+        let prefix = self
+            .entries
+            .iter_mut()
+            .zip(items)
+            .take_while(|(entry, item)| entry.key == key(item))
+            .map(|(entry, item)| refresh(entry, item, build))
+            .count();
+
+        let suffix = self.entries[prefix..]
+            .iter_mut()
+            .rev()
+            .zip(items[prefix..].iter().rev())
+            .take_while(|(entry, item)| entry.key == key(item))
+            .map(|(entry, item)| refresh(entry, item, build))
+            .count();
+
+        let old_end = old_len - suffix;
+        let new_end = new_len - suffix;
+        if prefix == old_end && prefix == new_end {
+            return;
+        }
+
+        let mut old = Vec::with_capacity(old_end - prefix);
+        let mut positions = HashMap::with_capacity(old_end - prefix);
+        for (position, entry) in self.entries.drain(prefix..old_end).enumerate() {
+            positions.insert(entry.key.clone(), position);
+            old.push(Some(entry));
+        }
+
+        let mut middle = Vec::with_capacity(new_end - prefix);
+        let mut previous = Vec::with_capacity(new_end - prefix);
+        for item in &items[prefix..new_end] {
+            let key = (self.key)(item);
+            // An append has no old middle to look in, so it pays only the one
+            // hash of recording its key.
+            let found = if positions.is_empty() {
+                None
             } else {
-                entry.node.remove();
+                positions.remove(&key).and_then(|position| {
+                    old.get_mut(position)
+                        .and_then(Option::take)
+                        .map(|entry| (position, entry))
+                })
+            };
+            if let Some((position, mut entry)) = found {
+                refresh(&mut entry, item, build);
+                middle.push(entry);
+                previous.push(Some(position));
+            } else {
+                let added = self.shown.insert(key.clone());
+                debug_assert!(added, "two items of a collection have the same key");
+                if added {
+                    middle.push(self.add(key, item));
+                    previous.push(None);
+                }
             }
         }
-
-        let mut previous = Vec::with_capacity(wanted.len());
-        for (key, item) in wanted {
-            let (position, entry) = match shown.remove(&key) {
-                Some((position, entry)) => (Some(position), self.refresh(entry, item)),
-                None => (None, self.add(key, item)),
-            };
-            previous.push(position);
-            self.entries.push(entry);
+        for entry in old.into_iter().flatten() {
+            self.shown.remove(&entry.key);
+            entry.node.remove();
         }
 
-        let mut above = None;
-        for (entry, stays) in self.entries.iter().zip(staying(&previous)) {
+        let mut above = self.entries[..prefix].last().map(|entry| entry.node.id);
+        for (entry, stays) in middle.iter().zip(staying(&previous)) {
             if !stays {
                 entry.node.place(self.parent, above);
             }
             above = Some(entry.node.id);
         }
+        self.entries.splice(prefix..prefix, middle);
     }
 
     fn add(&self, key: K, item: &T) -> Entry<T, K, V> {
@@ -108,33 +152,17 @@ where
             node,
         }
     }
-
-    fn refresh(&self, mut entry: Entry<T, K, V>, item: &T) -> Entry<T, K, V> {
-        if entry.item != *item {
-            let value = untracked(|| (self.build)(item));
-            value.update(&mut entry.node, &entry.value);
-            entry.value = value;
-            entry.item = item.clone();
-        }
-        entry
-    }
 }
 
-/// Makes `node` say `current`, in place of the properties in `previous`.
-///
-/// A property that disappeared is cleared, and only the properties that
-/// differ are sent. A node has a bounded number of properties, so the pair of
-/// scans is a constant per changed node.
-pub(crate) fn update_props(node: &Mounted, previous: &[Prop], current: &[Prop]) {
-    for prop in previous {
-        let key = prop.key();
-        if current.iter().all(|new| new.key() != key) {
-            node.host().push(Op::Clear { id: node.id, key });
-        }
-    }
-    for prop in current {
-        if !previous.contains(prop) {
-            node.set(prop.clone());
-        }
+fn refresh<T, K, V>(entry: &mut Entry<T, K, V>, item: &T, build: &dyn Fn(&T) -> V)
+where
+    T: Clone + PartialEq,
+    V: Value,
+{
+    if entry.item != *item {
+        let value = untracked(|| build(item));
+        let previous = std::mem::replace(&mut entry.value, value);
+        entry.value.update(&mut entry.node, previous);
+        entry.item = item.clone();
     }
 }
