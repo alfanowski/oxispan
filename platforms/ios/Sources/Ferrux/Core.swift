@@ -1,9 +1,15 @@
 import CFerrux
 import Foundation
 
+/// Where the renderer sends what the user did.
+@MainActor
+protocol CoreSink: AnyObject {
+    func send(_ event: Event)
+}
+
 /// The app's Rust side, on its own thread.
 @MainActor
-final class Core {
+final class Core: CoreSink {
     private let runtime: OpaquePointer
     private let receiver: Receiver
 
