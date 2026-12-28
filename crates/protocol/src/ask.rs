@@ -1,5 +1,7 @@
 //! Asking the system for something, and what it answers.
 
+use std::fmt;
+
 use crate::wire::{Reader, Writer};
 use crate::{Coordinate, DateTime, DecodeError};
 
@@ -14,7 +16,8 @@ pub struct File {
     pub path: String,
     /// Its uniform type identifier or media type.
     pub content_type: String,
-    /// The name it had where it came from.
+    /// The name it had where it came from. Whoever sent it chose it: on the
+    /// way to the app, the core cuts it down to a plain file name.
     pub name: String,
 }
 
@@ -91,7 +94,9 @@ impl Place {
 }
 
 /// What a sign-in gave back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// Its `Debug` says nothing of what it holds, so that no log ever does.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Credential {
     /// The system's stable identifier for the person.
     pub identifier: String,
@@ -103,6 +108,12 @@ pub struct Credential {
     pub token: Option<String>,
     /// The authorization code the app trades on its server, when there is one.
     pub code: Option<String>,
+}
+
+impl fmt::Debug for Credential {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Credential").finish_non_exhaustive()
+    }
 }
 
 impl Credential {
@@ -501,17 +512,7 @@ impl Answer {
             PLACE => Self::Place(Place::read(input)?),
             CREDENTIAL => Self::Credential(Credential::read(input)?),
             CANCELLED => Self::Cancelled,
-            REFUSED => Self::Refused(match input.byte()? {
-                0 => Refusal::Denied,
-                1 => Refusal::Unavailable,
-                2 => Refusal::Failed,
-                tag => {
-                    return Err(DecodeError::UnknownTag {
-                        what: "refusal",
-                        tag,
-                    });
-                }
-            }),
+            REFUSED => Self::Refused(input.tagged("refusal", Refusal::from_tag)?),
             FILE => Self::File(File::read(input)?),
             tag => {
                 return Err(DecodeError::UnknownTag {

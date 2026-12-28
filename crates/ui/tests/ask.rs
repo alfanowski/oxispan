@@ -376,6 +376,82 @@ fn refused_and_cancelled_answers_are_statuses() {
 }
 
 #[test]
+fn a_credential_says_nothing_when_it_is_printed() {
+    let event = Event::Answered {
+        id: ferrux_protocol::NodeId(1),
+        answer: Answer::Credential(credential()),
+    };
+    assert_eq!(
+        format!("{event:?}"),
+        "Answered { id: NodeId(1), answer: Credential(Credential { .. }) }"
+    );
+}
+
+#[test]
+fn a_name_from_another_app_cannot_lead_out_of_a_directory() {
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let mut device = Device::page(
+        page("P")
+            .action(ask("Pick", pick_file(true), {
+                let seen = Rc::clone(&seen);
+                move |outcome| {
+                    if let Outcome::Done(files) = outcome {
+                        seen.borrow_mut().extend(files);
+                    }
+                }
+            }))
+            .action(ask("Shoot", take_photo(), {
+                let seen = Rc::clone(&seen);
+                move |outcome| {
+                    if let Outcome::Done(file) = outcome {
+                        seen.borrow_mut().push(file);
+                    }
+                }
+            })),
+    );
+    let sent = [
+        "note.txt",
+        "../../settings.json",
+        "/etc/hosts",
+        "a/..",
+        "..",
+        "",
+        "è/ù.txt",
+    ];
+    let [pick, shoot] =
+        ["Pick", "Shoot"].map(|title| ask_node(&device, device.find(Kind::Action, title)));
+    device.send(&Event::Answered {
+        id: pick,
+        answer: Answer::Files(sent.map(file).into()),
+    });
+    device.send(&Event::Answered {
+        id: shoot,
+        answer: Answer::File(file("../photo.jpg")),
+    });
+
+    let seen = seen.borrow();
+    let names: Vec<&str> = seen.iter().map(|file| file.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "note.txt",
+            "settings.json",
+            "hosts",
+            "file",
+            "file",
+            "file",
+            "ù.txt",
+            "photo.jpg"
+        ]
+    );
+    assert_eq!(
+        seen[1].path,
+        file("../../settings.json").path,
+        "only the name changes"
+    );
+}
+
+#[test]
 fn files_delivered_to_the_app_stay_the_apps() {
     let file = scratch("kept.txt", "hello");
     let seen = Rc::new(RefCell::new(Vec::new()));

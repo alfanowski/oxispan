@@ -61,6 +61,9 @@ answer whose session is gone or was already answered is discarded together with 
 a session lets go of its activity when the activity is destroyed. A `Confirm` is asked first; a
 tap while the screen is open does nothing.
 
+A `Credential` prints as `Credential { .. }`: neither the token nor the person can end up in a log
+by way of `{:?}`.
+
 ## Files
 
 Files never cross the wire as bytes. A file answer carries a path, a content type and the
@@ -73,7 +76,9 @@ JPEG encoding of a whole scan and file copies happen off the main thread.
 
 On Android a name or size coming from another app's provider is untrusted: a copy's path is a
 fresh unique name whose suffix comes only from the content type, never from the provider's name
-or size. A failed copy deletes its partial file and any copies already made for the same answer.
+or size. The original name is untrusted on both systems, and the core cuts it down to its last
+component before the app sees it: `../settings.json` arrives as `settings.json`, and a name with
+nothing left arrives as `file`. A failed copy deletes its partial file and any copies already made for the same answer.
 The library declares a `FileProvider` of its own, with authority `${applicationId}.ferrux.files`,
 exposing only `cacheDir/ferrux`; sharing, previewing, passes and the camera reach files through
 it, and the receiving app sees the original name through `FileProvider`'s display name parameter,
