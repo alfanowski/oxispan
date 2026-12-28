@@ -3,8 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Color, Coordinate, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role,
-    Source, Symbol, Time, Value, WIRE_VERSION,
+    Color, Coordinate, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Range, Request,
+    Role, Source, Span, Symbol, Time, Value, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -25,6 +25,8 @@ pub enum DecodeError {
     },
     /// An integer larger than its type.
     Overflow,
+    /// An integer written in more bytes than it needs.
+    Overlong,
     /// A string that is not UTF-8.
     Text,
     /// A number that is not finite.
@@ -49,6 +51,7 @@ impl fmt::Display for DecodeError {
             Self::TrailingBytes(count) => write!(f, "{count} bytes after the message"),
             Self::UnknownTag { what, tag } => write!(f, "unknown {what} tag {tag}"),
             Self::Overflow => f.write_str("an integer is out of range"),
+            Self::Overlong => f.write_str("an integer is written in more bytes than it needs"),
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
@@ -204,12 +207,12 @@ impl Writer {
             Prop::Options(options) => self.texts(options),
             Prop::Selected(number) | Prop::Badge(number) => self.varint(u64::from(*number)),
             Prop::Moment(moment) => self.moment(*moment),
-            Prop::Range { min, max, step } => {
-                self.number(*min);
-                self.number(*max);
-                self.flag(step.is_some());
-                if let Some(step) = step {
-                    self.number(*step);
+            Prop::Range(range) => {
+                self.number(range.min());
+                self.number(range.max());
+                self.flag(range.step().is_some());
+                if let Some(step) = range.step() {
+                    self.number(step);
                 }
             }
             Prop::Amount(amount) => self.number(*amount),
@@ -221,9 +224,9 @@ impl Writer {
                 self.byte(tag);
                 self.text(name);
             }
-            Prop::Span { from, to } => {
-                self.number(*from);
-                self.number(*to);
+            Prop::Span(span) => {
+                self.number(span.from());
+                self.number(span.to());
             }
             Prop::Period { from, to } => {
                 self.date(*from);
@@ -332,6 +335,9 @@ impl<'a> Reader<'a> {
             }
             value |= bits << shift;
             if byte & 0x80 == 0 {
+                if byte == 0 && shift != 0 {
+                    return Err(DecodeError::Overlong);
+                }
                 return Ok(value);
             }
         }
@@ -440,11 +446,12 @@ impl<'a> Reader<'a> {
             PropKey::Options => Prop::Options(self.texts()?),
             PropKey::Selected => Prop::Selected(self.index()?),
             PropKey::Moment => Prop::Moment(self.moment()?),
-            PropKey::Range => Prop::Range {
-                min: self.number()?,
-                max: self.number()?,
-                step: self.flag()?.then(|| self.number()).transpose()?,
-            },
+            PropKey::Range => {
+                let min = self.number()?;
+                let max = self.number()?;
+                let step = self.flag()?.then(|| self.number()).transpose()?;
+                Prop::Range(Range::new(min, max, step).ok_or(DecodeError::Value)?)
+            }
             PropKey::Amount => Prop::Amount(self.number()?),
             PropKey::Source => {
                 let source = if self.flag()? {
@@ -457,10 +464,11 @@ impl<'a> Reader<'a> {
             PropKey::Badge => Prop::Badge(self.index()?),
             PropKey::Refreshing => Prop::Refreshing(self.flag()?),
             PropKey::Tip => Prop::Tip(self.text()?),
-            PropKey::Span => Prop::Span {
-                from: self.number()?,
-                to: self.number()?,
-            },
+            PropKey::Span => {
+                let from = self.number()?;
+                let to = self.number()?;
+                Prop::Span(Span::new(from, to).ok_or(DecodeError::Value)?)
+            }
             PropKey::Period => Prop::Period {
                 from: self.date()?,
                 to: self.date()?,

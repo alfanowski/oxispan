@@ -1,0 +1,234 @@
+# Ferrux wire vectors, version 1.
+#
+# Lines starting with # are ignored. Every other line is one of:
+#   read   <hex> <meaning>   a batch the renderer reads
+#   write  <hex> <meaning>   an event the renderer writes
+#   refuse <hex> <error>     bytes both decoders refuse; <error> is the name
+#                            of the DecodeError variant one of them returns
+#
+# <hex> is lowercase, two digits a byte, without spaces.
+# A meaning is:
+#   Name                     a vocabulary member or a unit variant
+#   Name(field=value, ...)   a struct or variant with named fields
+#   <digits>                 an unsigned decimal integer
+#   true | false
+#   x<16 hex digits>         a double, its IEEE-754 bits in lowercase hex
+#   "..."                    UTF-8 text; \\, \", \n, \r and \t are escaped
+#   none                     an absent option; otherwise the value itself
+#   [a, b, ...]              a list
+#
+# kinds
+read 018794ebdc030100818c8d9e0200 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=App)])
+read 018794ebdc030100818c8d9e0201 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Tabs)])
+read 018794ebdc030100818c8d9e0202 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Stack)])
+read 018794ebdc030100818c8d9e0203 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Page)])
+read 018794ebdc030100818c8d9e0204 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Sheet)])
+read 018794ebdc030100818c8d9e0205 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Section)])
+read 018794ebdc030100818c8d9e0206 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=List)])
+read 018794ebdc030100818c8d9e0207 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Row)])
+read 018794ebdc030100818c8d9e0208 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Text)])
+read 018794ebdc030100818c8d9e0209 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Image)])
+read 018794ebdc030100818c8d9e020a Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Field)])
+read 018794ebdc030100818c8d9e020b Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Toggle)])
+read 018794ebdc030100818c8d9e020c Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Choice)])
+read 018794ebdc030100818c8d9e020d Batch(sequence=1000000007, ops=[Create(id=600000001, kind=DatePicker)])
+read 018794ebdc030100818c8d9e020e Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Slider)])
+read 018794ebdc030100818c8d9e020f Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Action)])
+read 018794ebdc030100818c8d9e0210 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Menu)])
+read 018794ebdc030100818c8d9e0211 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Confirm)])
+read 018794ebdc030100818c8d9e0212 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Loading)])
+read 018794ebdc030100818c8d9e0213 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Empty)])
+read 018794ebdc030100818c8d9e0214 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Failed)])
+read 018794ebdc030100818c8d9e0215 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Elsewhere)])
+read 018794ebdc030100818c8d9e0216 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Grid)])
+read 018794ebdc030100818c8d9e0217 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Carousel)])
+read 018794ebdc030100818c8d9e0218 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Pages)])
+read 018794ebdc030100818c8d9e0219 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Split)])
+read 018794ebdc030100818c8d9e021a Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Editor)])
+read 018794ebdc030100818c8d9e021b Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Search)])
+read 018794ebdc030100818c8d9e021c Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Stepper)])
+read 018794ebdc030100818c8d9e021d Batch(sequence=1000000007, ops=[Create(id=600000001, kind=RangeSlider)])
+read 018794ebdc030100818c8d9e021e Batch(sequence=1000000007, ops=[Create(id=600000001, kind=DateRange)])
+read 018794ebdc030100818c8d9e021f Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Calendar)])
+read 018794ebdc030100818c8d9e0220 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=ColorPicker)])
+read 018794ebdc030100818c8d9e0221 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=FontPicker)])
+read 018794ebdc030100818c8d9e0222 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Filters)])
+read 018794ebdc030100818c8d9e0223 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Tokens)])
+read 018794ebdc030100818c8d9e0224 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Progress)])
+read 018794ebdc030100818c8d9e0225 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Notice)])
+read 018794ebdc030100818c8d9e0226 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Paste)])
+read 018794ebdc030100818c8d9e0246 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Web)])
+read 018794ebdc030100818c8d9e0247 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Video)])
+read 018794ebdc030100818c8d9e0248 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Map)])
+read 018794ebdc030100818c8d9e0249 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=LinkPreview)])
+read 018794ebdc030100818c8d9e024a Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Drawing)])
+read 018794ebdc030100818c8d9e024b Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Pin)])
+read 018794ebdc030100818c8d9e023c Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Ask)])
+read 018794ebdc030100818c8d9e0264 Batch(sequence=1000000007, ops=[Create(id=600000001, kind=Custom)])
+# properties
+read 018794ebdc030101818c8d9e0200167469746c6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Title(text="title è \"quoted\"\nline"))])
+read 018794ebdc030101818c8d9e02011764657461696c20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Detail(text="detail è \"quoted\"\nline"))])
+read 018794ebdc030101818c8d9e020200 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Add))])
+read 018794ebdc030101818c8d9e020201 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Edit))])
+read 018794ebdc030101818c8d9e020202 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Delete))])
+read 018794ebdc030101818c8d9e020203 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Search))])
+read 018794ebdc030101818c8d9e020204 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Share))])
+read 018794ebdc030101818c8d9e020205 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Settings))])
+read 018794ebdc030101818c8d9e020206 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Person))])
+read 018794ebdc030101818c8d9e020207 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Retry))])
+read 018794ebdc030101818c8d9e020208 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Home))])
+read 018794ebdc030101818c8d9e020209 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Document))])
+read 018794ebdc030101818c8d9e02020a Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Calendar))])
+read 018794ebdc030101818c8d9e02020b Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Favorite))])
+read 018794ebdc030101818c8d9e02020c Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Notifications))])
+read 018794ebdc030101818c8d9e02020d Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Camera))])
+read 018794ebdc030101818c8d9e02020e Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=More))])
+read 018794ebdc030101818c8d9e02020f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Done))])
+read 018794ebdc030101818c8d9e020210 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Info))])
+read 018794ebdc030101818c8d9e020211 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Download))])
+read 018794ebdc030101818c8d9e020212 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Link))])
+read 018794ebdc030101818c8d9e020213 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Symbol(symbol=Location))])
+read 018794ebdc030101818c8d9e020300 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Role(role=Primary))])
+read 018794ebdc030101818c8d9e020301 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Role(role=Secondary))])
+read 018794ebdc030101818c8d9e020302 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Role(role=Destructive))])
+read 018794ebdc030101818c8d9e020401 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Enabled(enabled=true))])
+read 018794ebdc030101818c8d9e020501 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Opens(opens=true))])
+read 018794ebdc030101818c8d9e020600 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Plain))])
+read 018794ebdc030101818c8d9e020601 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Email))])
+read 018794ebdc030101818c8d9e020602 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Password))])
+read 018794ebdc030101818c8d9e020603 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=OneTimeCode))])
+read 018794ebdc030101818c8d9e020604 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Number))])
+read 018794ebdc030101818c8d9e020605 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Search))])
+read 018794ebdc030101818c8d9e02071b746578742076616c756520c3a8202271756f746564220a6c696e6583808080808080808001 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Text(value="text value è \"quoted\"\nline", revision=9223372036854775811))])
+read 018794ebdc030101818c8d9e020801 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=On(on=true))])
+read 018794ebdc030101818c8d9e0209021b6f7074696f6e206f6e6520c3a8202271756f746564220a6c696e651b6f7074696f6e2074776f20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Options(options=["option one è \"quoted\"\nline", "option two è \"quoted\"\nline"]))])
+read 018794ebdc030101818c8d9e020a8180808008 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Selected(index=2147483649))])
+read 018794ebdc030101818c8d9e020b00ec0f021d Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Moment(moment=Date(year=2028, month=2, day=29)))])
+read 018794ebdc030101818c8d9e020b01173b Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Moment(moment=Time(hour=23, minute=59)))])
+read 018794ebdc030101818c8d9e020c000000000000e8bf000000000000044001000000000000d03f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Range(min=xbfe8000000000000, max=x4004000000000000, step=x3fd0000000000000))])
+read 018794ebdc030101818c8d9e020c000000000000e03f000000000000134000 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Range(min=x3fe0000000000000, max=x4013000000000000, step=none))])
+read 018794ebdc030101818c8d9e020d000000000000e0bf Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Amount(amount=xbfe0000000000000))])
+read 018794ebdc030101818c8d9e020e001b6173736574206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Source(source=Asset(name="asset name è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e020e011c75726c206164647265737320c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Source(source=Url(address="url address è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e020fffffffff0f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Badge(count=4294967295))])
+read 018794ebdc030101818c8d9e021001 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Refreshing(refreshing=true))])
+read 018794ebdc030101818c8d9e021119746970207465787420c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Tip(text="tip text è \"quoted\"\nline"))])
+read 018794ebdc030101818c8d9e0212000000000000d03f000000000000e83f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Span(from=x3fd0000000000000, to=x3fe8000000000000))])
+read 018794ebdc030101818c8d9e0213ea0f0c1feb0f0109 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Period(from=Date(year=2026, month=12, day=31), to=Date(year=2027, month=1, day=9)))])
+read 018794ebdc030101818c8d9e021402ea0f0a1bec0f040f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Marked(days=[Date(year=2026, month=10, day=27), Date(year=2028, month=4, day=15)]))])
+read 018794ebdc030101818c8d9e0215123456 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Color(red=18, green=52, blue=86))])
+read 018794ebdc030101818c8d9e02161c666f6e742066616d696c7920c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Font(family="font family è \"quoted\"\nline"))])
+read 018794ebdc030101818c8d9e02170302ac028280808008 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Chosen(indexes=[2, 300, 2147483650]))])
+read 018794ebdc030101818c8d9e0228021a746f6b656e206f6e6520c3a8202271756f746564220a6c696e651a746f6b656e2074776f20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Tokens(tokens=["token one è \"quoted\"\nline", "token two è \"quoted\"\nline"]))])
+read 018794ebdc030101818c8d9e02462868747470733a2f2f616464726573732e6578616d706c6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Address(address="https://address.example è \"quoted\"\nline"))])
+read 018794ebdc030101818c8d9e02470219686f7374206f6e6520c3a8202271756f746564220a6c696e6519686f73742074776f20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Hosts(hosts=["host one è \"quoted\"\nline", "host two è \"quoted\"\nline"]))])
+read 018794ebdc030101818c8d9e024801 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Persistent(persistent=true))])
+read 018794ebdc030101818c8d9e024901 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Playing(playing=true))])
+read 018794ebdc030101818c8d9e024a00000000009046400000000000002340 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000))])
+read 018794ebdc030101818c8d9e024b040405060809 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Drawing(value=[4, 5, 6, 8], revision=9))])
+read 018794ebdc030101818c8d9e023200011b7368617265207465787420c3a8202271756f746564220a6c696e6500011c736861726564207061746820c3a8202271756f746564220a6c696e651c736861726564207479706520c3a8202271756f746564220a6c696e651c736861726564206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Share(text="share text è \"quoted\"\nline", address=none, files=[File(path="shared path è \"quoted\"\nline", content_type="shared type è \"quoted\"\nline", name="shared name è \"quoted\"\nline")])))])
+read 018794ebdc030101818c8d9e0232012768747470733a2f2f62726f7773652e6578616d706c6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Browse(address="https://browse.example è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e0232020d Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=PickMedia(limit=13)))])
+read 018794ebdc030101818c8d9e023203 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=TakePhoto))])
+read 018794ebdc030101818c8d9e02320401 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=PickFile(multiple=true)))])
+read 018794ebdc030101818c8d9e023205 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Scan))])
+read 018794ebdc030101818c8d9e02320602236d61696c20726563697069656e74206f6e6520c3a8202271756f746564220a6c696e65236d61696c20726563697069656e742074776f20c3a8202271756f746564220a6c696e65011d6d61696c207375626a65637420c3a8202271756f746564220a6c696e6500 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ComposeMail(to=["mail recipient one è \"quoted\"\nline", "mail recipient two è \"quoted\"\nline"], subject="mail subject è \"quoted\"\nline", body=none)))])
+read 018794ebdc030101818c8d9e02320701226d65737361676520726563697069656e7420c3a8202271756f746564220a6c696e65011d6d65737361676520626f647920c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ComposeMessage(to=["message recipient è \"quoted\"\nline"], body="message body è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e023208 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=PickContact))])
+read 018794ebdc030101818c8d9e02320923636f6e74616374206964656e74696669657220c3a8202271756f746564220a6c696e651d636f6e74616374206e616d6520c3a8202271756f746564220a6c696e65021a70686f6e65206f6e6520c3a8202271756f746564220a6c696e651a70686f6e652074776f20c3a8202271756f746564220a6c696e65021c61646472657373206f6e6520c3a8202271756f746564220a6c696e651c616464726573732074776f20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ShowContact(contact=Contact(identifier="contact identifier è \"quoted\"\nline", name="contact name è \"quoted\"\nline", phone_numbers=["phone one è \"quoted\"\nline", "phone two è \"quoted\"\nline"], addresses=["address one è \"quoted\"\nline", "address two è \"quoted\"\nline"]))))])
+read 018794ebdc030101818c8d9e02320a1c6576656e74207469746c6520c3a8202271756f746564220a6c696e65ea0f0b17112aed0f08051513011c6576656e74206e6f74657320c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=AddEvent(title="event title è \"quoted\"\nline", start=DateTime(date=Date(year=2026, month=11, day=23), time=Time(hour=17, minute=42)), end=DateTime(date=Date(year=2029, month=8, day=5), time=Time(hour=21, minute=19)), notes="event notes è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e02320b022170726576696577206f6e65207061746820c3a8202271756f746564220a6c696e652170726576696577206f6e65207479706520c3a8202271756f746564220a6c696e652170726576696577206f6e65206e616d6520c3a8202271756f746564220a6c696e6521707265766965772074776f207061746820c3a8202271756f746564220a6c696e6521707265766965772074776f207479706520c3a8202271756f746564220a6c696e6521707265766965772074776f206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Preview(files=[File(path="preview one path è \"quoted\"\nline", content_type="preview one type è \"quoted\"\nline", name="preview one name è \"quoted\"\nline"), File(path="preview two path è \"quoted\"\nline", content_type="preview two type è \"quoted\"\nline", name="preview two name è \"quoted\"\nline")])))])
+read 018794ebdc030101818c8d9e02320c1e7369676e2d696e206e6f6e636520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=SignIn(nonce="sign-in nonce è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e02320d2177616c6c65742070617373207061746820c3a8202271756f746564220a6c696e652177616c6c65742070617373207479706520c3a8202271756f746564220a6c696e652177616c6c65742070617373206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=AddPass(file=File(path="wallet pass path è \"quoted\"\nline", content_type="wallet pass type è \"quoted\"\nline", name="wallet pass name è \"quoted\"\nline"))))])
+read 018794ebdc030101818c8d9e02320e1d646566696e6564207465726d20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Define(term="defined term è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e02320f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=CurrentLocation))])
+read 018794ebdc030101818c8d9e0232102265646974656420766964656f207061746820c3a8202271756f746564220a6c696e652265646974656420766964656f207479706520c3a8202271756f746564220a6c696e652265646974656420766964656f206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=EditVideo(file=File(path="edited video path è \"quoted\"\nline", content_type="edited video type è \"quoted\"\nline", name="edited video name è \"quoted\"\nline"))))])
+read 018794ebdc030101818c8d9e0232111b706c616365206e616d6520c3a8202271756f746564220a6c696e6500000000009046400000000000002340 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=ShowPlace(place=Place(name="place name è \"quoted\"\nline", coordinate=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000)))))])
+read 018794ebdc030101818c8d9e0232121b706c616365206e616d6520c3a8202271756f746564220a6c696e6500000000009046400000000000002340 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=LookAround(place=Place(name="place name è \"quoted\"\nline", coordinate=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000)))))])
+read 018794ebdc030101818c8d9e025a1f636f6d706f6e656e74206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Component(name="component name è \"quoted\"\nline"))])
+read 018794ebdc030101818c8d9e025b0001 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=Flag(flag=true)))])
+read 018794ebdc030101818c8d9e025b01000000000000e0bf Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=Number(number=xbfe0000000000000)))])
+read 018794ebdc030101818c8d9e025b021a64617461207465787420c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=Text(text="data text è \"quoted\"\nline")))])
+read 018794ebdc030101818c8d9e025b0303000000000000f83f00000000000002c09c7500883ce4377e Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=Numbers(numbers=[x3ff8000000000000, xc002000000000000, x7e37e43c8800759c])))])
+read 018794ebdc030101818c8d9e025b04050001010000000000000c40021a6c697374207465787420c3a8202271756f746564220a6c696e650302000000000000124000000000000017c00401010000000000802240 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=List(values=[Flag(flag=true), Number(number=x400c000000000000), Text(text="list text è \"quoted\"\nline"), Numbers(numbers=[x4012000000000000, xc017000000000000]), List(values=[Number(number=x4022800000000000)])])))])
+read 018794ebdc030101818c8d9e025b0401040104010401040104010401040104010401040104010401040104010401010000000000001b40 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Data(value=List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[List(values=[Number(number=x401b000000000000)])])])])])])])])])])])])])])])])))])
+# clears
+read 018794ebdc030102818c8d9e0201 Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Detail)])
+read 018794ebdc030102818c8d9e0202 Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Symbol)])
+read 018794ebdc030102818c8d9e0205 Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Opens)])
+read 018794ebdc030102818c8d9e020a Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Selected)])
+read 018794ebdc030102818c8d9e020d Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Amount)])
+read 018794ebdc030102818c8d9e020e Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Source)])
+read 018794ebdc030102818c8d9e020f Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Badge)])
+read 018794ebdc030102818c8d9e0212 Batch(sequence=1000000007, ops=[Clear(id=600000001, key=Span)])
+# places
+read 018794ebdc030103818c8d9e02828c8d9e0200 Batch(sequence=1000000007, ops=[Place(parent=600000001, child=600000002, after=none)])
+read 018794ebdc030103818c8d9e02828c8d9e02838c8d9e02 Batch(sequence=1000000007, ops=[Place(parent=600000001, child=600000002, after=600000003)])
+read 018794ebdc030104ffffffff0f Batch(sequence=1000000007, ops=[Remove(id=4294967295)])
+# events
+write 010007 Activated(id=7)
+write 0101071c656469746564207465787420c3a8202271756f746564220a6c696e6585808080808080808001 TextEdited(id=7, text="edited text è \"quoted\"\nline", revision=9223372036854775813)
+write 01020701 Toggled(id=7, on=true)
+write 010307 Left(id=7)
+write 0104078380808008 Selected(id=7, index=2147483651)
+write 01050700ec0f021d Picked(id=7, moment=Date(year=2028, month=2, day=29))
+write 01050701173b Picked(id=7, moment=Time(hour=23, minute=59))
+write 010607000000000000e0bf Slid(id=7, amount=xbfe0000000000000)
+write 010707 Refreshed(id=7)
+write 010807000000000000d03f000000000000e83f Spanned(id=7, span=Span(from=x3fd0000000000000, to=x3fe8000000000000))
+write 010907ea0f0c1feb0f0109 PeriodPicked(id=7, from=Date(year=2026, month=12, day=31), to=Date(year=2027, month=1, day=9))
+write 010a070302ac028480808008 Chosen(id=7, indexes=[2, 300, 2147483652])
+write 010b07021c746f6b656e20666972737420c3a8202271756f746564220a6c696e651d746f6b656e207365636f6e6420c3a8202271756f746564220a6c696e65 TokensEdited(id=7, tokens=["token first è \"quoted\"\nline", "token second è \"quoted\"\nline"])
+write 010c07123456 ColorPicked(id=7, color=Color(red=18, green=52, blue=86))
+write 010d071c666f6e742066616d696c7920c3a8202271756f746564220a6c696e65 FontPicked(id=7, family="font family è \"quoted\"\nline")
+write 010e071c706173746564207465787420c3a8202271756f746564220a6c696e65 Pasted(id=7, text="pasted text è \"quoted\"\nline")
+write 011e0700 Answered(id=7, answer=Nothing)
+write 011e07010222666972737420616e73776572207061746820c3a8202271756f746564220a6c696e6522666972737420616e73776572207479706520c3a8202271756f746564220a6c696e6522666972737420616e73776572206e616d6520c3a8202271756f746564220a6c696e65237365636f6e6420616e73776572207061746820c3a8202271756f746564220a6c696e65237365636f6e6420616e73776572207479706520c3a8202271756f746564220a6c696e65237365636f6e6420616e73776572206e616d6520c3a8202271756f746564220a6c696e65 Answered(id=7, answer=Files(files=[File(path="first answer path è \"quoted\"\nline", content_type="first answer type è \"quoted\"\nline", name="first answer name è \"quoted\"\nline"), File(path="second answer path è \"quoted\"\nline", content_type="second answer type è \"quoted\"\nline", name="second answer name è \"quoted\"\nline")]))
+write 011e070223636f6e74616374206964656e74696669657220c3a8202271756f746564220a6c696e651d636f6e74616374206e616d6520c3a8202271756f746564220a6c696e65021a70686f6e65206f6e6520c3a8202271756f746564220a6c696e651a70686f6e652074776f20c3a8202271756f746564220a6c696e65021c61646472657373206f6e6520c3a8202271756f746564220a6c696e651c616464726573732074776f20c3a8202271756f746564220a6c696e65 Answered(id=7, answer=Contact(contact=Contact(identifier="contact identifier è \"quoted\"\nline", name="contact name è \"quoted\"\nline", phone_numbers=["phone one è \"quoted\"\nline", "phone two è \"quoted\"\nline"], addresses=["address one è \"quoted\"\nline", "address two è \"quoted\"\nline"])))
+write 011e07031b706c616365206e616d6520c3a8202271756f746564220a6c696e6500000000009046400000000000002340 Answered(id=7, answer=Place(place=Place(name="place name è \"quoted\"\nline", coordinate=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000))))
+write 011e07042663726564656e7469616c206964656e74696669657220c3a8202271756f746564220a6c696e65012063726564656e7469616c206e616d6520c3a8202271756f746564220a6c696e6500012163726564656e7469616c20746f6b656e20c3a8202271756f746564220a6c696e65012063726564656e7469616c20636f646520c3a8202271756f746564220a6c696e65 Answered(id=7, answer=Credential(credential=Credential(identifier="credential identifier è \"quoted\"\nline", name="credential name è \"quoted\"\nline", email=none, token="credential token è \"quoted\"\nline", code="credential code è \"quoted\"\nline")))
+write 011e0705 Answered(id=7, answer=Cancelled)
+write 011e070600 Answered(id=7, answer=Refused(refusal=Denied))
+write 011e070601 Answered(id=7, answer=Refused(refusal=Unavailable))
+write 011e070602 Answered(id=7, answer=Refused(refusal=Failed))
+write 011e0707206f6e6520616e73776572207061746820c3a8202271756f746564220a6c696e65206f6e6520616e73776572207479706520c3a8202271756f746564220a6c696e65206f6e6520616e73776572206e616d6520c3a8202271756f746564220a6c696e65 Answered(id=7, answer=File(file=File(path="one answer path è \"quoted\"\nline", content_type="one answer type è \"quoted\"\nline", name="one answer name è \"quoted\"\nline")))
+write 012d072a68747470733a2f2f6e61766967617465642e6578616d706c6520c3a8202271756f746564220a6c696e65 Navigated(id=7, address="https://navigated.example è \"quoted\"\nline")
+write 012e0701 Played(id=7, playing=true)
+write 012f07040405060809 Drawn(id=7, drawing=[4, 5, 6, 8], revision=9)
+write 013c0703050001010000000000000c40021e7265706f72746564207465787420c3a8202271756f746564220a6c696e650302000000000000124000000000000017c00401010000000000802240 Reported(id=7, event=3, values=[Flag(flag=true), Number(number=x400c000000000000), Text(text="reported text è \"quoted\"\nline"), Numbers(numbers=[x4012000000000000, xc017000000000000]), List(values=[Number(number=x4022800000000000)])])
+# refusals
+refuse 09 Version
+refuse 01 Truncated
+refuse 01000000 TrailingBytes
+refuse 01008100 Overlong
+refuse 0100808080808001 Overflow
+refuse 01010101010a8080808010 Overflow
+refuse 010e0701ff Text
+refuse 01010101010001ff Text
+refuse 010607000000000000f87f Number
+refuse 01010101010d000000000000f87f Number
+refuse 010507011800 Moment
+refuse 01050700eb0f021d Moment
+refuse 01010101014a0000000000c056400000000000000000 Coordinate
+refuse 01010101014b818040 Truncated
+refuse 01c8 UnknownTag
+refuse 010101c8 UnknownTag
+refuse 0101010001c8 UnknownTag
+refuse 0101010101c8 UnknownTag
+refuse 010101010102c8 UnknownTag
+refuse 010101010103c8 UnknownTag
+refuse 010101010106c8 UnknownTag
+refuse 01010101010402 UnknownTag
+refuse 010101010132c8 UnknownTag
+refuse 011e07c8 UnknownTag
+refuse 011e0706c8 UnknownTag
+refuse 01010101015bc8 UnknownTag
+refuse 0101010101320200 Value
+refuse 01010101010c0000000000000440000000000000044000 Value
+refuse 01010101010c0000000000000c40000000000000f83f00 Value
+refuse 01010101010c000000000000f83f0000000000000440010000000000000000 Value
+refuse 010101010112000000000000e83f000000000000d03f Value
+refuse 010807000000000000e83f000000000000d03f Value
+refuse 0101010101320a056576656e74ea0f0b17112aea0f0b17112a00 Value
+refuse 011e0703076e6f77686572650000000000c056400000000000000000 Value
+refuse 013c070001040104010401040104010401040104010401040104010401040104010401040104010001 Depth

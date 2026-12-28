@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, Prop, PropKey, Range as PropRange};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
@@ -73,11 +73,10 @@ impl Describe for Stepper {
         node.bind(&self.title, Prop::Title);
         let (min, max) = (*self.range.start(), *self.range.end());
         let step = self.step;
-        node.set(Prop::Range {
-            min: f64::from(min),
-            max: f64::from(max),
-            step: Some(f64::from(step)),
-        });
+        node.set(Prop::Range(
+            PropRange::new(f64::from(min), f64::from(max), Some(f64::from(step)))
+                .expect("a stepper's range is non-empty"),
+        ));
         node.mirror(
             &self.value,
             PropKey::Amount,

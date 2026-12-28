@@ -1,7 +1,7 @@
 //! What a renderer tells the core.
 
 use crate::wire::{Reader, Writer};
-use crate::{Answer, Color, Date, DecodeError, Moment, NodeId, Value};
+use crate::{Answer, Color, Date, DecodeError, EventTag, Moment, NodeId, Span, Value};
 
 /// Something the user did, already finished: a gesture still under way stays
 /// in the renderer.
@@ -64,10 +64,8 @@ pub enum Event {
     Spanned {
         /// The range slider.
         id: NodeId,
-        /// Where the span starts now.
-        from: f64,
-        /// Where it ends now.
-        to: f64,
+        /// Where the span starts and ends now.
+        span: Span,
     },
     /// A first and a last day were picked.
     PeriodPicked {
@@ -154,27 +152,6 @@ pub enum Event {
     },
 }
 
-const ACTIVATED: u8 = 0;
-const TEXT_EDITED: u8 = 1;
-const TOGGLED: u8 = 2;
-const LEFT: u8 = 3;
-const SELECTED: u8 = 4;
-const PICKED: u8 = 5;
-const SLID: u8 = 6;
-const REFRESHED: u8 = 7;
-const SPANNED: u8 = 8;
-const PERIOD_PICKED: u8 = 9;
-const CHOSEN: u8 = 10;
-const TOKENS_EDITED: u8 = 11;
-const COLOR_PICKED: u8 = 12;
-const FONT_PICKED: u8 = 13;
-const PASTED: u8 = 14;
-const ANSWERED: u8 = 30;
-const NAVIGATED: u8 = 45;
-const PLAYED: u8 = 46;
-const DRAWN: u8 = 47;
-const REPORTED: u8 = 60;
-
 impl Event {
     /// The node it happened to.
     pub const fn id(&self) -> NodeId {
@@ -207,71 +184,71 @@ impl Event {
         let mut out = Writer::new();
         match self {
             Self::Activated { id } => {
-                out.event(ACTIVATED, *id);
+                out.event(EventTag::Activated.tag(), *id);
             }
             Self::TextEdited { id, text, revision } => {
-                out.event(TEXT_EDITED, *id);
+                out.event(EventTag::TextEdited.tag(), *id);
                 out.text(text);
                 out.varint(*revision);
             }
             Self::Toggled { id, on } => {
-                out.event(TOGGLED, *id);
+                out.event(EventTag::Toggled.tag(), *id);
                 out.flag(*on);
             }
             Self::Selected { id, index } => {
-                out.event(SELECTED, *id);
+                out.event(EventTag::Selected.tag(), *id);
                 out.varint(u64::from(*index));
             }
             Self::Picked { id, moment } => {
-                out.event(PICKED, *id);
+                out.event(EventTag::Picked.tag(), *id);
                 out.moment(*moment);
             }
             Self::Slid { id, amount } => {
-                out.event(SLID, *id);
+                out.event(EventTag::Slid.tag(), *id);
                 out.number(*amount);
             }
             Self::Left { id } => {
-                out.event(LEFT, *id);
+                out.event(EventTag::Left.tag(), *id);
             }
             Self::Refreshed { id } => {
-                out.event(REFRESHED, *id);
+                out.event(EventTag::Refreshed.tag(), *id);
             }
-            Self::Spanned { id, from, to } => {
-                out.event(SPANNED, *id);
-                out.number(*from);
-                out.number(*to);
+            Self::Spanned { id, span } => {
+                out.event(EventTag::Spanned.tag(), *id);
+                out.number(span.from());
+                out.number(span.to());
             }
             Self::PeriodPicked { id, from, to } => {
-                out.event(PERIOD_PICKED, *id);
+                out.event(EventTag::PeriodPicked.tag(), *id);
                 out.date(*from);
                 out.date(*to);
             }
             Self::Chosen { id, indexes } => {
-                out.event(CHOSEN, *id);
+                out.event(EventTag::Chosen.tag(), *id);
                 out.indexes(indexes);
             }
             Self::TokensEdited { id, tokens } => {
-                out.event(TOKENS_EDITED, *id);
+                out.event(EventTag::TokensEdited.tag(), *id);
                 out.texts(tokens);
             }
             Self::ColorPicked { id, color } => {
-                out.event(COLOR_PICKED, *id);
+                out.event(EventTag::ColorPicked.tag(), *id);
                 out.color(*color);
             }
             Self::FontPicked { id, family } => {
-                out.event(FONT_PICKED, *id);
+                out.event(EventTag::FontPicked.tag(), *id);
                 out.text(family);
             }
             Self::Pasted { id, text } => {
-                out.event(PASTED, *id);
+                out.event(EventTag::Pasted.tag(), *id);
                 out.text(text);
             }
             Self::Navigated { id, address } => {
-                out.event(NAVIGATED, *id);
+                out.event(EventTag::Navigated.tag(), *id);
                 out.text(address);
             }
             Self::Played { id, playing } => {
-                out.event(PLAYED, *id);
+                out.event(EventTag::Played.tag(), *id);
                 out.flag(*playing);
             }
             Self::Drawn {
@@ -279,16 +256,16 @@ impl Event {
                 drawing,
                 revision,
             } => {
-                out.event(DRAWN, *id);
+                out.event(EventTag::Drawn.tag(), *id);
                 out.drawing(drawing);
                 out.varint(*revision);
             }
             Self::Answered { id, answer } => {
-                out.event(ANSWERED, *id);
+                out.event(EventTag::Answered.tag(), *id);
                 answer.write(&mut out);
             }
             Self::Reported { id, event, values } => {
-                out.event(REPORTED, *id);
+                out.event(EventTag::Reported.tag(), *id);
                 out.byte(*event);
                 out.values(values);
             }
@@ -303,85 +280,90 @@ impl Event {
     /// When the bytes are not exactly one event of this wire version.
     pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
         let mut input = Reader::new(bytes)?;
-        let event = match input.byte()? {
-            ACTIVATED => Self::Activated { id: input.id()? },
-            TEXT_EDITED => Self::TextEdited {
-                id: input.id()?,
-                text: input.text()?,
-                revision: input.varint()?,
-            },
-            TOGGLED => Self::Toggled {
-                id: input.id()?,
-                on: input.flag()?,
-            },
-            LEFT => Self::Left { id: input.id()? },
-            SELECTED => Self::Selected {
-                id: input.id()?,
-                index: input.index()?,
-            },
-            PICKED => Self::Picked {
-                id: input.id()?,
-                moment: input.moment()?,
-            },
-            SLID => Self::Slid {
-                id: input.id()?,
-                amount: input.number()?,
-            },
-            REFRESHED => Self::Refreshed { id: input.id()? },
-            SPANNED => Self::Spanned {
-                id: input.id()?,
-                from: input.number()?,
-                to: input.number()?,
-            },
-            PERIOD_PICKED => Self::PeriodPicked {
-                id: input.id()?,
-                from: input.date()?,
-                to: input.date()?,
-            },
-            CHOSEN => Self::Chosen {
-                id: input.id()?,
-                indexes: input.indexes()?,
-            },
-            TOKENS_EDITED => Self::TokensEdited {
-                id: input.id()?,
-                tokens: input.texts()?,
-            },
-            COLOR_PICKED => Self::ColorPicked {
-                id: input.id()?,
-                color: input.color()?,
-            },
-            FONT_PICKED => Self::FontPicked {
-                id: input.id()?,
-                family: input.text()?,
-            },
-            PASTED => Self::Pasted {
-                id: input.id()?,
-                text: input.text()?,
-            },
-            NAVIGATED => Self::Navigated {
-                id: input.id()?,
-                address: input.text()?,
-            },
-            PLAYED => Self::Played {
-                id: input.id()?,
-                playing: input.flag()?,
-            },
-            DRAWN => Self::Drawn {
-                id: input.id()?,
-                drawing: input.drawing()?,
-                revision: input.varint()?,
-            },
-            ANSWERED => Self::Answered {
-                id: input.id()?,
-                answer: Answer::read(&mut input)?,
-            },
-            REPORTED => Self::Reported {
-                id: input.id()?,
-                event: input.byte()?,
-                values: input.values()?,
-            },
-            tag => return Err(DecodeError::UnknownTag { what: "event", tag }),
-        };
+        let tag = input.byte()?;
+        let event =
+            match EventTag::from_tag(tag).ok_or(DecodeError::UnknownTag { what: "event", tag })? {
+                EventTag::Activated => Self::Activated { id: input.id()? },
+                EventTag::TextEdited => Self::TextEdited {
+                    id: input.id()?,
+                    text: input.text()?,
+                    revision: input.varint()?,
+                },
+                EventTag::Toggled => Self::Toggled {
+                    id: input.id()?,
+                    on: input.flag()?,
+                },
+                EventTag::Left => Self::Left { id: input.id()? },
+                EventTag::Selected => Self::Selected {
+                    id: input.id()?,
+                    index: input.index()?,
+                },
+                EventTag::Picked => Self::Picked {
+                    id: input.id()?,
+                    moment: input.moment()?,
+                },
+                EventTag::Slid => Self::Slid {
+                    id: input.id()?,
+                    amount: input.number()?,
+                },
+                EventTag::Refreshed => Self::Refreshed { id: input.id()? },
+                EventTag::Spanned => {
+                    let id = input.id()?;
+                    let from = input.number()?;
+                    let to = input.number()?;
+                    Self::Spanned {
+                        id,
+                        span: Span::new(from, to).ok_or(DecodeError::Value)?,
+                    }
+                }
+                EventTag::PeriodPicked => Self::PeriodPicked {
+                    id: input.id()?,
+                    from: input.date()?,
+                    to: input.date()?,
+                },
+                EventTag::Chosen => Self::Chosen {
+                    id: input.id()?,
+                    indexes: input.indexes()?,
+                },
+                EventTag::TokensEdited => Self::TokensEdited {
+                    id: input.id()?,
+                    tokens: input.texts()?,
+                },
+                EventTag::ColorPicked => Self::ColorPicked {
+                    id: input.id()?,
+                    color: input.color()?,
+                },
+                EventTag::FontPicked => Self::FontPicked {
+                    id: input.id()?,
+                    family: input.text()?,
+                },
+                EventTag::Pasted => Self::Pasted {
+                    id: input.id()?,
+                    text: input.text()?,
+                },
+                EventTag::Navigated => Self::Navigated {
+                    id: input.id()?,
+                    address: input.text()?,
+                },
+                EventTag::Played => Self::Played {
+                    id: input.id()?,
+                    playing: input.flag()?,
+                },
+                EventTag::Drawn => Self::Drawn {
+                    id: input.id()?,
+                    drawing: input.drawing()?,
+                    revision: input.varint()?,
+                },
+                EventTag::Answered => Self::Answered {
+                    id: input.id()?,
+                    answer: Answer::read(&mut input)?,
+                },
+                EventTag::Reported => Self::Reported {
+                    id: input.id()?,
+                    event: input.byte()?,
+                    values: input.values()?,
+                },
+            };
         input.finish()?;
         Ok(event)
     }

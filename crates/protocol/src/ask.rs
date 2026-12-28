@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::wire::{Reader, Writer};
-use crate::{Coordinate, DateTime, DecodeError};
+use crate::{AnswerTag, Coordinate, DateTime, DecodeError, RequestTag};
 
 /// A file the app shares, previews, edits, or receives from the system.
 ///
@@ -269,49 +269,29 @@ pub enum Request {
     },
 }
 
-const SHARE: u8 = 0;
-const BROWSE: u8 = 1;
-const PICK_MEDIA: u8 = 2;
-const TAKE_PHOTO: u8 = 3;
-const PICK_FILE: u8 = 4;
-const SCAN: u8 = 5;
-const COMPOSE_MAIL: u8 = 6;
-const COMPOSE_MESSAGE: u8 = 7;
-const PICK_CONTACT: u8 = 8;
-const SHOW_CONTACT: u8 = 9;
-const ADD_EVENT: u8 = 10;
-const PREVIEW: u8 = 11;
-const SIGN_IN: u8 = 12;
-const ADD_PASS: u8 = 13;
-const DEFINE: u8 = 14;
-const CURRENT_LOCATION: u8 = 15;
-const EDIT_VIDEO: u8 = 16;
-const SHOW_PLACE: u8 = 17;
-const LOOK_AROUND: u8 = 18;
-
 impl Request {
     /// The request's stable tag on the wire.
     pub const fn tag(&self) -> u8 {
         match self {
-            Self::Share { .. } => SHARE,
-            Self::Browse { .. } => BROWSE,
-            Self::PickMedia { .. } => PICK_MEDIA,
-            Self::TakePhoto => TAKE_PHOTO,
-            Self::PickFile { .. } => PICK_FILE,
-            Self::Scan => SCAN,
-            Self::ComposeMail { .. } => COMPOSE_MAIL,
-            Self::ComposeMessage { .. } => COMPOSE_MESSAGE,
-            Self::PickContact => PICK_CONTACT,
-            Self::ShowContact { .. } => SHOW_CONTACT,
-            Self::AddEvent { .. } => ADD_EVENT,
-            Self::Preview { .. } => PREVIEW,
-            Self::SignIn { .. } => SIGN_IN,
-            Self::AddPass { .. } => ADD_PASS,
-            Self::Define { .. } => DEFINE,
-            Self::CurrentLocation => CURRENT_LOCATION,
-            Self::EditVideo { .. } => EDIT_VIDEO,
-            Self::ShowPlace { .. } => SHOW_PLACE,
-            Self::LookAround { .. } => LOOK_AROUND,
+            Self::Share { .. } => RequestTag::Share.tag(),
+            Self::Browse { .. } => RequestTag::Browse.tag(),
+            Self::PickMedia { .. } => RequestTag::PickMedia.tag(),
+            Self::TakePhoto => RequestTag::TakePhoto.tag(),
+            Self::PickFile { .. } => RequestTag::PickFile.tag(),
+            Self::Scan => RequestTag::Scan.tag(),
+            Self::ComposeMail { .. } => RequestTag::ComposeMail.tag(),
+            Self::ComposeMessage { .. } => RequestTag::ComposeMessage.tag(),
+            Self::PickContact => RequestTag::PickContact.tag(),
+            Self::ShowContact { .. } => RequestTag::ShowContact.tag(),
+            Self::AddEvent { .. } => RequestTag::AddEvent.tag(),
+            Self::Preview { .. } => RequestTag::Preview.tag(),
+            Self::SignIn { .. } => RequestTag::SignIn.tag(),
+            Self::AddPass { .. } => RequestTag::AddPass.tag(),
+            Self::Define { .. } => RequestTag::Define.tag(),
+            Self::CurrentLocation => RequestTag::CurrentLocation.tag(),
+            Self::EditVideo { .. } => RequestTag::EditVideo.tag(),
+            Self::ShowPlace { .. } => RequestTag::ShowPlace.tag(),
+            Self::LookAround { .. } => RequestTag::LookAround.tag(),
         }
     }
 
@@ -365,84 +345,84 @@ impl Request {
     }
 
     pub(crate) fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
-        Ok(match input.byte()? {
-            SHARE => Self::Share {
-                text: input.optional_text()?,
-                address: input.optional_text()?,
-                files: read_files(input)?,
-            },
-            BROWSE => Self::Browse {
-                address: input.text()?,
-            },
-            PICK_MEDIA => {
-                let limit = input.index()?;
-                if limit == 0 {
-                    return Err(DecodeError::Value);
+        let tag = input.byte()?;
+        Ok(
+            match RequestTag::from_tag(tag).ok_or(DecodeError::UnknownTag {
+                what: "request",
+                tag,
+            })? {
+                RequestTag::Share => Self::Share {
+                    text: input.optional_text()?,
+                    address: input.optional_text()?,
+                    files: read_files(input)?,
+                },
+                RequestTag::Browse => Self::Browse {
+                    address: input.text()?,
+                },
+                RequestTag::PickMedia => {
+                    let limit = input.index()?;
+                    if limit == 0 {
+                        return Err(DecodeError::Value);
+                    }
+                    Self::PickMedia { limit }
                 }
-                Self::PickMedia { limit }
-            }
-            TAKE_PHOTO => Self::TakePhoto,
-            PICK_FILE => Self::PickFile {
-                multiple: input.flag()?,
-            },
-            SCAN => Self::Scan,
-            COMPOSE_MAIL => Self::ComposeMail {
-                to: input.texts()?,
-                subject: input.optional_text()?,
-                body: input.optional_text()?,
-            },
-            COMPOSE_MESSAGE => Self::ComposeMessage {
-                to: input.texts()?,
-                body: input.optional_text()?,
-            },
-            PICK_CONTACT => Self::PickContact,
-            SHOW_CONTACT => Self::ShowContact {
-                contact: Contact::read(input)?,
-            },
-            ADD_EVENT => {
-                let title = input.text()?;
-                let start = input.datetime()?;
-                let end = input.datetime()?;
-                let notes = input.optional_text()?;
-                if start >= end {
-                    return Err(DecodeError::Value);
+                RequestTag::TakePhoto => Self::TakePhoto,
+                RequestTag::PickFile => Self::PickFile {
+                    multiple: input.flag()?,
+                },
+                RequestTag::Scan => Self::Scan,
+                RequestTag::ComposeMail => Self::ComposeMail {
+                    to: input.texts()?,
+                    subject: input.optional_text()?,
+                    body: input.optional_text()?,
+                },
+                RequestTag::ComposeMessage => Self::ComposeMessage {
+                    to: input.texts()?,
+                    body: input.optional_text()?,
+                },
+                RequestTag::PickContact => Self::PickContact,
+                RequestTag::ShowContact => Self::ShowContact {
+                    contact: Contact::read(input)?,
+                },
+                RequestTag::AddEvent => {
+                    let title = input.text()?;
+                    let start = input.datetime()?;
+                    let end = input.datetime()?;
+                    let notes = input.optional_text()?;
+                    if start >= end {
+                        return Err(DecodeError::Value);
+                    }
+                    Self::AddEvent {
+                        title,
+                        start,
+                        end,
+                        notes,
+                    }
                 }
-                Self::AddEvent {
-                    title,
-                    start,
-                    end,
-                    notes,
-                }
-            }
-            PREVIEW => Self::Preview {
-                files: read_files(input)?,
+                RequestTag::Preview => Self::Preview {
+                    files: read_files(input)?,
+                },
+                RequestTag::SignIn => Self::SignIn {
+                    nonce: input.text()?,
+                },
+                RequestTag::AddPass => Self::AddPass {
+                    file: File::read(input)?,
+                },
+                RequestTag::Define => Self::Define {
+                    term: input.text()?,
+                },
+                RequestTag::CurrentLocation => Self::CurrentLocation,
+                RequestTag::EditVideo => Self::EditVideo {
+                    file: File::read(input)?,
+                },
+                RequestTag::ShowPlace => Self::ShowPlace {
+                    place: Place::read(input)?,
+                },
+                RequestTag::LookAround => Self::LookAround {
+                    place: Place::read(input)?,
+                },
             },
-            SIGN_IN => Self::SignIn {
-                nonce: input.text()?,
-            },
-            ADD_PASS => Self::AddPass {
-                file: File::read(input)?,
-            },
-            DEFINE => Self::Define {
-                term: input.text()?,
-            },
-            CURRENT_LOCATION => Self::CurrentLocation,
-            EDIT_VIDEO => Self::EditVideo {
-                file: File::read(input)?,
-            },
-            SHOW_PLACE => Self::ShowPlace {
-                place: Place::read(input)?,
-            },
-            LOOK_AROUND => Self::LookAround {
-                place: Place::read(input)?,
-            },
-            tag => {
-                return Err(DecodeError::UnknownTag {
-                    what: "request",
-                    tag,
-                });
-            }
-        })
+        )
     }
 }
 
@@ -467,27 +447,18 @@ pub enum Answer {
     File(File),
 }
 
-const NOTHING: u8 = 0;
-const FILES: u8 = 1;
-const CONTACT: u8 = 2;
-const PLACE: u8 = 3;
-const CREDENTIAL: u8 = 4;
-const CANCELLED: u8 = 5;
-const REFUSED: u8 = 6;
-const FILE: u8 = 7;
-
 impl Answer {
     /// The answer's stable tag on the wire.
     pub const fn tag(&self) -> u8 {
         match self {
-            Self::Nothing => NOTHING,
-            Self::Files(_) => FILES,
-            Self::Contact(_) => CONTACT,
-            Self::Place(_) => PLACE,
-            Self::Credential(_) => CREDENTIAL,
-            Self::Cancelled => CANCELLED,
-            Self::Refused(_) => REFUSED,
-            Self::File(_) => FILE,
+            Self::Nothing => AnswerTag::Nothing.tag(),
+            Self::Files(_) => AnswerTag::Files.tag(),
+            Self::Contact(_) => AnswerTag::Contact.tag(),
+            Self::Place(_) => AnswerTag::Place.tag(),
+            Self::Credential(_) => AnswerTag::Credential.tag(),
+            Self::Cancelled => AnswerTag::Cancelled.tag(),
+            Self::Refused(_) => AnswerTag::Refused.tag(),
+            Self::File(_) => AnswerTag::File.tag(),
         }
     }
 
@@ -505,22 +476,22 @@ impl Answer {
     }
 
     pub(crate) fn read(input: &mut Reader<'_>) -> Result<Self, DecodeError> {
-        Ok(match input.byte()? {
-            NOTHING => Self::Nothing,
-            FILES => Self::Files(read_files(input)?),
-            CONTACT => Self::Contact(Contact::read(input)?),
-            PLACE => Self::Place(Place::read(input)?),
-            CREDENTIAL => Self::Credential(Credential::read(input)?),
-            CANCELLED => Self::Cancelled,
-            REFUSED => Self::Refused(input.tagged("refusal", Refusal::from_tag)?),
-            FILE => Self::File(File::read(input)?),
-            tag => {
-                return Err(DecodeError::UnknownTag {
-                    what: "answer",
-                    tag,
-                });
-            }
-        })
+        let tag = input.byte()?;
+        Ok(
+            match AnswerTag::from_tag(tag).ok_or(DecodeError::UnknownTag {
+                what: "answer",
+                tag,
+            })? {
+                AnswerTag::Nothing => Self::Nothing,
+                AnswerTag::Files => Self::Files(read_files(input)?),
+                AnswerTag::Contact => Self::Contact(Contact::read(input)?),
+                AnswerTag::Place => Self::Place(Place::read(input)?),
+                AnswerTag::Credential => Self::Credential(Credential::read(input)?),
+                AnswerTag::Cancelled => Self::Cancelled,
+                AnswerTag::Refused => Self::Refused(input.tagged("refusal", Refusal::from_tag)?),
+                AnswerTag::File => Self::File(File::read(input)?),
+            },
+        )
     }
 }
 

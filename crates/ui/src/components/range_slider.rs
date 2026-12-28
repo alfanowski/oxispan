@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, Prop, PropKey, Range as PropRange, Span};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
@@ -47,11 +47,9 @@ impl Describe for RangeSlider {
         let mut node = host.create(Kind::RangeSlider);
         node.bind(&self.title, Prop::Title);
         let (min, max) = (*self.bounds.start(), *self.bounds.end());
-        node.set(Prop::Range {
-            min,
-            max,
-            step: None,
-        });
+        node.set(Prop::Range(
+            PropRange::new(min, max, None).expect("a range slider's bounds are non-empty"),
+        ));
         node.mirror(
             &self.span,
             PropKey::Span,
@@ -60,16 +58,15 @@ impl Describe for RangeSlider {
                     return None;
                 }
                 let (from, to) = (from.clamp(min, max), to.clamp(min, max));
-                Some(Prop::Span {
-                    from: from.min(to),
-                    to: from.max(to),
-                })
+                Some(Prop::Span(
+                    Span::new(from.min(to), from.max(to)).expect("clamped to finite bounds"),
+                ))
             },
             move |event| match event {
-                Event::Spanned { from, to, .. } => {
-                    let from = within(*from, min, max)?;
-                    let to = within(*to, min, max)?;
-                    (from <= to).then_some((from, to))
+                Event::Spanned { span, .. } => {
+                    let from = within(span.from(), min, max)?;
+                    let to = within(span.to(), min, max)?;
+                    Some((from, to))
                 }
                 _ => None,
             },
