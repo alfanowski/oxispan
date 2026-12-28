@@ -77,20 +77,28 @@ final class Renderer: Owner {
         completion: ((Bool) -> Void)? = nil
     ) {
         guard action.props.enabled else { return completion?(false) ?? () }
+        let actionId = action.id
         let ask = action.child(.ask)
         // Its screen is open already.
         if let ask, asks[ask.id] != nil { return completion?(false) ?? () }
-        let run: @MainActor () -> Void = { [weak self, weak controller, weak action] in
-            guard let self, let action else { return }
+        let page = pageScreen(from: controller) ?? pageScreen(from: action.controller)
+        let reconcile: @MainActor () -> Void = { [weak self, weak controller] in
+            if let page { page.reconcileSheet() }
+            else if let self { self.reconcileSheet(from: controller) }
+        }
+        let finish: @MainActor (Bool) -> Void = { performed in
+            completion?(performed)
+            reconcile()
+        }
+        let run: @MainActor () -> Void = { [weak self, weak controller] in
+            guard let self, self.node(actionId) === action else { return finish(false) }
             if let ask {
-                open(ask, from: controller, source: source)
-            } else if action.kind == .action, action.props.on != nil {
-                toggle(action)
-            } else {
-                send(.activated(action.id))
+                guard self.node(ask.id) === ask, self.asks[ask.id] == nil else { return finish(false) }
+                self.open(ask, from: controller ?? page, source: source, page: page)
+            } else if !self.fire(action) {
+                return finish(false)
             }
-            completion?(true)
-            reconcileSheet(from: controller)
+            finish(true)
         }
         guard let question = action.child(.confirm) else { return run() }
         let alert = UIAlertController(
@@ -99,49 +107,84 @@ final class Renderer: Owner {
             preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak alert] _ in
-            afterGone(alert, run)
-        })
-        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { [weak self, weak controller, weak alert] _ in
-            afterGone(alert) {
-                completion?(false)
-                self?.reconcileSheet(from: controller)
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak self, weak controller, weak alert] _ in
+            let ready: Bool
+            if let self {
+                if let ask {
+                    ready = self.node(actionId) === action && self.node(ask.id) === ask
+                } else {
+                    ready = self.fire(action)
+                }
+            } else {
+                ready = false
             }
+            afterGone(alert) {
+                guard let self, ready, self.node(actionId) === action else {
+                    return finish(false)
+                }
+                if let ask {
+                    guard self.node(ask.id) === ask, self.asks[ask.id] == nil else { return finish(false) }
+                    self.open(ask, from: controller ?? page, source: source, page: page)
+                }
+                finish(true)
+            }
+        })
+        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { [weak alert] _ in
+            completion?(false)
+            afterGone(alert, then: reconcile)
         })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
     }
 
+    /// Performs an action that does not present anything, if its node is still there.
+    private func fire(_ action: Node) -> Bool {
+        guard node(action.id) === action else { return false }
+        if action.kind == .action, action.props.on != nil {
+            toggle(action)
+        } else {
+            send(.activated(action.id))
+        }
+        return true
+    }
+
     /// Asks the page that owns `controller` whether a sheet can present now.
-    private func reconcileSheet(from controller: UIViewController?) {
+    private func pageScreen(from controller: UIViewController?) -> (any PageScreen)? {
         var current = controller
         while let candidate = current {
-            if let page = candidate as? any PageScreen {
-                page.reconcileSheet()
-                return
-            }
+            if let page = candidate as? any PageScreen { return page }
             current = candidate.parent
         }
+        return nil
+    }
+
+    private func reconcileSheet(from controller: UIViewController?) {
+        pageScreen(from: controller)?.reconcileSheet()
     }
 
     /// Shows the system screen that `ask` wants, and answers on its node.
     private func open(
         _ ask: Node,
         from controller: UIViewController?,
-        source: (any UIPopoverPresentationControllerSourceItem)?
+        source: (any UIPopoverPresentationControllerSourceItem)?,
+        page: (any PageScreen)?
     ) {
         let id = ask.id
+        let page = page ?? pageScreen(from: controller)
         guard let request = ask.props.request, let controller, let screen = registry.screen(for: request) else {
-            return send(.answered(id, .refused(.unavailable)))
+            send(.answered(id, .refused(.unavailable)))
+            page?.reconcileSheet()
+            return
         }
         let session = AskSession(request, source: source) { [weak self, weak controller] answer in
             guard let self else {
                 AskFiles.discard(answer)
+                page?.reconcileSheet()
                 return
             }
             asks[id] = nil
             send(.answered(id, answer))
-            reconcileSheet(from: controller)
+            if let page { page.reconcileSheet() } else { reconcileSheet(from: controller) }
         }
         asks[id] = session
         screen(session, controller)

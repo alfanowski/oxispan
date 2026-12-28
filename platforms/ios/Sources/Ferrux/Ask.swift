@@ -114,6 +114,7 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
     private var finish: (@MainActor (AskAnswer) -> Void)?
     private var held: [AnyObject] = []
     private weak var presented: UIViewController?
+    private var cancelling = false
 
     package init(
         _ request: AskRequest,
@@ -153,12 +154,14 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
 
     /// Closes this ask when its node goes away: its screen is dismissed and it answers once.
     package func cancel() {
-        guard finish != nil else { return }
-        if let presented, presented.presentingViewController != nil {
+        guard finish != nil, !cancelling else { return }
+        cancelling = true
+        if let presented {
             presented.presentationController?.delegate = nil
-            presented.dismiss(animated: false)
+            afterGone(presented, animated: false) { [self] in send(.cancelled) }
+        } else {
+            send(.cancelled)
         }
-        send(.cancelled)
     }
 
     package func send(_ answer: AskAnswer) {
@@ -184,16 +187,24 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
 
 /// Runs `then` once `controller` has left the screen, or at once when it is already gone.
 @MainActor
-func afterGone(_ controller: UIViewController?, _ then: @escaping @MainActor () -> Void) {
+func afterGone(
+    _ controller: UIViewController?,
+    animated: Bool = true,
+    then: @escaping @MainActor () -> Void
+) {
     guard let controller else {
         then()
         return
     }
-    if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
-        // Some system screens close by themselves: a second dismissal may never say it is over.
-        transition.animate(alongsideTransition: nil) { _ in then() }
+    if controller.isBeingDismissed {
+        // Some system screens close by themselves: asking again may never say it is over.
+        if let transition = controller.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { _ in then() }
+        } else {
+            then()
+        }
     } else if controller.presentingViewController != nil {
-        controller.dismiss(animated: true) { then() }
+        controller.dismiss(animated: animated) { then() }
     } else {
         then()
     }
