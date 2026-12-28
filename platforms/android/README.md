@@ -63,8 +63,8 @@ Beside the library there are two more things, each for who needs it:
 - **A grid's columns follow the width and the text size.** A carousel is Material's uncontained
   carousel, with cards as wide as a grid cell. Material addresses its cells by index, so a cell's
   state and the visible position do not follow a node when cells move.
-- **Row actions slide out beside their row**, by the width of the actions; another row opening or
-  the list scrolling closes them.
+- **A row's actions open in Material's menu**, on a long press, or on a tap when the row leads
+  nowhere; TalkBack, Voice Access and Switch Access still have each action by name.
 - **A page has one notice host**, a Material snackbar above the keyboard and the floating button;
   a sheet's page has its own. Its time comes from the system's recommended accessibility timeout
   and runs only while the app is resumed.
