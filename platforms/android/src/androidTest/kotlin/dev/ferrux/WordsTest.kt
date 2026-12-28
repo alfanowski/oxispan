@@ -56,7 +56,12 @@ class WordsTest {
 
     private fun sent(expected: Event) = events.any { it.bytes().contentEquals(expected.bytes()) }
 
+    /**
+     * What moves is let finish first: waiting for the event alone gives the clock one frame a turn, and a slow
+     * emulator runs out of real time in the middle of a transition.
+     */
     private fun await(expected: Event) {
+        rule.waitForIdle()
         try {
             rule.waitUntil(timeoutMillis = TIMEOUT) { sent(expected) }
         } catch (late: ComposeTimeoutException) {
@@ -128,7 +133,7 @@ class WordsTest {
         )
         rule.onNode(hasText("Second") and hasClickAction()).performClick()
         await(Event.Selected(1, 1L))
-        apply(Op.Set(1) { it.copy(selected = 0L) })
+        apply(Op.Set(1, Prop.Selected(0L)))
         rule.waitForIdle()
         assertTrue(!sent(Event.Selected(1, 0L)))
     }
@@ -250,7 +255,7 @@ class WordsTest {
         rule.onNode(hasText("3"), useUnmergedTree = true).assertExists()
         rule.onNode(hasText("0"), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(hasText("Home") and hasClickAction()).assert(hasContentDescription("Home, 3"))
-        apply(Op.Set(2) { it.copy(badge = 0) })
+        apply(Op.Set(2, Prop.Badge(0L)))
         rule.waitForIdle()
         rule.onNode(hasText("3"), useUnmergedTree = true).assertDoesNotExist()
         rule.onNode(hasText("Home") and hasClickAction())
@@ -354,7 +359,7 @@ class WordsTest {
             Op.Place(2, 4, 3),
         )
         rule.onNode(hasText("Deleted")).assertExists()
-        apply(Op.Set(4) { it.copy(title = "Moved") })
+        apply(Op.Set(4, Prop.Title("Moved")))
         rule.waitForIdle()
         rule.onNode(hasText("Moved")).assertExists()
     }

@@ -105,7 +105,8 @@ internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Uni
         for (op in batch.ops) {
             when (op) {
                 is Op.Create -> create(op)
-                is Op.Set -> node(op.id).run { props = op.change(props) }
+                is Op.Set -> node(op.id).run { props = op.prop.applyTo(props) }
+                is Op.Clear -> node(op.id).run { props = op.key.cleared(props) }
                 is Op.Write -> checkNotNull(node(op.id).typing) { "node ${op.id} is not a field" }.write(op)
                 is Op.Place -> {
                     val (child, parent) = node(op.child) to node(op.parent)
