@@ -60,11 +60,13 @@ internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
         reached = null
     }
 
-    /** The app's own address starts loading: its main frame may follow any http(s) redirect. */
-    fun loadAddress() {
-        if (isLoadingAddress) return
+    /**
+     * The app's own address starts loading from [host]: its main frame may follow any http(s) redirect.
+     * After a rotation it starts from where the last redirect led, and not from the address.
+     */
+    fun loadAddress(host: String?) {
         isLoadingAddress = true
-        reached = null
+        reached = normalize(host)
     }
 
     /** The address load has committed, finished or failed: the host it ended on joins the inside ones. */
@@ -164,7 +166,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
      */
     fun start(page: WebPage, own: Boolean) {
         if (own) {
-            rule.loadAddress()
+            rule.loadAddress(page.host)
             pending = Pending(page, own = true, link = false)
         } else {
             pending = null
@@ -221,9 +223,9 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     fun started(page: WebPage): WebStart {
         val current = pending
         if (current != null && current.redirects && current.page.same(page)) {
-            if (current.own && current.started) {
-                // The WebView cannot tell a second navigation to the same address (a form POST, say)
-                // from the address load starting again: refuse the address trust.
+            if (current.started) {
+                // The WebView cannot tell a second navigation to the same page (a form POST, say)
+                // from the first one starting again: neither the address nor a link vouches for it.
                 rule.abandon()
                 val decision = rule.decide(page.scheme, page.host, WebFrame.Main, isLink = false)
                 pending = if (decision == WebDecision.Allow) {
@@ -231,7 +233,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
                 } else {
                     null
                 }
-                return WebStart(decision, own = false, ownEnded = true)
+                return WebStart(decision, own = false, ownEnded = current.own)
             }
             pending = current.copy(started = true)
             return WebStart(WebDecision.Allow, current.own, ownEnded = false)
@@ -292,6 +294,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     /** The WebView is gone (rotation, replacement, release): no navigation survives in it. */
     fun detach() {
         pending = null
+        rule.abandon()
     }
 
     companion object {

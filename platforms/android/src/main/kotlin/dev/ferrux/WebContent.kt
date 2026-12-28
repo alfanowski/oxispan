@@ -386,7 +386,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         override fun onPageFinished(view: WebView?, url: String?) {
             val target = view?.takeIf { it === this@WebContent.view } ?: return
             refreshBack()
-            val ended = target.url ?: url
+            // The view may already be on its way to another page than the one that finished.
+            val ended = url ?: target.url
             val result = navigation.finished(ended?.let { pageOf(Uri.parse(it)) })
             if (!result.ended || ended == null || state is PageState.Failed || paused) return
             if (!result.own && ended != reported) {
