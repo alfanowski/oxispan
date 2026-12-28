@@ -1,323 +1,100 @@
-//! Declarative [`Kept`](ferrux_core::Kept) for an app's own structs and enums.
+//! Declarative [`Kept`](crate::__kept::Kept) for an app's own structs and enums.
 //!
-//! A plain `struct` with named fields and a plain `enum` whose variants are
-//! unit or carry fields are declared once with `kept!`; the type and its
-//! saved-bytes codec are written together, without a proc macro.
+//! The type and its saved-bytes codec are written together, without a proc
+//! macro. No derive is added to the type.
 
-/// Implements [`Kept`](ferrux_core::Kept) for a struct or enum, declaring it
-/// as ordinary Rust does.
+/// Implements [`Kept`](crate::__kept::Kept) for a struct or enum.
 ///
 /// ```
-/// ferrux::kept! {
-///     /// A note.
-///     pub struct Note {
-///         pub id: u32,
-///         pub name: String,
-///     }
-/// }
-///
-/// ferrux::kept! {
-///     pub enum Mode {
-///         Off,
-///         On,
-///         Named { label: String },
-///         Pair(u32, String),
-///     }
-/// }
+/// ferrux::kept! { #[derive(Clone, PartialEq)] pub struct Note { pub id: u32, pub name: String } }
+/// ferrux::kept! { #[derive(Clone, Copy, PartialEq)] pub struct Meters(pub u32); }
+/// ferrux::kept! { #[derive(Clone, PartialEq)] pub enum Mode { Off, Named { label: String }, Pair(u32, String) } }
 /// ```
 #[macro_export]
+#[rustfmt::skip]
 macro_rules! kept {
-    (
-        $(#[$meta:meta])*
-        $visibility:vis struct $name:ident {
-            $($(#[$field_meta:meta])* $field_visibility:vis $field:ident: $type:ty),* $(,)?
-        }
-    ) => {
-        $(#[$meta])*
-        #[derive(Clone, PartialEq)]
-        $visibility struct $name {
-            $($(#[$field_meta])* $field_visibility $field: $type,)*
-        }
-
-        impl $crate::Kept for $name {
-            fn write(&self, out: &mut ::std::vec::Vec<u8>) {
-                $( $crate::Kept::write(&self.$field, out); )*
-            }
-
-            fn read(
-                input: &mut $crate::CodecInput<'_>,
-            ) -> ::core::option::Option<Self> {
-                ::core::option::Option::Some(Self {
-                    $($field: <$type as $crate::Kept>::read(input)?,)*
-                })
-            }
-
-            fn shape(shape: &mut $crate::Shape) {
-                shape.user(::core::any::type_name::<Self>(), |shape| {
-                    $( shape.field(::core::stringify!($field));
-                       <$type as $crate::Kept>::shape(shape); )*
-                });
-            }
+    ($(#[$m:meta])* $v:vis struct $n:ident { $($(#[$fm:meta])* $fv:vis $f:ident: $t:ty),* $(,)? }) => {
+        $(#[$m])* $v struct $n { $($(#[$fm])* $fv $f: $t,)* }
+        impl $crate::__kept::Kept for $n {
+            fn write(&self, out: &mut $crate::__kept::Out<'_>) { $( <$t as $crate::__kept::Kept>::write(&self.$f, out); )* }
+            fn read(input: &mut $crate::__kept::Input<'_>) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self { $($f: <$t as $crate::__kept::Kept>::read(input)?,)* }) }
+            fn shape(shape: &mut $crate::__kept::Shape) { shape.user(::core::stringify!($n), |shape| { $( shape.field(::core::stringify!($f)); <$t as $crate::__kept::Kept>::shape(shape); )* }); }
         }
     };
-    (
-        $(#[$meta:meta])*
-        $visibility:vis enum $name:ident {
-            $($variants:tt)*
-        }
-    ) => {
-        $crate::kept!(
-            @variants
-            []
-            []
-            [$(#[$meta])*]
-            $visibility
-            $name
-            { $($variants)* , }
-        );
-    };
-    (
-        @variants
-        [$($declaration:tt)*]
-        [$($descriptor:tt)*]
-        [$($meta:tt)*]
-        $visibility:vis
-        $name:ident
-        { }
-    ) => {
-        $($meta)*
-        #[derive(Clone, PartialEq)]
-        $visibility enum $name {
-            $($declaration)*
-        }
-
-        impl $crate::Kept for $name {
-            fn write(&self, out: &mut ::std::vec::Vec<u8>) {
-                $crate::__kept_write!(self, out, $name; $($descriptor)*);
-            }
-
-            fn read(
-                input: &mut $crate::CodecInput<'_>,
-            ) -> ::core::option::Option<Self> {
-                let tag = $crate::CodecInput::read_str(input)?;
-                $crate::__kept_read!(input, tag, $name; $($descriptor)*)
-            }
-
-            fn shape(shape: &mut $crate::Shape) {
-                shape.user(::core::any::type_name::<Self>(), |shape| {
-                    $crate::__kept_shape!(shape; $($descriptor)*);
-                });
-            }
+    ($(#[$m:meta])* $v:vis struct $n:ident($fv:vis $t:ty $(,)?);) => {
+        $(#[$m])* $v struct $n($fv $t);
+        impl $crate::__kept::Kept for $n {
+            fn write(&self, out: &mut $crate::__kept::Out<'_>) { <$t as $crate::__kept::Kept>::write(&self.0, out); }
+            fn read(input: &mut $crate::__kept::Input<'_>) -> ::core::option::Option<Self> { ::core::option::Option::Some(Self(<$t as $crate::__kept::Kept>::read(input)?)) }
+            fn shape(shape: &mut $crate::__kept::Shape) { shape.user(::core::stringify!($n), |shape| { <$t as $crate::__kept::Kept>::shape(shape); }); }
         }
     };
-    (
-        @variants
-        [$($declaration:tt)*]
-        [$($descriptor:tt)*]
-        [$($meta:tt)*]
-        $visibility:vis
-        $name:ident
-        { , $($rest:tt)* }
-    ) => {
-        $crate::kept!(
-            @variants
-            [$($declaration)*]
-            [$($descriptor)*]
-            [$($meta)*]
-            $visibility
-            $name
-            { $($rest)* }
-        );
-    };
-    (
-        @variants
-        [$($declaration:tt)*]
-        [$($descriptor:tt)*]
-        [$($meta:tt)*]
-        $visibility:vis
-        $name:ident
-        { $(#[$variant_meta:meta])* $variant:ident, $($rest:tt)* }
-    ) => {
-        $crate::kept!(
-            @variants
-            [$($declaration)* $(#[$variant_meta])* $variant,]
-            [$($descriptor)* [$variant]]
-            [$($meta)*]
-            $visibility
-            $name
-            { $($rest)* }
-        );
-    };
-    (
-        @variants
-        [$($declaration:tt)*]
-        [$($descriptor:tt)*]
-        [$($meta:tt)*]
-        $visibility:vis
-        $name:ident
-        {
-            $(#[$variant_meta:meta])* $variant:ident
-            ($($(#[$field_meta:meta])* $type:ty),* $(,)?),
-            $($rest:tt)*
-        }
-    ) => {
-        $crate::kept!(
-            @variants
-            [$($declaration)* $(#[$variant_meta])* $variant($($(#[$field_meta])* $type),*),]
-            [$($descriptor)* [$variant ($($type),*)]]
-            [$($meta)*]
-            $visibility
-            $name
-            { $($rest)* }
-        );
-    };
-    (
-        @variants
-        [$($declaration:tt)*]
-        [$($descriptor:tt)*]
-        [$($meta:tt)*]
-        $visibility:vis
-        $name:ident
-        {
-            $(#[$variant_meta:meta])* $variant:ident
-            {
-                $($(#[$field_meta:meta])* $field:ident: $type:ty),* $(,)?
-            }
-            ,
-            $($rest:tt)*
-        }
-    ) => {
-        $crate::kept!(
-            @variants
-            [
-                $($declaration)* $(#[$variant_meta])* $variant {
-                    $($(#[$field_meta])* $field: $type),*
-                },
-            ]
-            [$($descriptor)* [$variant { $($field: $type),* }]]
-            [$($meta)*]
-            $visibility
-            $name
-            { $($rest)* }
-        );
+    ($(#[$m:meta])* $v:vis enum $n:ident { $($body:tt)* }) => {
+        $crate::__kept_enum! { [$v $n [$($m)*] out input shape] [] [] [] [] { $($body)* , } }
     };
 }
 
-/// Writes the matching enum variant as a string tag and its fields.
+/// One accumulator over an enum's variants: declaration, write, read and shape.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __kept_write {
-    ($this:expr, $out:expr, $name:ident;) => {};
-    ($this:expr, $out:expr, $name:ident; [$variant:ident] $($rest:tt)*) => {
-        if let $name::$variant = $this {
-            $crate::write_str($out, ::core::stringify!($variant));
+#[rustfmt::skip]
+macro_rules! __kept_enum {
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] {}) => {
+        $(#[$m])* $v enum $n { $($d)* }
+        impl $crate::__kept::Kept for $n {
+            fn write(&self, $o: &mut $crate::__kept::Out<'_>) { match self { $($w)* } }
+            fn read($i: &mut $crate::__kept::Input<'_>) -> ::core::option::Option<Self> {
+                let tag = $crate::__kept::read_str($i)?;
+                match tag { $($r)* _ => ::core::option::Option::None }
+            }
+            fn shape($s: &mut $crate::__kept::Shape) { $s.user(::core::stringify!($n), |$s| { $($q)* }); }
         }
-        $crate::__kept_write!($this, $out, $name; $($rest)*);
     };
-    ($this:expr, $out:expr, $name:ident; [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
-        $crate::__kept_tuple_write!(
-            $this, $out, $name, $variant;
-            [a b c d e f g h i j k l];
-            [];
-            [$($type),*];
-            []
-        );
-        $crate::__kept_write!($this, $out, $name; $($rest)*);
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] { , $($rest:tt)* }) => {
+        $crate::__kept_enum!([$v $n [$($m)*] $o $i $s] [$($d)*] [$($w)*] [$($r)*] [$($q)*] { $($rest)* });
     };
-    ($this:expr, $out:expr, $name:ident; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
-        if let $name::$variant { $($field),* } = $this {
-            $crate::write_str($out, ::core::stringify!($variant));
-            $(<$type as $crate::Kept>::write($field, $out);)*
-        }
-        $crate::__kept_write!($this, $out, $name; $($rest)*);
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] { $(#[$vm:meta])* $var:ident , $($rest:tt)* }) => {
+        $crate::__kept_enum!([$v $n [$($m)*] $o $i $s]
+            [$($d)* $(#[$vm])* $var,]
+            [$($w)* Self::$var => { $crate::__kept::write_str($o, ::core::stringify!($var)); },]
+            [$($r)* ::core::stringify!($var) => ::core::option::Option::Some(Self::$var),]
+            [$($q)* $s.variant(::core::stringify!($var));]
+            { $($rest)* });
+    };
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] { $(#[$vm:meta])* $var:ident { $($(#[$fm:meta])* $f:ident: $t:ty),* $(,)? } , $($rest:tt)* }) => {
+        $crate::__kept_enum!([$v $n [$($m)*] $o $i $s]
+            [$($d)* $(#[$vm])* $var { $($(#[$fm])* $f: $t),* },]
+            [$($w)* Self::$var { $($f),* } => {
+                $crate::__kept::write_str($o, ::core::stringify!($var));
+                $(<$t as $crate::__kept::Kept>::write($f, $o);)*
+            },]
+            [$($r)* ::core::stringify!($var) => ::core::option::Option::Some(Self::$var { $($f: <$t as $crate::__kept::Kept>::read($i)?),* }),]
+            [$($q)* $s.variant(::core::stringify!($var)); $( $s.field(::core::stringify!($f)); <$t as $crate::__kept::Kept>::shape($s);)*]
+            { $($rest)* });
+    };
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] { $(#[$vm:meta])* $var:ident ( $($(#[$fm:meta])* $t:ty),* $(,)? ) , $($rest:tt)* }) => {
+        $crate::__kept_binds!([$v $n [$($m)*] $o $i $s] { $($rest)* }
+            [$($d)* $(#[$vm])* $var ( $($(#[$fm])* $t),* ),]
+            [$($w)*]
+            [$($r)* ::core::stringify!($var) => ::core::option::Option::Some(Self::$var( $(<$t as $crate::__kept::Kept>::read($i)?),* )),]
+            [$($q)* $s.variant(::core::stringify!($var)); $(<$t as $crate::__kept::Kept>::shape($s);)*]
+            $var [a b c d e f g h i j k l] [] [$($t),*]);
     };
 }
 
-/// Writes a tuple variant's field pattern from a pool of binding names.
+/// Pairs a tuple variant's fields with pattern bindings for its write arm.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __kept_tuple_write {
-    (
-        $this:expr, $out:expr, $name:ident, $variant:ident;
-        [$binding:ident $($bindings:ident)*];
-        [$($pattern:ident,)*];
-        [$type:ty $(, $rest:ty)*];
-        [$($write:tt)*]
-    ) => {
-        $crate::__kept_tuple_write!(
-            $this, $out, $name, $variant;
-            [$($bindings)*];
-            [$($pattern,)* $binding,];
-            [$($rest),*];
-            [$($write)* <$type as $crate::Kept>::write($binding, $out);]
-        );
+#[rustfmt::skip]
+macro_rules! __kept_binds {
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] { $($rest:tt)* } [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] $var:ident [$b:ident $($pool:ident)*] [$($pat:ident,)*] [$t:ty $(, $more:ty)*]) => {
+        $crate::__kept_binds!([$v $n [$($m)*] $o $i $s] { $($rest)* } [$($d)*] [$($w)*] [$($r)*] [$($q)*]
+            $var [$($pool)*] [$($pat,)* $b,] [$($more),*]);
     };
-    (
-        $this:expr, $out:expr, $name:ident, $variant:ident;
-        [$($bindings:ident)*];
-        [$($pattern:ident,)*];
-        [];
-        [$($write:tt)*]
-    ) => {
-        if let $name::$variant($($pattern),*) = $this {
-            $crate::write_str($out, ::core::stringify!($variant));
-            $($write)*
-        }
-    };
-}
-
-/// Reads the matching enum variant, comparing the borrowed tag.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __kept_read {
-    ($input:expr, $tag:expr, $name:ident;) => {
-        ::core::option::Option::None
-    };
-    ($input:expr, $tag:expr, $name:ident; [$variant:ident] $($rest:tt)*) => {
-        if $tag == ::core::stringify!($variant) {
-            ::core::option::Option::Some($name::$variant)
-        } else {
-            $crate::__kept_read!($input, $tag, $name; $($rest)*)
-        }
-    };
-    ($input:expr, $tag:expr, $name:ident; [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
-        if $tag == ::core::stringify!($variant) {
-            ::core::option::Option::Some($name::$variant(
-                $(<$type as $crate::Kept>::read($input)?,)*
-            ))
-        } else {
-            $crate::__kept_read!($input, $tag, $name; $($rest)*)
-        }
-    };
-    ($input:expr, $tag:expr, $name:ident; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
-        if $tag == ::core::stringify!($variant) {
-            ::core::option::Option::Some($name::$variant {
-                $($field: <$type as $crate::Kept>::read($input)?,)*
-            })
-        } else {
-            $crate::__kept_read!($input, $tag, $name; $($rest)*)
-        }
-    };
-}
-
-/// Describes every enum variant and its fields.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __kept_shape {
-    ($shape:expr;) => {};
-    ($shape:expr; [$variant:ident] $($rest:tt)*) => {
-        $shape.variant(::core::stringify!($variant));
-        $crate::__kept_shape!($shape; $($rest)*);
-    };
-    ($shape:expr; [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
-        $shape.variant(::core::stringify!($variant));
-        $(<$type as $crate::Kept>::shape($shape);)*
-        $crate::__kept_shape!($shape; $($rest)*);
-    };
-    ($shape:expr; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
-        $shape.variant(::core::stringify!($variant));
-        $( $shape.field(::core::stringify!($field));
-           <$type as $crate::Kept>::shape($shape); )*
-        $crate::__kept_shape!($shape; $($rest)*);
+    ([$v:vis $n:ident [$($m:meta)*] $o:ident $i:ident $s:ident] { $($rest:tt)* } [$($d:tt)*] [$($w:tt)*] [$($r:tt)*] [$($q:tt)*] $var:ident [$($pool:ident)*] [$($pat:ident,)*] []) => {
+        $crate::__kept_enum!([$v $n [$($m)*] $o $i $s]
+            [$($d)*]
+            [$($w)* Self::$var($($pat),*) => { $crate::__kept::write_str($o, ::core::stringify!($var)); $($crate::__kept::Kept::write($pat, $o);)* },]
+            [$($r)*] [$($q)*] { $($rest)* });
     };
 }

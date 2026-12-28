@@ -36,6 +36,7 @@
 
 mod app;
 mod ask;
+mod codec;
 mod components;
 pub mod custom;
 mod dynamic;
@@ -46,16 +47,22 @@ mod kept;
 mod keyed;
 mod order;
 mod runtime;
+mod store;
 
 pub use app::{App, Root};
 pub use components::*;
 pub use dynamic::Dynamic;
 pub use elsewhere::{Native, OnlyOn};
-pub use ferrux_core::{
-    CodecInput, Effect, Kept, Shape, Signal, forget, kept, untracked, write_len, write_str,
-};
+pub use ferrux_core::{Effect, Signal, untracked};
 pub use ferrux_protocol::{
     Batch, Color, Contact, Coordinate, Credential, Date, DateTime, Event, File, Moment, Place,
     Purpose, Refusal, Role, Source, Symbol, Time,
 };
 pub use runtime::{Runtime, spawn};
+pub use store::{forget, kept};
+
+/// The codec `kept!` expands to; not for apps.
+#[doc(hidden)]
+pub mod __kept {
+    pub use crate::codec::{Input, Kept, Out, Shape, read_str, write_str};
+}

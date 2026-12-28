@@ -26,11 +26,6 @@
 
 mod effect;
 mod signal;
-mod store;
 
 pub use effect::{Effect, flush, untracked};
 pub use signal::Signal;
-pub use store::{
-    CodecInput, Kept, Shape, forget, kept, restore as restore_kept, snapshot as save_kept,
-    write_len, write_str,
-};

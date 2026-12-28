@@ -142,7 +142,7 @@ fn a_carousel_is_the_same_collection_along_one_line() {
 #[test]
 fn pages_follow_their_signal_and_announce_a_swipe() {
     let current = Signal::new(0_usize);
-    let mut device = Device::launch(&pages(&current).page(page("One")).page(page("Two")));
+    let mut device = Device::launch(|| pages(&current).page(page("One")).page(page("Two")));
     let id = device.find(Kind::Pages, "");
     assert_eq!(device.screen.titles(id), ["One", "Two"]);
     assert_eq!(device.prop(id, PropKey::Options), None);
@@ -162,12 +162,14 @@ fn pages_follow_their_signal_and_announce_a_swipe() {
 #[test]
 fn a_split_opens_beside_the_first_and_stands_in_for_nothing() {
     let open = Signal::new(None::<u32>);
-    let mut device = Device::launch(&split(
-        page("First"),
-        &open,
-        |value| page(format!("Detail {value}")),
-        empty("Nothing open"),
-    ));
+    let mut device = Device::launch(|| {
+        split(
+            page("First"),
+            &open,
+            |value| page(format!("Detail {value}")),
+            empty("Nothing open"),
+        )
+    });
     let split = device.find(Kind::Split, "");
     assert_eq!(device.screen.titles(split), ["First", "Nothing open"]);
     assert!(!device.has(Kind::Page, "Detail 1"));
@@ -248,6 +250,7 @@ fn a_list_and_a_grid_are_refreshable_when_they_say_so() {
     assert_eq!(device.turn(), [Op::Set { id, prop: stopped }]);
 
     // Without a refresh, the collection says nothing about being refreshed.
+    drop(device);
     let device = Device::page(
         page("P").content(grid(&tiles, |tile| tile.id, tile_row).otherwise(
             empty("Nothing"),
@@ -385,6 +388,7 @@ fn badges_show_a_count_and_hide_zero() {
     let key = PropKey::Badge;
     assert_eq!(device.turn(), [Op::Clear { id: row_id, key }]);
 
+    drop(device);
     let open = Signal::new(0);
     let nowhere = Signal::new(Vec::<()>::new());
     let place = |title: &str| {
@@ -392,12 +396,12 @@ fn badges_show_a_count_and_hide_zero() {
             unreachable!("nothing is pushed")
         })
     };
-    let device = Device::launch(
-        &tabs(&open)
+    let device = Device::launch(|| {
+        tabs(&open)
             .tab("Home", Symbol::Home, place("Welcome").badge(3))
             .tab("Search", Symbol::Search, place("Find").badge(2))
-            .tab("Settings", Symbol::Settings, place("Options").badge(0)),
-    );
+            .tab("Settings", Symbol::Settings, place("Options").badge(0))
+    });
     let home = device.find(Kind::Stack, "Home");
     assert_eq!(device.prop(home, PropKey::Badge), Some(&Prop::Badge(3)));
     let search = device.find(Kind::Stack, "Search");
@@ -419,6 +423,7 @@ fn a_tip_follows_its_text_and_clears_when_taken_away() {
     let prop = Prop::Tip("Saves the note".into());
     assert_eq!(device.turn(), [Op::Set { id, prop }]);
 
+    drop(device);
     let tiles = Signal::new(ready([1]));
     edit(&tiles, |tiles| tiles[0].open = true);
     let mut device = Device::page(
@@ -513,6 +518,7 @@ fn a_rows_picture_is_a_source_in_every_collection() {
     );
 
     // The same row says the source in a carousel and in a list too.
+    drop(device);
     let tiles = Signal::new(Load::Ready(vec![Tile {
         source: Some(Source::Asset("cover".into())),
         ..tile(1)
@@ -578,6 +584,7 @@ fn a_pull_always_ends_the_spinner() {
             flicker.set(false);
         }
     };
+    drop(device);
     let mut device = Device::page(
         page("P").content(
             list(&tiles, |tile| tile.id, tile_row)
@@ -670,11 +677,11 @@ fn a_tab_badge_follows_a_count() {
             unreachable!("nothing is pushed")
         })
     };
-    let mut device = Device::launch(
-        &tabs(&open)
+    let mut device = Device::launch(|| {
+        tabs(&open)
             .tab("Home", Symbol::Home, place("Welcome").badge(count.clone()))
-            .tab("Search", Symbol::Search, place("Find")),
-    );
+            .tab("Search", Symbol::Search, place("Find"))
+    });
     let home = device.find(Kind::Stack, "Home");
     assert_eq!(device.prop(home, PropKey::Badge), Some(&Prop::Badge(2)));
 

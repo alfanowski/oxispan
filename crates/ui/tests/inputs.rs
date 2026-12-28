@@ -542,6 +542,7 @@ fn a_word_one_system_lacks_keeps_its_elsewhere_child() {
     let child = device.screen.view(elsewhere).unwrap().children();
     assert_eq!(child.len(), 1);
     assert_eq!(device.screen.view(child[0]).unwrap().kind(), Kind::Text);
+    drop(device);
 
     let empty =
         Device::page(page("P").content(section().item(date_range("Trip", &period).nowhere_else())));

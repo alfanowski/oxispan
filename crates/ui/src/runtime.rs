@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::thread;
+use std::thread::{self, ThreadId};
 
 use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
@@ -20,7 +20,7 @@ enum Message {
     /// The work with this number panicked, so there is no result.
     Lost(u64),
     /// Asks the core thread for the bytes of the kept values.
-    Save(Sender<Vec<u8>>),
+    Save(Sender<Option<Vec<u8>>>),
     /// Nobody holds the runtime any more.
     Stop,
 }
@@ -46,12 +46,15 @@ thread_local! {
 #[derive(Clone)]
 pub struct Runtime(Arc<Handle>);
 
-struct Handle(Sender<Message>);
+struct Handle {
+    outbox: Sender<Message>,
+    core: ThreadId,
+}
 
 impl Drop for Handle {
     fn drop(&mut self) {
         // Fails only if the core thread is gone already.
-        let _ = self.0.send(Message::Stop);
+        let _ = self.outbox.send(Message::Stop);
     }
 }
 
@@ -92,11 +95,11 @@ impl Runtime {
     ) -> Self {
         let (outbox, inbox) = channel();
         let results = outbox.clone();
-        thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("ferrux".into())
             .spawn(move || {
                 if let Some(bytes) = bytes {
-                    ferrux_core::restore_kept(&bytes);
+                    crate::store::restore_next(bytes);
                 }
                 LOCAL.set(Some(Local {
                     outbox: results,
@@ -106,14 +109,15 @@ impl Runtime {
                 run(launch, &inbox, show);
             })
             .expect("the system can start a thread");
-        Self(Arc::new(Handle(outbox)))
+        let core = spawned.thread().id();
+        Self(Arc::new(Handle { outbox, core }))
     }
 
     /// Hands over something the user did, and returns at once.
     pub fn dispatch(&self, event: Event) {
         // Fails only if the core thread is gone: the answer's files, if any,
         // have nobody to reach and are deleted here.
-        if let Err(error) = self.0.0.send(Message::Event(event)) {
+        if let Err(error) = self.0.outbox.send(Message::Event(event)) {
             match error.0 {
                 Message::Event(event) => crate::ask::discard_event(&event),
                 Message::Done(..) | Message::Lost(_) | Message::Stop | Message::Save(_) => {}
@@ -121,22 +125,26 @@ impl Runtime {
         }
     }
 
-    /// The bytes of every kept value, after effects have settled. Returns
-    /// empty bytes if the core thread is gone.
+    /// The bytes of every kept value, after effects have settled, or `None`
+    /// when the core thread is gone.
     ///
-    /// On the core thread — inside `show` or the continuation of [`spawn`] —
-    /// this flushes effects and answers at once, without waiting on itself.
-    /// From any other thread it asks the core thread and waits.
-    pub fn save(&self) -> Vec<u8> {
-        if LOCAL.with_borrow(Option::is_some) {
-            flush();
-            return ferrux_core::save_kept();
+    /// Ask from outside: the request goes through the queue and is answered
+    /// between turns.
+    ///
+    /// # Panics
+    ///
+    /// When called on this runtime's own core thread — inside `show` or the
+    /// continuation of [`spawn`]. Ask from another thread.
+    pub fn save(&self) -> Option<Vec<u8>> {
+        if thread::current().id() == self.0.core {
+            std::panic::panic_any(
+                "Runtime::save was called on its own core thread; ask for it from another thread"
+                    .to_owned(),
+            );
         }
         let (answer, bytes) = channel();
-        if self.0.0.send(Message::Save(answer)).is_err() {
-            return Vec::new();
-        }
-        bytes.recv().unwrap_or_default()
+        self.0.outbox.send(Message::Save(answer)).ok()?;
+        bytes.recv().ok().flatten()
     }
 }
 
@@ -176,7 +184,7 @@ fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Ba
                 }
                 Message::Lost(number) => drop(take_waiting(number)),
                 Message::Save(answer) => {
-                    let _ = answer.send(app.save());
+                    let _ = answer.send(Some(app.save()));
                 }
             }
         }

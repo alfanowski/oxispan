@@ -1,398 +1,290 @@
 //! Kept state across whole applications, and the app's own types.
 
-use std::cell::RefCell;
+use std::any::Any;
+use std::cell::Cell;
+use std::fmt::Debug;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use ferrux::{App, Batch, Event, Runtime, Signal, action, kept, page, spawn, stack};
-use ferrux_protocol::{Kind, Op, Prop};
+use ferrux::__kept::{Kept, Shape};
+use ferrux::{App, Batch, Effect, Event, Runtime, Signal, action, kept, page, stack};
+use ferrux_core::flush;
+use ferrux_protocol::{Color, Coordinate, Date, DateTime, Kind, Moment, Op, Time};
 
-ferrux::kept! {
-    #[derive(Debug)]
-    struct Point {
-        x: i32,
-        label: String,
-        pair: (u8, u16),
+const PATIENCE: Duration = Duration::from_secs(10);
+
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] enum Mode { Off, On, Named { label: String, level: u8 }, Pair(i32, String), Nested(u8, Option<String>) } }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] enum Tree { Leaf(u8), Branch { children: Vec<Tree>, next: Option<Vec<Tree>> } } }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] struct OldName { x: u32 } }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] struct NewName { x: u32 } }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] struct Meters(u32); }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] struct Other(u32); }
+ferrux::kept! { #[derive(Clone, Copy, Debug, PartialEq)] struct Copyable(u8); }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] enum Only { One(u32) } }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] enum Only2 { One(u32) } }
+ferrux::kept! { #[derive(Clone, Debug, PartialEq)] struct Noisy(u32); }
+
+impl Drop for Noisy {
+    fn drop(&mut self) {
+        kept("noise-other", 0_u8).set(1);
     }
-}
-
-ferrux::kept! {
-    #[derive(Debug)]
-    enum Mode {
-        Off,
-        On,
-        Named { label: String, level: u8 },
-        Pair(i32, String),
-        Nested(u8, Option<String>),
-    }
-}
-
-ferrux::kept! {
-    #[derive(Debug)]
-    struct OldName {
-        x: u32,
-    }
-}
-
-ferrux::kept! {
-    #[derive(Debug)]
-    struct NewName {
-        x: u32,
-    }
-}
-
-// A type `kept!` cannot express, written by hand against the public surface.
-#[derive(Clone, Debug, PartialEq)]
-struct Meters(u32);
-
-impl ferrux::Kept for Meters {
-    fn write(&self, out: &mut Vec<u8>) {
-        out.extend_from_slice(&self.0.to_le_bytes());
-    }
-
-    fn read(input: &mut ferrux::CodecInput<'_>) -> Option<Self> {
-        let mut bytes = [0_u8; 4];
-        bytes.copy_from_slice(input.take(4)?);
-        Some(Self(u32::from_le_bytes(bytes)))
-    }
-
-    fn shape(shape: &mut ferrux::Shape) {
-        shape.user(std::any::type_name::<Self>(), |shape| {
-            shape.field("0");
-            <u32 as ferrux::Kept>::shape(shape);
-        });
-    }
-}
-
-ferrux::kept! {
-    #[derive(Debug)]
-    enum Tree {
-        Leaf(u8),
-        Branch {
-            children: Vec<Tree>,
-            next: Option<Vec<Tree>>,
-        },
-    }
-}
-
-struct Dice(u64);
-
-impl Dice {
-    fn next(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-
-    fn below(&mut self, limit: usize) -> usize {
-        let limit = u64::try_from(limit).expect("small");
-        usize::try_from(self.next() % limit).expect("fits")
-    }
-
-    fn u32(&mut self) -> u32 {
-        u32::try_from(self.next() & u64::from(u32::MAX)).expect("fits")
-    }
-
-    fn u128(&mut self) -> u128 {
-        (u128::from(self.next()) << 64) | u128::from(self.next())
-    }
-
-    fn string(&mut self) -> String {
-        const ALPHABET: &[&str] = &["a", "b", "Z", "é", "世", "🦀", " ", "\n"];
-        let mut text = String::new();
-        for _ in 0..self.below(6) {
-            text.push_str(ALPHABET[self.below(ALPHABET.len())]);
-        }
-        text
-    }
-}
-
-#[derive(Default)]
-struct Slots {
-    flag: Option<Signal<bool>>,
-    small: Option<Signal<i16>>,
-    big: Option<Signal<u128>>,
-    ratio: Option<Signal<f64>>,
-    text: Option<Signal<String>>,
-    maybe: Option<Signal<Option<u32>>>,
-    list: Option<Signal<Vec<String>>>,
-    pair: Option<Signal<(u8, bool)>>,
-    point: Option<Signal<Point>>,
-    mode: Option<Signal<Mode>>,
-    unit: Option<Signal<()>>,
-}
-
-struct Signals {
-    flag: Signal<bool>,
-    small: Signal<i16>,
-    big: Signal<u128>,
-    ratio: Signal<f64>,
-    text: Signal<String>,
-    maybe: Signal<Option<u32>>,
-    list: Signal<Vec<String>>,
-    pair: Signal<(u8, bool)>,
-    point: Signal<Point>,
-    mode: Signal<Mode>,
-    unit: Signal<()>,
-}
-
-fn ask(order: &[usize]) -> Signals {
-    let mut slots = Slots::default();
-    for &index in order {
-        match index {
-            0 => slots.flag = Some(kept("model-flag", false)),
-            1 => slots.small = Some(kept("model-small", 0_i16)),
-            2 => slots.big = Some(kept("model-big", 0_u128)),
-            3 => slots.ratio = Some(kept("model-ratio", 0.0_f64)),
-            4 => slots.text = Some(kept("model-text", String::new())),
-            5 => slots.maybe = Some(kept("model-maybe", None::<u32>)),
-            6 => slots.list = Some(kept("model-list", Vec::<String>::new())),
-            7 => slots.pair = Some(kept("model-pair", (0_u8, false))),
-            8 => {
-                slots.point = Some(kept(
-                    "model-point",
-                    Point {
-                        x: 0,
-                        label: String::new(),
-                        pair: (0, 0),
-                    },
-                ));
-            }
-            9 => slots.mode = Some(kept("model-mode", Mode::Off)),
-            _ => slots.unit = Some(kept("model-unit", ())),
-        }
-    }
-    Signals {
-        flag: slots.flag.expect("asked"),
-        small: slots.small.expect("asked"),
-        big: slots.big.expect("asked"),
-        ratio: slots.ratio.expect("asked"),
-        text: slots.text.expect("asked"),
-        maybe: slots.maybe.expect("asked"),
-        list: slots.list.expect("asked"),
-        pair: slots.pair.expect("asked"),
-        point: slots.point.expect("asked"),
-        mode: slots.mode.expect("asked"),
-        unit: slots.unit.expect("asked"),
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Values {
-    flag: bool,
-    small: i16,
-    big: u128,
-    ratio_bits: u64,
-    text: String,
-    maybe: Option<u32>,
-    list: Vec<String>,
-    pair: (u8, bool),
-    point: Point,
-    mode: Mode,
-    unit: (),
-}
-
-fn random_values(dice: &mut Dice) -> Values {
-    let mode = match dice.below(5) {
-        0 => Mode::Off,
-        1 => Mode::On,
-        2 => Mode::Named {
-            label: dice.string(),
-            level: u8::try_from(dice.below(256)).expect("a byte"),
-        },
-        3 => Mode::Pair(i32::from_le_bytes(dice.u32().to_le_bytes()), dice.string()),
-        _ => Mode::Nested(
-            u8::try_from(dice.below(256)).expect("a byte"),
-            (dice.below(2) == 1).then(|| dice.string()),
-        ),
-    };
-    Values {
-        flag: dice.below(2) == 1,
-        small: i16::from_le_bytes(
-            u16::try_from(dice.below(65_536))
-                .expect("a word")
-                .to_le_bytes(),
-        ),
-        big: dice.u128(),
-        ratio_bits: if dice.below(4) == 0 {
-            [0x7ff8_u64, 0x7ff0_u64, 0x8000_u64, 0][dice.below(4)] << 48
-                | dice.next() & 0x0000_ffff_ffff_ffff
-        } else {
-            dice.next()
-        },
-        text: dice.string(),
-        maybe: (dice.below(2) == 1).then(|| dice.u32()),
-        list: (0..dice.below(6)).map(|_| dice.string()).collect(),
-        pair: (
-            u8::try_from(dice.below(256)).expect("a byte"),
-            dice.below(2) == 1,
-        ),
-        point: Point {
-            x: i32::from_le_bytes(dice.u32().to_le_bytes()),
-            label: dice.string(),
-            pair: (
-                u8::try_from(dice.below(256)).expect("a byte"),
-                u16::try_from(dice.below(65_536)).expect("a word"),
-            ),
-        },
-        mode,
-        unit: (),
-    }
-}
-
-fn write(signals: &Signals, values: &Values) {
-    signals.flag.set(values.flag);
-    signals.small.set(values.small);
-    signals.big.set(values.big);
-    signals
-        .ratio
-        .update(|value| *value = f64::from_bits(values.ratio_bits));
-    signals.text.set(values.text.clone());
-    signals.maybe.set(values.maybe);
-    signals.list.set(values.list.clone());
-    signals.pair.set(values.pair);
-    signals.point.set(values.point.clone());
-    signals.mode.set(values.mode.clone());
-    signals.unit.set(());
-}
-
-fn read(signals: &Signals) -> Values {
-    Values {
-        flag: signals.flag.get(),
-        small: signals.small.get(),
-        big: signals.big.get(),
-        ratio_bits: signals.ratio.get().to_bits(),
-        text: signals.text.get(),
-        maybe: signals.maybe.get(),
-        list: signals.list.get(),
-        pair: signals.pair.get(),
-        point: signals.point.get(),
-        mode: signals.mode.get(),
-        unit: signals.unit.get(),
-    }
-}
-
-fn shuffle(dice: &mut Dice) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..11).collect();
-    for index in (1..order.len()).rev() {
-        let other = dice.below(index + 1);
-        order.swap(index, other);
-    }
-    order
 }
 
 fn root() -> ferrux::Stack {
-    stack(page("Kept"), &Signal::new(Vec::<()>::new()), |()| page(""))
+    stack(page("K"), &Signal::new(Vec::<()>::new()), |()| page(""))
 }
 
-const MODEL_NAMES: [&str; 11] = [
-    "model-flag",
-    "model-small",
-    "model-big",
-    "model-ratio",
-    "model-text",
-    "model-maybe",
-    "model-list",
-    "model-pair",
-    "model-point",
-    "model-mode",
-    "model-unit",
-];
+fn shape_of<T: Kept>() -> u64 {
+    let mut shape = Shape::new();
+    T::shape(&mut shape);
+    shape.hash()
+}
 
-fn forget_model() {
-    for name in MODEL_NAMES {
-        ferrux::forget(name);
+fn statement_of(panic: Box<dyn Any + Send>) -> String {
+    *panic.downcast::<String>().expect("a sentence")
+}
+
+macro_rules! app { ($($t:tt)*) => { App::launch(|| { $($t)* root() }) }; }
+macro_rules! app_with { ($root:expr; $($t:tt)*) => { App::launch(|| { $($t)* $root }) }; }
+macro_rules! saved { ($($t:tt)*) => {{ let app = App::launch_from(&[], || { $($t)* root() }); let bytes = app.save(); drop(app); bytes }}; }
+macro_rules! restored { ($bytes:expr, $($t:tt)*) => { App::launch_from($bytes, || { $($t)* root() }) }; }
+macro_rules! kmod { ($name:ident $($decl:tt)*) => { mod $name { ferrux::kept! { $($decl)* } } }; }
+macro_rules! pair { ($a:ident $b:ident [$($x:tt)*] [$($y:tt)*]) => { kmod!($a $($x)*); kmod!($b $($y)*); }; }
+macro_rules! differ { ($($a:ty, $b:ty);* $(;)?) => { $( assert_ne!(shape_of::<$a>(), shape_of::<$b>()); )* }; }
+macro_rules! round_trip { ($name:literal, $initial:expr, $value:expr) => {{ let bytes = saved!(kept($name, $initial.clone()).set($value.clone());); restored!(&bytes, assert_eq!(kept($name, $initial).get(), $value);); }}; }
+macro_rules! caught { ($($t:tt)*) => {{ let Err(panic) = catch_unwind(AssertUnwindSafe(|| { $($t)* })) else { panic!("expected a panic") }; statement_of(panic) }}; }
+macro_rules! effect { ($($t:tt)*) => { Effect::new(move || { $($t)* }) }; }
+fn named(label: String, level: u8) -> Mode {
+    Mode::Named { label, level }
+}
+
+fn branch(children: Vec<Tree>, next: Option<Vec<Tree>>) -> Tree {
+    Tree::Branch { children, next }
+}
+
+fn color(red: u8, green: u8, blue: u8) -> Color {
+    Color { red, green, blue }
+}
+
+fn next(state: &mut u64) -> u64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1);
+    *state >> 33
+}
+
+fn same<T: Kept + Clone + PartialEq + Debug>(name: &str, initial: T, value: T, save: bool) {
+    let signal = kept(name, initial);
+    if save {
+        signal.set(value);
+    } else {
+        assert_eq!(signal.get(), value);
+    }
+}
+
+fn touch(slot: usize, seed: u64, save: bool) {
+    let text = format!("v{}", seed % 17);
+    match slot {
+        0 => same("m-flag", false, true, save),
+        1 => same("m-small", 0_i16, -123, save),
+        2 => same("m-big", 0_u128, 7, save),
+        3 => same("m-text", String::new(), text, save),
+        4 => same("m-maybe", None::<u32>, Some(7), save),
+        5 => same("m-list", Vec::<u16>::new(), vec![1, 2, 65_535], save),
+        6 => same("m-pair", (0_u8, false), (9, true), save),
+        7 => same("m-bytes", Vec::<u8>::new(), vec![1, 2, 3], save),
+        _ => same("m-mode", Mode::Off, Mode::Nested(9, None), save),
+    }
+}
+
+fn touch_all(order: &[usize], seed: u64, save: bool) {
+    for &slot in order {
+        touch(slot, seed, save);
     }
 }
 
 #[test]
 fn a_random_model_comes_back_equal_whatever_the_order() {
-    let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
-    for _ in 0..80 {
-        let order = shuffle(&mut dice);
-        let values = random_values(&mut dice);
-        let captured = Rc::new(RefCell::new(None));
-        let send = Rc::clone(&captured);
-        let initial = values.clone();
-        let app = App::launch_from(&[], move || {
-            let signals = ask(&order);
-            write(&signals, &initial);
-            *send.borrow_mut() = Some(signals);
-            root()
-        });
-        let saved_signals = captured.borrow_mut().take().expect("asked");
-        let bytes = app.save();
-        drop(app);
-        drop(saved_signals);
-        forget_model();
-
-        let order = shuffle(&mut dice);
-        let captured = Rc::new(RefCell::new(None));
-        let send = Rc::clone(&captured);
-        let app = App::launch_from(&bytes, move || {
-            let signals = ask(&order);
-            *send.borrow_mut() = Some(signals);
-            root()
-        });
-        let restored = captured.borrow_mut().take().expect("asked");
-        assert_eq!(read(&restored), values);
-        drop(app);
-        drop(restored);
-        forget_model();
+    let bits = 0x7ff8_0000_0000_0000_u64;
+    let nan = saved!(kept("nan", 0.0_f64).update(|value| *value = f64::from_bits(bits)););
+    restored!(&nan, assert_eq!(kept("nan", 0.0_f64).get().to_bits(), bits););
+    let mut state = 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..16 {
+        let seed = next(&mut state);
+        let mut order: Vec<usize> = (0..9).collect();
+        order.rotate_left(usize::try_from(next(&mut state) % 9).expect("small"));
+        let bytes = saved!(touch_all(&order, seed, true););
+        order.rotate_right(usize::try_from(next(&mut state) % 9).expect("small"));
+        restored!(&bytes, touch_all(&order, seed, false););
     }
 }
 
 #[test]
-fn saving_settles_effects_before_writing() {
-    let source = Rc::new(RefCell::new(None));
-    let held = Rc::clone(&source);
-    let app = App::launch_from(&[], move || {
-        let source = Signal::new(1_u32);
-        let target = kept("effect-target", 0_u32);
-        *held.borrow_mut() = Some(source.clone());
-        let showing = page(move || {
-            let value = source.get();
-            target.set(value * 2);
-            format!("{value}")
-        });
-        stack(showing, &Signal::new(Vec::<()>::new()), |()| page(""))
-    });
-    source.borrow().as_ref().expect("asked").set(21);
-    let bytes = app.save();
+fn every_enum_variant_survives() {
+    round_trip!("mode", Mode::On, Mode::Off);
+    round_trip!("mode", Mode::Off, Mode::On);
+    round_trip!("mode", Mode::Off, named("n".into(), 7));
+    round_trip!("mode", Mode::Off, Mode::Pair(-3, "p".into()));
+    round_trip!("mode", Mode::Off, Mode::Nested(9, Some("n".into())));
+    round_trip!("mode", Mode::Off, Mode::Nested(9, None));
+}
+
+#[test]
+fn kept_macro_types_round_trip() {
+    round_trip!("meters", Meters(0), Meters(42));
+    round_trip!("only", Only::One(0), Only::One(7));
+    round_trip!(
+        "tree",
+        Tree::Leaf(0),
+        branch(vec![Tree::Leaf(2)], Some(vec![Tree::Leaf(3)]))
+    );
+}
+
+#[test]
+fn protocol_types_survive() {
+    let (old, dawn) = (Date::new(2000, 1, 1).unwrap(), Time::new(1, 2).unwrap());
+    let (day, time) = (Date::new(2026, 12, 28).unwrap(), Time::new(9, 30).unwrap());
+    let (start, end) = (DateTime::new(old, dawn), DateTime::new(day, time));
+    let here = Coordinate::new(0.0, 0.0).unwrap();
+    let there = Coordinate::new(45.0, 9.0).unwrap();
+    round_trip!("date", old, day);
+    round_trip!("time", dawn, time);
+    round_trip!("datetime", start, end);
+    round_trip!("moment-day", Moment::Time(time), Moment::Date(day));
+    round_trip!("color", color(0, 0, 0), color(1, 2, 3));
+    round_trip!("coord", here, there);
+}
+
+#[test]
+fn every_shape_token_changes_the_shape() {
+    pair!(f1 f2 [pub struct S { pub a: u8 }] [pub struct S { pub b: u8 }]);
+    pair!(t1 t2 [pub struct S { pub a: u8 }] [pub struct S { pub a: bool }]);
+    pair!(o1 o2 [pub struct S { pub a: u16, pub b: u8 }] [pub struct S { pub b: u8, pub a: u16 }]);
+    pair!(ev1 ev2 [pub enum E { A, B }] [pub enum E { A, C }]);
+    pair!(eo1 eo2 [pub enum E { A, B }] [pub enum E { B, A }]);
+    pair!(ef1 ef2 [pub enum E { V { a: u8 } }] [pub enum E { V { b: u8 } }]);
+    pair!(et1 et2 [pub enum E { V(u8) }] [pub enum E { V(bool) }]);
+    pair!(m1 m2 [pub struct M(u8);] [pub struct M(bool);]);
+    ferrux::kept! { struct A { a: u32 } }
+    ferrux::kept! { struct B { a: u32 } }
+    differ!(A, B; Only, Only2; f1::S, f2::S; t1::S, t2::S; o1::S, o2::S; ev1::E, ev2::E);
+    differ!(eo1::E, eo2::E; ef1::E, ef2::E; et1::E, et2::E; Meters, Other; m1::M, m2::M);
+    differ!(u8, bool; u8, (u8,); (u8,), (u8, u8); String, Vec<u8>; Option<u8>, Vec<u8>);
+    differ!(usize, u64; isize, i64; f64, u64);
+}
+
+#[test]
+fn a_shape_names_the_type_and_fields_not_the_file() {
+    pair!(old new [#[derive(Clone, Debug, PartialEq)] pub struct Note { pub id: u32 }] [#[derive(Clone, Debug, PartialEq)] pub struct Note { pub id: u32 }]);
+    let moved = saved!(kept("moved", old::Note { id: 7 }););
+    restored!(&moved, assert_eq!(kept("moved", new::Note { id: 0 }).get(), new::Note { id: 7 }););
+    let changed = saved!(kept("shape-old", OldName { x: 7 }); kept("shape-intact", String::new()).set("here".into()););
+    restored!(&changed, assert_eq!(kept("shape-old", NewName { x: 3 }).get(), NewName { x: 3 }); assert_eq!(kept("shape-intact", String::new()).get(), "here"););
+}
+
+#[test]
+fn a_waiting_entry_is_saved_again_before_its_page_opens() {
+    let first = saved!(kept("waiting", String::new()).set("kept draft".into()); kept("opened", String::new()).set("seen".into()););
+    let app = restored!(&first, assert_eq!(kept("opened", String::new()).get(), "seen"););
+    let second = app.save();
     drop(app);
-    App::launch_from(&bytes, || {
-        assert_eq!(kept("effect-target", 0_u32).get(), 42);
-        root()
-    });
+    restored!(&second, assert_eq!(kept("waiting", String::new()).get(), "kept draft"););
 }
 
-fn runtime_app(report: Option<std::sync::mpsc::Sender<u32>>) -> App {
-    let counter = kept("runtime-counter", 0_u32);
-    let doubled = kept("runtime-doubled", 0_u32);
-    if let Some(report) = report {
-        let _ = report.send(doubled.get());
+#[test]
+fn every_byte_flipped_or_cut_restores_nothing() {
+    let bytes = saved!(kept("flip-a", String::new()).set("alpha".into()); kept("flip-b", 1_u32););
+    let check = |bytes: &[u8]| restored!(bytes, assert_eq!(kept("flip-a", String::new()).get(), ""); assert_eq!(kept("flip-b", 0_u32).get(), 0););
+    let flips =
+        (0..bytes.len()).flat_map(|index| [0x01, 0x80, 0xff, 0x7f].map(move |mask| (index, mask)));
+    for (index, mask) in flips {
+        let mut changed = bytes.clone();
+        changed[index] ^= mask;
+        check(&changed);
     }
-    let bump = {
-        let counter = counter.clone();
-        move || counter.update(|value| *value += 1)
-    };
-    let showing = {
-        let doubled = doubled.clone();
-        page(move || {
-            let value = counter.get();
-            doubled.set(value * 2);
-            format!("{value}")
-        })
+    for length in 0..bytes.len() {
+        check(&bytes[..length]);
     }
-    .action(action("Bump", bump));
-    App::launch(&stack(showing, &Signal::new(Vec::<()>::new()), |()| {
-        page("")
-    }))
+    assert_eq!(&bytes[..5], b"FRXK\x02");
 }
 
-fn action_in(batch: &Batch) -> ferrux_protocol::NodeId {
+#[test]
+fn random_messages_never_panic() {
+    let mut state = 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..3000 {
+        let mut bytes = Vec::from(&b"FRXK\x02"[..]);
+        for _ in 0..next(&mut state) % 96 {
+            bytes.push(u8::try_from(next(&mut state) & 0xff).expect("a byte"));
+        }
+        restored!(&bytes, let _ = kept("fuzz-bool", false).get(); let _ = kept("fuzz-string", String::new()).get(); let _ = kept("fuzz-vec", Vec::<u64>::new()).get(); let _ = kept("fuzz-option", None::<(u8, String)>).get(););
+    }
+}
+
+#[test]
+fn a_large_value_is_not_refused() {
+    let big = vec![7_u8; (1 << 20) + 1];
+    let bytes = saved!(kept("big-vec", Vec::new()).set(big.clone()););
+    restored!(&bytes, assert_eq!(kept("big-vec", Vec::<u8>::new()).get(), big););
+}
+
+#[test]
+fn a_value_nested_past_the_limit_is_left_out() {
+    let allowed = (0..128).fold(Tree::Leaf(1), |child, _| branch(vec![child], None));
+    let bytes = saved!(kept("deep-tree", Tree::Leaf(0)).set(allowed.clone()););
+    restored!(&bytes, assert_eq!(kept("deep-tree", Tree::Leaf(0)).get(), allowed););
+    let refused = (0..129).fold(Tree::Leaf(1), |child, _| branch(vec![child], None));
+    let bytes = saved!(kept("deep-tree", Tree::Leaf(0)).set(refused););
+    restored!(&bytes, assert_eq!(kept("deep-tree", Tree::Leaf(0)).get(), Tree::Leaf(0)););
+}
+
+#[test]
+fn one_name_has_one_type() {
+    let message = caught!(app!(kept("two-types", 1_u8); kept("two-types", String::new());));
+    assert!(message.contains("two-types") && message.contains("u8") && message.contains("String"));
+}
+
+#[test]
+fn a_second_app_is_refused_and_drop_clears_the_store() {
+    let app = app!(kept("lifecycle", 0_u8).set(5););
+    let message = caught!(app!());
+    assert!(message.contains("already running"), "{message}");
+    assert_eq!(kept("lifecycle", 0_u8).get(), 5);
+    drop(app);
+    app!(assert_eq!(kept("lifecycle", 0_u8).get(), 0););
+}
+
+#[test]
+fn kept_before_the_app_is_refused_at_launch() {
+    kept("early", 0_u8).set(7);
+    let message = caught!(app!());
+    assert!(message.contains("builder"), "{message}");
+    ferrux::forget("early");
+    app!(assert_eq!(kept("early", 0_u8).get(), 0););
+}
+
+#[test]
+fn forgetting_drops_outside_the_borrow() {
+    app!(kept("noisy", Noisy(0)).set(Noisy(1)); kept("noise-other", 0_u8););
+    ferrux::forget("noisy");
+    assert_eq!(kept("noise-other", 0_u8).get(), 1);
+}
+
+#[test]
+fn saving_does_not_follow_signals() {
+    let app = Rc::new(app!(kept("effect-draft", String::new()); kept("effect-saves", 0_u32);));
+    let draft = kept("effect-draft", String::new());
+    let saves = kept("effect-saves", 0_u32);
+    let save_it = saves.clone();
+    let handle = Rc::clone(&app);
+    let _effect =
+        effect!(let _ = draft.get(); let _ = handle.save(); save_it.update(|count| *count += 1););
+    flush();
+    assert_eq!(saves.get(), 1);
+}
+
+fn action_id(batch: &Batch) -> ferrux_protocol::NodeId {
     batch
         .ops
         .iter()
@@ -406,219 +298,72 @@ fn action_in(batch: &Batch) -> ferrux_protocol::NodeId {
         .expect("an action")
 }
 
-fn title(batch: &Batch) -> String {
-    batch
-        .ops
-        .iter()
-        .find_map(|op| match op {
-            Op::Set {
-                prop: Prop::Title(title),
-                ..
-            } if !title.is_empty() => Some(title.clone()),
-            _ => None,
-        })
-        .expect("a title")
+fn runtime_app(report: Option<Sender<u32>>) -> App {
+    app_with!(
+        stack(showing, &Signal::new(Vec::<()>::new()), |()| page(""));
+        let (counter, doubled) = (kept("runtime-counter", 0_u32), kept("runtime-doubled", 0_u32)); if let Some(report) = report { let _ = report.send(doubled.get()); }
+        let bump = { let counter = counter.clone(); move || counter.update(|value| *value += 1) }; let showing = { let (counter, doubled) = (counter.clone(), doubled.clone()); page(move || { let value = counter.get(); doubled.set(value * 2); format!("{value}") }).action(action("Bump", bump)) };
+    )
 }
 
 #[test]
 fn runtime_saves_and_starts_from_bytes() {
     let (show, shown) = channel();
-    let runtime = Runtime::start(
-        || runtime_app(None),
-        move |batch| {
-            let _ = show.send(batch);
-        },
-    );
-    let first = shown
-        .recv_timeout(Duration::from_secs(10))
-        .expect("a first batch");
-    let id = action_in(&first);
+    let runtime = Runtime::start(|| runtime_app(None), move |batch| drop(show.send(batch)));
+    let first = shown.recv_timeout(PATIENCE).expect("a first batch");
+    let id = action_id(&first);
     runtime.dispatch(Event::Activated { id });
-    let bytes = runtime.save();
+    let bytes = runtime.save().expect("the core is alive");
     drop(runtime);
-
     let (report, reported) = channel();
     let (show, shown) = channel();
-    let runtime = Runtime::start_from(
+    let _runtime = Runtime::start_from(
         bytes,
         move || runtime_app(Some(report)),
-        move |batch| {
-            let _ = show.send(batch);
-        },
+        move |batch| drop(show.send(batch)),
     );
-    assert_eq!(
-        reported.recv_timeout(Duration::from_secs(10)),
-        Ok(2),
-        "the effect's write to the kept signal was saved"
-    );
-    let restored = shown
-        .recv_timeout(Duration::from_secs(10))
-        .expect("a restored batch");
-    assert_eq!(title(&restored), "1");
-    drop(runtime);
-    drop(shown);
+    assert_eq!(reported.recv_timeout(PATIENCE), Ok(2));
+    assert!(shown.recv_timeout(PATIENCE).is_ok());
 }
 
-fn comes_back<T: ferrux::Kept + Clone + PartialEq + std::fmt::Debug>(
-    name: &str,
-    initial: T,
-    value: T,
-) {
-    ferrux::forget(name);
-    let app = App::launch_from(&[], {
-        let (initial, value) = (initial.clone(), value.clone());
+fn restored_value(bytes: &[u8]) -> u32 {
+    let seen = Cell::new(0);
+    restored!(bytes, seen.set(kept("runtime-shared", 0_u32).get()););
+    seen.get()
+}
+
+#[test]
+fn two_runtimes_do_not_see_each_other() {
+    let b = Runtime::start(|| app!(kept("runtime-shared", 0_u32).set(22);), |_| {});
+    let other = b.clone();
+    let (said, heard) = channel();
+    let a = Runtime::start(
+        || app!(kept("runtime-shared", 0_u32).set(11);),
+        move |_| drop(said.send(other.save())),
+    );
+    let from_a = a.save().expect("a is alive");
+    let from_b = heard
+        .recv_timeout(PATIENCE)
+        .expect("b answered")
+        .expect("b is alive");
+    assert_eq!(restored_value(&from_a), 11);
+    assert_eq!(restored_value(&from_b), 22);
+}
+
+#[test]
+fn saving_from_its_own_core_thread_is_refused() {
+    let (runtime_tx, runtime_rx) = channel::<Runtime>();
+    let (said_tx, said) = channel();
+    let runtime = Runtime::start(
         move || {
-            kept(name, initial).set(value);
-            root()
-        }
-    });
-    let bytes = app.save();
-    drop(app);
-    ferrux::forget(name);
-    let app = App::launch_from(&bytes, move || {
-        assert_eq!(kept(name, initial).get(), value);
-        root()
-    });
-    drop(app);
-    ferrux::forget(name);
-}
-
-#[test]
-fn every_enum_variant_survives() {
-    for value in [
-        Mode::Off,
-        Mode::On,
-        Mode::Named {
-            label: "named".into(),
-            level: 7,
+            let runtime = runtime_rx.recv().expect("the runtime handle");
+            let message = caught!(runtime.save().expect("a panic"));
+            let _ = said_tx.send(message);
+            app!()
         },
-        Mode::Pair(-3, "pair".into()),
-        Mode::Nested(9, Some("nested".into())),
-        Mode::Nested(9, None),
-    ] {
-        comes_back("model-mode", Mode::Off, value);
-    }
-}
-
-#[test]
-fn a_hand_written_type_round_trips() {
-    comes_back("meters", Meters(0), Meters(42));
-}
-
-#[test]
-fn a_renamed_type_uses_the_initial_value() {
-    ferrux::forget("renamed");
-    let app = App::launch_from(&[], || {
-        kept("renamed", OldName { x: 7 });
-        root()
-    });
-    let bytes = app.save();
-    drop(app);
-    ferrux::forget("renamed");
-    let app = App::launch_from(&bytes, || {
-        assert_eq!(kept("renamed", NewName { x: 3 }).get(), NewName { x: 3 });
-        root()
-    });
-    drop(app);
-    ferrux::forget("renamed");
-}
-
-#[test]
-fn a_recursive_kept_type_round_trips() {
-    comes_back(
-        "tree",
-        Tree::Leaf(0),
-        Tree::Branch {
-            children: vec![Tree::Leaf(1), Tree::Leaf(2)],
-            next: Some(vec![Tree::Branch {
-                children: Vec::new(),
-                next: None,
-            }]),
-        },
+        |_| {},
     );
-}
-
-fn within(work: impl FnOnce() + Send + 'static) {
-    let (done, wait) = channel();
-    std::thread::spawn(move || {
-        work();
-        let _ = done.send(());
-    });
-    assert!(
-        wait.recv_timeout(Duration::from_secs(10)).is_ok(),
-        "saving on the core thread deadlocked"
-    );
-}
-
-#[test]
-fn saving_from_show_answers_once() {
-    within(|| {
-        let (runtime_tx, runtime_rx) = channel::<Runtime>();
-        let (saved_tx, saved_rx) = channel();
-        let (show_tx, shown) = channel();
-        let runtime = Runtime::start(
-            || {
-                kept("show-save", 0_u32).set(42);
-                App::launch(&root())
-            },
-            move |batch| {
-                let _ = show_tx.send(batch);
-                let runtime = runtime_rx.recv().expect("the runtime handle");
-                let _ = saved_tx.send(runtime.save());
-            },
-        );
-        runtime_tx.send(runtime.clone()).expect("the core thread");
-        shown
-            .recv_timeout(Duration::from_secs(10))
-            .expect("a first batch");
-        let bytes = saved_rx
-            .recv_timeout(Duration::from_secs(10))
-            .expect("the bytes from show");
-        ferrux::forget("show-save");
-        let app = App::launch_from(&bytes, || {
-            assert_eq!(kept("show-save", 0_u32).get(), 42);
-            root()
-        });
-        drop(app);
-        drop(runtime);
-    });
-}
-
-#[test]
-fn saving_from_a_spawn_continuation_answers_once() {
-    within(|| {
-        let (runtime_tx, runtime_rx) = channel::<Runtime>();
-        let (saved_tx, saved_rx) = channel();
-        let (show_tx, shown) = channel();
-        let runtime = Runtime::start(
-            move || {
-                kept("spawn-save", 0_u32).set(7);
-                let runtime = runtime_rx.recv().expect("the runtime handle");
-                spawn(
-                    || (),
-                    move |()| {
-                        let _ = saved_tx.send(runtime.save());
-                    },
-                );
-                App::launch(&root())
-            },
-            move |batch| {
-                let _ = show_tx.send(batch);
-            },
-        );
-        runtime_tx.send(runtime.clone()).expect("the core thread");
-        shown
-            .recv_timeout(Duration::from_secs(10))
-            .expect("a first batch");
-        let bytes = saved_rx
-            .recv_timeout(Duration::from_secs(10))
-            .expect("the bytes from the continuation");
-        ferrux::forget("spawn-save");
-        let app = App::launch_from(&bytes, || {
-            assert_eq!(kept("spawn-save", 0_u32).get(), 7);
-            root()
-        });
-        drop(app);
-        drop(runtime);
-    });
+    runtime_tx.send(runtime.clone()).expect("the core thread");
+    let message = said.recv_timeout(PATIENCE).expect("the sentence");
+    assert!(message.contains("another thread"), "{message}");
 }

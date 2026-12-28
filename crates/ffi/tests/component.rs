@@ -158,11 +158,13 @@ fn a_component_on_a_page_shows_and_hears() {
         }
     });
     let nowhere = Signal::new(Vec::<()>::new());
-    let mut app = App::launch(&stack(
-        page("P").content(section().item(dial)),
-        &nowhere,
-        |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-    ));
+    let mut app = App::launch(|| {
+        stack(
+            page("P").content(section().item(dial)),
+            &nowhere,
+            |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+        )
+    });
     let mut screen = Headless::new();
     screen.apply(&app.turn().expect("it launches")).unwrap();
     assert!(

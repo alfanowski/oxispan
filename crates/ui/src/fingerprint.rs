@@ -29,19 +29,20 @@ impl Contract {
 ///
 /// A name ends with a byte that UTF-8 does not have and a list starts with its
 /// length, so two contracts never feed it the same bytes.
-struct Hash(u64);
+#[derive(Clone, Copy)]
+pub(crate) struct Hash(u64);
 
 impl Hash {
     /// To be changed whenever numbers or values cross in another way: the
     /// contracts stay the same, and their old bindings are wrong all the same.
-    const NEW: Self = Self(0xcbf2_9ce4_8422_2325);
+    pub(crate) const NEW: Self = Self(0xcbf2_9ce4_8422_2325);
     const PRIME: u64 = 0x0100_0000_01b3;
 
-    const fn byte(self, byte: u8) -> Self {
+    pub(crate) const fn byte(self, byte: u8) -> Self {
         Self((self.0 ^ byte as u64).wrapping_mul(Self::PRIME))
     }
 
-    const fn bytes(mut self, bytes: &[u8]) -> Self {
+    pub(crate) const fn bytes(mut self, bytes: &[u8]) -> Self {
         let mut index = 0;
         while index < bytes.len() {
             self = self.byte(bytes[index]);
@@ -50,13 +51,17 @@ impl Hash {
         self
     }
 
-    const fn name(self, name: &str) -> Self {
+    pub(crate) const fn name(self, name: &str) -> Self {
         self.bytes(name.as_bytes()).byte(0xff)
     }
 
     const fn length(self, length: usize) -> Self {
         // Always eight bytes: the library may be 32 bits and the Mac is not.
         self.bytes(&(length as u64).to_le_bytes())
+    }
+
+    pub(crate) const fn finish(self) -> u64 {
+        self.0
     }
 
     const fn records(mut self, records: &[Record]) -> Self {
