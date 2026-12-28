@@ -412,6 +412,32 @@ fn what_does_not_exist_is_refused() {
 }
 
 #[test]
+fn a_value_is_refused_after_sixteen_lists() {
+    fn reported_lists(depth: usize, leaf: Option<bool>) -> Vec<u8> {
+        let mut bytes = vec![WIRE_VERSION, 60, 7, 0, 1];
+        let lists = if leaf.is_some() { depth } else { depth - 1 };
+        for _ in 0..lists {
+            bytes.extend([4, 1]);
+        }
+        match leaf {
+            Some(flag) => bytes.extend([0, u8::from(flag)]),
+            None => bytes.extend([4, 0]),
+        }
+        bytes
+    }
+    assert!(Event::decode(&reported_lists(16, Some(true))).is_ok());
+    assert!(Event::decode(&reported_lists(16, None)).is_ok());
+    assert_eq!(
+        Event::decode(&reported_lists(17, Some(true))),
+        Err(DecodeError::Depth)
+    );
+    assert_eq!(
+        Event::decode(&reported_lists(17, None)),
+        Err(DecodeError::Depth)
+    );
+}
+
+#[test]
 fn a_bottomless_value_is_refused() {
     let mut bytes = vec![WIRE_VERSION, 60, 7, 0, 1];
     bytes.extend([4, 1].repeat(100_000));

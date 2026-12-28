@@ -495,10 +495,6 @@ impl<'a> Reader<'a> {
     }
 
     fn value(&mut self, depth: u8) -> Result<Value, DecodeError> {
-        // The bytes choose how deep this recursion goes.
-        if depth > Value::DEEPEST {
-            return Err(DecodeError::Depth);
-        }
         Ok(match self.byte()? {
             Value::FLAG => Value::Flag(self.flag()?),
             Value::NUMBER => Value::Number(self.number()?),
@@ -511,7 +507,13 @@ impl<'a> Reader<'a> {
                         .collect::<Result<_, _>>()?,
                 )
             }
-            Value::LIST => Value::List(self.list(depth + 1)?),
+            Value::LIST => {
+                // The bytes choose how deep this recursion goes.
+                if depth >= Value::DEEPEST {
+                    return Err(DecodeError::Depth);
+                }
+                Value::List(self.list(depth + 1)?)
+            }
             tag => return Err(DecodeError::UnknownTag { what: "value", tag }),
         })
     }
