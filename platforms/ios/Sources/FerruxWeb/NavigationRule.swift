@@ -19,14 +19,6 @@ package enum WebFrame: Equatable {
     case newWindow
 }
 
-/// What the renderer does with a navigation action.
-package enum WebDecision: Equatable {
-    case allow
-    case cancel
-    case openInBrowser
-    case loadInMainFrame
-}
-
 /// The kind of navigation WebKit reports, kept without WebKit types.
 package enum WebNavigationKind: Equatable {
     case other
@@ -117,11 +109,11 @@ package struct WebNavigationRule: Equatable {
         joined.insert(host)
     }
 
-    package func decide(_ page: WebPage, frame: WebFrame, isLink: Bool) -> WebDecision {
+    package func decide(_ page: WebPage, frame: WebFrame, isLink: Bool) -> WebPolicy {
         if frame == .subframe { return .allow }
         guard let host = page.webHost else { return .cancel }
-        if contains(host) { return frame == .newWindow ? .loadInMainFrame : .allow }
-        return isLink ? .openInBrowser : .cancel
+        if contains(host) { return frame == .newWindow ? .load : .allow }
+        return isLink ? .open : .cancel
     }
 
     private func contains(_ host: String) -> Bool {
@@ -180,7 +172,7 @@ package final class WebNavigation<ID: Hashable> {
     private struct Load {
         let url: URL
         let page: WebPage
-        /// Whether asking twice changes nothing. A form that was sent is not sent again.
+        /// Whether asking twice changes nothing. A form that was posted is not posted again.
         var repeats = true
     }
 
@@ -334,12 +326,7 @@ package final class WebNavigation<ID: Hashable> {
     }
 
     private func judge(_ load: Load, frame: WebFrame, _ source: Source) -> WebPolicy {
-        switch rule.decide(load.page, frame: frame, isLink: source == .link) {
-        case .allow: .allow
-        case .cancel: .cancel
-        case .openInBrowser: .open
-        case .loadInMainFrame: .load
-        }
+        rule.decide(load.page, frame: frame, isLink: source == .link)
     }
 
     /// A provisional main-frame navigation starts. A start without a matching override is a form

@@ -19,6 +19,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var webView: WKWebView
     private var persistent: Bool
     private var unavailable: UIContentUnavailableView?
+    /// Whether a page is on its way behind `unavailable`, to take its place.
+    private var recovering = false
     private var navigation = WebNavigation<ObjectIdentifier>(addressHost: nil, hosts: [])
     private var address: String?
     private var reported: URL?
@@ -126,6 +128,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     private func showFailure(_ message: String) {
         webView.isHidden = true
+        recovering = false
         unavailable?.removeFromSuperview()
         var configuration = UIContentUnavailableConfiguration.empty()
         configuration.image = UIImage(systemName: "exclamationmark.triangle")
@@ -185,7 +188,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     }
 
     func webView(_: WKWebView, didStartProvisionalNavigation nav: WKNavigation!) {
-        guard let nav, unavailable == nil else { return }
+        guard let nav, unavailable == nil || recovering else { return }
         guard let url = webView.url else { return }
         if case .stop = navigation.started(id: ObjectIdentifier(nav), url) { webView.stopLoading() }
     }
@@ -235,17 +238,11 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
-        switch navigation.terminated() {
-        case .load(let url):
-            hideFailure()
-            issue(URLRequest(url: url))
-        case .held:
-            hideFailure()
-        case .unavailable:
-            showFailure(URLError(.cannotLoadFromNetwork).localizedDescription)
-        default:
-            break
-        }
+        // Nothing is on the screen until a page is back, and it may never come.
+        showFailure(URLError(.cannotLoadFromNetwork).localizedDescription)
+        let effect = navigation.terminated()
+        recovering = effect != .unavailable
+        if case .load(let url) = effect { issue(URLRequest(url: url)) }
     }
 
     isolated deinit {

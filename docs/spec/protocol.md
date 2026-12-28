@@ -269,10 +269,11 @@ like any other and ends it. What it reached is forgotten when it is left before 
 when its view goes away. A navigation that the system cannot tell from another is not trusted.
 
 When a page cannot load, or its web process ends, the renderer shows the system's unavailable
-state with a way to try again; after `webViewWebContentProcessDidTerminate` it reloads. A
-navigation cut short, by that or by its view going off screen, is asked again as what it was: a
-link stays a link and the app's own load stays its own. Only an address is asked again. A form
-that was sent is never sent twice, so the page before it comes back instead.
+state with a way to try again; after `webViewWebContentProcessDidTerminate` it reloads, and that
+state stays until a page is back. A navigation cut short, by that or by its view going off
+screen, is asked again as what it was: a link stays a link and the app's own load stays its own.
+Only a `GET` is asked again. A form that was posted is never posted twice: the page before it
+comes back instead.
 
 What the renderer pauses to save power is not reported as `Played`: only the user's play and
 pause are.

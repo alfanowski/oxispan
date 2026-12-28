@@ -60,7 +60,7 @@ final class NavigationRuleTests: XCTestCase {
             page: WebPage,
             frame: WebFrame,
             isLink: Bool,
-            expected: WebDecision
+            expected: WebPolicy
         )] = [
             (
                 "the first load of the address host stays inside",
@@ -105,7 +105,7 @@ final class NavigationRuleTests: XCTestCase {
                 page("https://other.example/a"),
                 .main,
                 true,
-                .openInBrowser
+                .open
             ),
             (
                 "an outside http link too",
@@ -114,7 +114,7 @@ final class NavigationRuleTests: XCTestCase {
                 page("http://other.example/a"),
                 .main,
                 true,
-                .openInBrowser
+                .open
             ),
             (
                 "a scripted outside navigation is cancelled",
@@ -186,7 +186,7 @@ final class NavigationRuleTests: XCTestCase {
                 page("https://example.com/page"),
                 .newWindow,
                 true,
-                .loadInMainFrame
+                .load
             ),
             (
                 "an outside link in a new window opens in the browser",
@@ -195,7 +195,7 @@ final class NavigationRuleTests: XCTestCase {
                 page("https://other.example/"),
                 .newWindow,
                 true,
-                .openInBrowser
+                .open
             ),
             (
                 "a scripted outside new window is cancelled",
