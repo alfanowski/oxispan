@@ -34,14 +34,6 @@ final class WireTests: XCTestCase {
 
     // Edges the vector file does not name, kept only where it has no line.
 
-    func testBadFlagsInDataAndRequestsAreRefused() {
-        // Each message is whole but for the flag, so that nothing else can be what is refused.
-        assertRefused(setOp(.data, [0, 2]), .unknown("flag", 2))
-        assertRefused(setOp(.request, [0, 2, 0, 0]), .unknown("flag", 2))
-        assertRefused(setOp(.request, [4, 2]), .unknown("flag", 2))
-        assertRefused(setOp(.range, [UInt8](repeating: 0, count: 16) + [2]), .unknown("flag", 2))
-    }
-
     func testInvalidDaysAndTimesOutsideTheVectorAreRefused() {
         let overflowYear = varint(65536) + [1, 1]
         assertRefused(setOp(.moment, [0] + overflowYear), .overflow)
