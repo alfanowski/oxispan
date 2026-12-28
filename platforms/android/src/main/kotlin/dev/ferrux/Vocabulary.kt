@@ -43,26 +43,26 @@ internal enum class Role { Primary, Secondary, Destructive }
 internal enum class Purpose { Plain, Email, Password, OneTimeCode, Number, Search }
 
 /** Which property an op sets or clears. Tags are those of crates/protocol/src/prop.rs. */
-internal enum class PropKey(val tag: Int) {
+internal enum class PropKey(val tag: Int, val clearable: Boolean = false) {
     Title(0),
-    Detail(1),
-    Symbol(2),
+    Detail(1, clearable = true),
+    Symbol(2, clearable = true),
     Role(3),
     Enabled(4),
-    Opens(5),
+    Opens(5, clearable = true),
     Purpose(6),
     Text(7),
     On(8),
     Options(9),
-    Selected(10),
+    Selected(10, clearable = true),
     Moment(11),
     Range(12),
-    Amount(13),
-    Source(14),
-    Badge(15),
+    Amount(13, clearable = true),
+    Source(14, clearable = true),
+    Badge(15, clearable = true),
     Refreshing(16),
     Tip(17),
-    Span(18),
+    Span(18, clearable = true),
     Period(19),
     Marked(20),
     Color(21),
@@ -84,6 +84,19 @@ internal enum class PropKey(val tag: Int) {
 
         fun of(tag: Int): PropKey? = byTag[tag]
     }
+}
+
+/** What clearing [this] leaves on a node: exactly what a node that never had it says. */
+internal fun PropKey.cleared(props: Props): Props = when (this) {
+    PropKey.Detail -> props.copy(detail = null)
+    PropKey.Symbol -> props.copy(symbol = null)
+    PropKey.Opens -> props.copy(opens = false)
+    PropKey.Selected -> props.copy(selected = null)
+    PropKey.Amount -> props.copy(amount = 0.0)
+    PropKey.Source -> props.copy(source = null)
+    PropKey.Badge -> props.copy(badge = 0L)
+    PropKey.Span -> props.copy(span = null)
+    else -> error("${this.name} cannot be cleared")
 }
 
 enum class Symbol(@param:DrawableRes val icon: Int) {

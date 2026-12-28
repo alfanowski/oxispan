@@ -117,7 +117,7 @@ class WordsTest {
         )
         rule.onNode(hasText("Second") and hasClickAction()).performClick()
         await(Event.Selected(1, 1L))
-        apply(Op.Set(1) { it.copy(selected = 0L) })
+        apply(Op.Set(1, Prop.Selected(0L)))
         rule.waitForIdle()
         assertTrue(!sent(Event.Selected(1, 0L)))
     }
@@ -237,7 +237,7 @@ class WordsTest {
         )
         rule.onNode(hasText("3")).assertExists()
         rule.onNode(hasText("0")).assertDoesNotExist()
-        apply(Op.Set(2) { it.copy(badge = 0) })
+        apply(Op.Set(2, Prop.Badge(0L)))
         rule.waitForIdle()
         rule.onNode(hasText("3")).assertDoesNotExist()
     }
@@ -339,7 +339,7 @@ class WordsTest {
             Op.Place(2, 4, 3),
         )
         rule.onNode(hasText("Deleted")).assertExists()
-        apply(Op.Set(4) { it.copy(title = "Moved") })
+        apply(Op.Set(4, Prop.Title("Moved")))
         rule.waitForIdle()
         rule.onNode(hasText("Moved")).assertExists()
     }
