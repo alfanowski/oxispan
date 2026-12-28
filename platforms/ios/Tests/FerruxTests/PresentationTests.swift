@@ -37,4 +37,26 @@ final class PresentationTests: XCTestCase {
         afterGone(controller) { runs += 1 }
         XCTAssertEqual(runs, 1)
     }
+
+    func testAfterGoneDismissesControllerWhoseInteractiveDismissalWasCancelled() {
+        let coordinator = TransitionStub()
+        coordinator.cancels = true
+        let controller = DismissalController()
+        controller.coordinator = coordinator
+
+        var runs = 0
+        afterGone(controller) {
+            runs += 1
+            controller.events.append("then")
+        }
+        XCTAssertEqual(runs, 0)
+
+        // The user lets the swipe go back: the transition ends cancelled, screen still up.
+        controller.dismissing = false
+        coordinator.finish()
+
+        XCTAssertEqual(controller.dismissals, 1)
+        XCTAssertEqual(runs, 1)
+        XCTAssertEqual(controller.events, ["dismiss", "then"])
+    }
 }

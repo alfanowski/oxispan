@@ -3,15 +3,20 @@ import UIKit
 /// Keeps a window equal to what the app says.
 @MainActor
 final class Renderer: Owner {
-    private let window: UIWindow
+    private let window: UIWindow?
     private let tree = Tree()
     private let registry: Registry
     private let drawings: [String: any Drawing.Type]
     /// The ask screens open now, by the node that asked for them.
     private var asks: [NodeId: AskSession] = [:]
-    private var core: Core?
+    private var core: (any CoreSink)?
 
-    init(window: UIWindow, modules: [any Module.Type], drawings: [any Drawing.Type]) {
+    init(
+        window: UIWindow?,
+        modules: [any Module.Type],
+        drawings: [any Drawing.Type],
+        sink: (any CoreSink)? = nil
+    ) {
         for drawing in drawings { drawing.checkOrigin() }
         self.window = window
         registry = Registry(modules: modules)
@@ -19,10 +24,16 @@ final class Renderer: Owner {
         tree.renderer = self
         AskFiles.reset()
         tree.root.owner = self
-        core = Core { [weak self] batch in self?.tree.apply(batch) }
+        if let sink {
+            core = sink
+        } else {
+            core = Core { [weak self] batch in self?.apply(batch) }
+        }
     }
 
     func node(_ id: NodeId) -> Node? { tree[id] }
+
+    func apply(_ batch: Batch) { tree.apply(batch) }
 
     /// Closes any ask whose node was removed, so its screen goes and it answers once.
     func forgotten(_ id: NodeId) {
@@ -52,7 +63,7 @@ final class Renderer: Owner {
     }
 
     func update(_ changes: Changes) {
-        guard changes.arranged.contains(tree.root.id), let node = tree.root.firstChild
+        guard let window, changes.arranged.contains(tree.root.id), let node = tree.root.firstChild
         else { return }
         window.rootViewController = controller(for: node)
         window.makeKeyAndVisible()
@@ -108,26 +119,19 @@ final class Renderer: Owner {
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
         alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak self, weak controller, weak alert] _ in
-            let ready: Bool
-            if let self {
-                if let ask {
-                    ready = self.node(actionId) === action && self.node(ask.id) === ask
-                } else {
-                    ready = self.fire(action)
-                }
-            } else {
-                ready = false
+            guard let self else {
+                afterGone(alert) { finish(false) }
+                return
             }
-            afterGone(alert) {
-                guard let self, ready, self.node(actionId) === action else {
-                    return finish(false)
-                }
-                if let ask {
-                    guard self.node(ask.id) === ask, self.asks[ask.id] == nil else { return finish(false) }
-                    self.open(ask, from: controller ?? page, source: source, page: page)
-                }
-                finish(true)
-            }
+            self.confirmed(
+                action,
+                ask: ask,
+                alert: alert,
+                from: controller,
+                source: source,
+                page: page,
+                finish: finish
+            )
         })
         alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { [weak alert] _ in
             completion?(false)
@@ -135,6 +139,37 @@ final class Renderer: Owner {
         })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
+    }
+
+    /// Applies the user's confirmation now, then finishes once its alert is gone.
+    ///
+    /// A sent action stays performed even if its node went away while the alert
+    /// dismissed; an ask can only open while both its action and ask still exist.
+    func confirmed(
+        _ action: Node,
+        ask: Node?,
+        alert: UIViewController?,
+        from controller: UIViewController?,
+        source: (any UIPopoverPresentationControllerSourceItem)?,
+        page: (any PageScreen)?,
+        finish: @escaping @MainActor (Bool) -> Void
+    ) {
+        let ready: Bool
+        if let ask {
+            ready = node(action.id) === action && node(ask.id) === ask
+        } else {
+            ready = fire(action)
+        }
+        afterGone(alert) { [weak self] in
+            guard let ask else { return finish(ready) }
+            guard let self, ready,
+                  self.node(action.id) === action,
+                  self.node(ask.id) === ask,
+                  self.asks[ask.id] == nil
+            else { return finish(false) }
+            self.open(ask, from: controller ?? page, source: source, page: page)
+            finish(true)
+        }
     }
 
     /// Performs an action that does not present anything, if its node is still there.
