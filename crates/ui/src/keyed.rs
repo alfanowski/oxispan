@@ -67,34 +67,24 @@ where
     pub(crate) fn show(&mut self, items: &[T]) {
         let old_len = self.entries.len();
         let new_len = items.len();
+        let build = &*self.build;
+        let key = &*self.key;
 
         let prefix = self
             .entries
-            .iter()
+            .iter_mut()
             .zip(items)
-            .take_while(|(entry, item)| entry.key == (self.key)(item))
+            .take_while(|(entry, item)| entry.key == key(item))
+            .map(|(entry, item)| refresh(entry, item, build))
             .count();
 
         let suffix = self.entries[prefix..]
-            .iter()
-            .rev()
-            .zip(items[prefix..].iter().rev())
-            .take_while(|(entry, item)| entry.key == (self.key)(item))
-            .count();
-
-        let build = &*self.build;
-        for (entry, item) in self.entries[..prefix].iter_mut().zip(&items[..prefix]) {
-            refresh(entry, item, build);
-        }
-        for (entry, item) in self
-            .entries
             .iter_mut()
             .rev()
-            .zip(items.iter().rev())
-            .take(suffix)
-        {
-            refresh(entry, item, build);
-        }
+            .zip(items[prefix..].iter().rev())
+            .take_while(|(entry, item)| entry.key == key(item))
+            .map(|(entry, item)| refresh(entry, item, build))
+            .count();
 
         let old_end = old_len - suffix;
         let new_end = new_len - suffix;
