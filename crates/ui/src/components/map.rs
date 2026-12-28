@@ -6,7 +6,7 @@ use ferrux_protocol::{Coordinate, Event, Kind, Prop, Symbol};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};
-use crate::keyed::{Keyed, Value, update_props};
+use crate::keyed::{Keyed, Property, Value, update_props};
 
 /// One place on a map.
 #[derive(Clone)]
@@ -37,15 +37,14 @@ impl Pin {
 }
 
 impl Pin {
-    fn props(&self) -> Vec<Prop> {
+    fn props(&self) -> impl Iterator<Item = Property<'_>> + Clone {
         [
-            Some(Prop::Coordinate(self.coordinate)),
-            Some(Prop::Title(self.title.clone())),
-            self.symbol.map(Prop::Symbol),
+            Some(Property::Coordinate(self.coordinate)),
+            Some(Property::Title(&self.title)),
+            self.symbol.map(Property::Symbol),
         ]
         .into_iter()
         .flatten()
-        .collect()
     }
 
     fn listen(&self, node: &Mounted) {
@@ -63,13 +62,13 @@ impl Pin {
 impl Value for Pin {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let node = host.create(Kind::Pin);
-        self.props().into_iter().for_each(|prop| node.set(prop));
+        self.props().for_each(|prop| node.set(prop.into_prop()));
         self.listen(&node);
         node
     }
 
     fn update(&self, node: &mut Mounted, previous: &Self) {
-        update_props(node, &previous.props(), &self.props());
+        update_props(node, &previous.props(), self.props());
         self.listen(node);
     }
 }

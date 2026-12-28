@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
 use ferrux_core::untracked;
-use ferrux_protocol::{Event, Kind, Prop, Source, Symbol};
+use ferrux_protocol::{Event, Kind, Source, Symbol};
 
 use super::Action;
 use crate::host::{Describe, Host, Mounted};
-use crate::keyed::{Value, update_props};
+use crate::keyed::{Property, Value, update_props};
 
 /// One item of a list or a section.
 ///
@@ -80,14 +80,14 @@ impl Row {
     }
 
     /// What it says, in key order.
-    fn props(&self) -> impl Iterator<Item = Prop> {
+    fn props(&self) -> impl Iterator<Item = Property<'_>> + Clone {
         [
-            Some(Prop::Title(self.title.clone())),
-            self.detail.clone().map(Prop::Detail),
-            self.symbol.map(Prop::Symbol),
-            self.picture.clone().map(Prop::Source),
-            self.badge.map(Prop::Badge),
-            self.open.is_some().then_some(Prop::Opens(true)),
+            Some(Property::Title(&self.title)),
+            self.detail.as_deref().map(Property::Detail),
+            self.symbol.map(Property::Symbol),
+            self.picture.as_ref().map(Property::Source),
+            self.badge.map(Property::Badge),
+            self.open.is_some().then_some(Property::Opens(true)),
         ]
         .into_iter()
         .flatten()
@@ -139,7 +139,7 @@ impl Row {
 impl Describe for Row {
     fn mount(&self, host: &Rc<Host>) -> Mounted {
         let mut node = host.create(Kind::Row);
-        self.props().for_each(|prop| node.set(prop));
+        self.props().for_each(|prop| node.set(prop.into_prop()));
         for action in &self.actions {
             node.append(action.mount(host));
         }
@@ -154,9 +154,7 @@ impl Value for Row {
     }
 
     fn update(&self, node: &mut Mounted, previous: &Self) {
-        let old: Vec<Prop> = previous.props().collect();
-        let new: Vec<Prop> = self.props().collect();
-        update_props(node, &old, &new);
+        update_props(node, &previous.props(), self.props());
         self.sync_actions(node, previous);
         // Two closures cannot be compared, and swapping one costs no op.
         self.listen(node);
