@@ -61,7 +61,8 @@ Beside the library there are two more things, each for who needs it:
   lazy list is nested in another of the same direction; a stand-in alone in its page fills it in
   one scrollable line.
 - **A grid's columns follow the width and the text size.** A carousel is Material's uncontained
-  carousel, with cards as wide as a grid cell and keys that stay with their cells.
+  carousel, with cards as wide as a grid cell. Material addresses its cells by index, so a cell's
+  state and the visible position do not follow a node when cells move.
 - **Row actions slide out beside their row**, by the width of the actions; another row opening or
   the list scrolling closes them.
 - **A page has one notice host**, a Material snackbar above the keyboard and the floating button;
