@@ -119,6 +119,19 @@ package struct Day: Hashable, Sendable {
     package init(year: Int, month: Int, day: Int) {
         (self.year, self.month, self.day) = (year, month, day)
     }
+
+    /// Whether `year`, `month`, `day` name a day of the Gregorian calendar.
+    package static func exists(year: Int, month: Int, day: Int) -> Bool {
+        let leap = year.isMultiple(of: 4) && (!year.isMultiple(of: 100) || year.isMultiple(of: 400))
+        let days: Int
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: days = 31
+        case 4, 6, 9, 11: days = 30
+        case 2: days = leap ? 29 : 28
+        default: return false
+        }
+        return (1...days).contains(day)
+    }
 }
 
 /// A time of day, to the minute.

@@ -45,6 +45,68 @@ final class WireTests: XCTestCase {
         XCTAssertThrowsError(try decode(batchBytes([[1, 1, 99]])))
     }
 
+    func testFlagsOutsideZeroAndOneAreRefused() {
+        for key in [PropKey.enabled, .opens, .on, .refreshing, .persistent, .playing] {
+            assertRejected(setOp(key, [2]), "\(key)")
+        }
+        assertRejected(setOp(.source, [2] + text("cover")), "source")
+        assertRejected(setOp(.moment, [2]), "moment")
+        assertRejected(setOp(.data, [0, 2]), "value")
+        assertRejected(setOp(.request, [4, 2]), "pick file")
+        assertRejected(setOp(.request, [0, 2]), "share text")
+    }
+
+    func testDaysAndTimesThatDoNotExistAreRefused() {
+        let invalidDates = [
+            day(2027, 2, 29),
+            day(2100, 2, 29),
+            day(2026, 13, 1),
+            day(2026, 4, 31),
+            day(2026, 1, 0),
+            varint(65536) + [1, 1],
+        ]
+        for date in invalidDates {
+            assertRejected(setOp(.moment, [0] + date), "date \(date)")
+            assertRejected(setOp(.period, date + day(2026, 1, 1)), "period \(date)")
+            assertRejected(setOp(.marked, varint(1) + date), "marked \(date)")
+        }
+        let validLeap = try? decode(batchBytes([setOp(.moment, [0] + day(2028, 2, 29))]))
+        var props = Props()
+        if let op = validLeap?.ops.first { apply(op, to: &props) }
+        XCTAssertEqual(props.moment, .date(year: 2028, month: 2, day: 29))
+
+        for time: [UInt8] in [[24, 0], [23, 60]] {
+            assertRejected(setOp(.moment, [1] + time), "time \(time)")
+            let event = [10] + text("Dinner") + day(2026, 12, 24) + time
+                + day(2026, 12, 24) + [21, 0] + [0]
+            assertRejected(setOp(.request, event), "event time \(time)")
+        }
+    }
+
+    func testIndicesBeyondThirtyTwoBitsAreRefused() {
+        let tooBig = varint(UInt64(UInt32.max) + 1)
+        assertRejected(setOp(.selected, tooBig), "selected")
+        assertRejected(setOp(.badge, tooBig), "badge")
+        assertRejected(setOp(.chosen, varint(1) + tooBig), "chosen")
+        assertRejected(setOp(.request, [2] + tooBig), "pick media")
+
+        var props = Props()
+        for op in try! decode(batchBytes([
+            setOp(.selected, varint(UInt64(UInt32.max))),
+            setOp(.badge, varint(UInt64(UInt32.max))),
+            setOp(.chosen, varint(2) + varint(0) + varint(UInt64(UInt32.max))),
+        ])).ops {
+            apply(op, to: &props)
+        }
+        XCTAssertEqual(props.selected, Int(UInt32.max))
+        XCTAssertEqual(props.badge, Int(UInt32.max))
+        XCTAssertEqual(props.chosen, [0, Int(UInt32.max)])
+    }
+
+    private func assertRejected(_ op: [UInt8], _ message: String) {
+        XCTAssertThrowsError(try decode(batchBytes([op])), message)
+    }
+
     private func batchBytes(_ ops: [[UInt8]]) -> [UInt8] {
         [1] + varint(1) + varint(UInt64(ops.count)) + ops.flatMap { $0 }
     }

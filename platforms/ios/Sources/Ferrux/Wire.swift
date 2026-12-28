@@ -75,7 +75,19 @@ private struct Reader {
         return id
     }
 
-    mutating func flag() throws(WireError) -> Bool { try byte() == 1 }
+    mutating func index() throws(WireError) -> UInt32 {
+        guard let value = UInt32(exactly: try varint()) else { throw .overflow }
+        return value
+    }
+
+    mutating func flag() throws(WireError) -> Bool {
+        let tag = try byte()
+        switch tag {
+        case 0: return false
+        case 1: return true
+        default: throw .unknown("flag", tag)
+        }
+    }
 
     mutating func tagged<T: RawRepresentable>() throws(WireError) -> T where T.RawValue == UInt8 {
         let tag = try byte()
@@ -123,11 +135,18 @@ private struct Reader {
     }
 
     mutating func date() throws(WireError) -> (year: Int, month: Int, day: Int) {
-        (year: try integer(), month: Int(try byte()), day: Int(try byte()))
+        guard let year = UInt16(exactly: try varint()) else { throw .overflow }
+        let month = Int(try byte())
+        let day = Int(try byte())
+        guard Day.exists(year: Int(year), month: month, day: day) else { throw .invalidValue }
+        return (Int(year), month, day)
     }
 
     mutating func time() throws(WireError) -> (hour: Int, minute: Int) {
-        (hour: Int(try byte()), minute: Int(try byte()))
+        let hour = Int(try byte())
+        let minute = Int(try byte())
+        guard hour <= 23, minute <= 59 else { throw .invalidValue }
+        return (hour, minute)
     }
 
     /// Many numbers at once: a line can have as many as the screen has pixels, and more.
@@ -174,9 +193,6 @@ private struct Reader {
     mutating func askDateTime() throws(WireError) -> AskDateTime {
         let date = try date()
         let time = try time()
-        guard (1...12).contains(date.month), (1...31).contains(date.day),
-              (0...23).contains(time.hour), (0...59).contains(time.minute)
-        else { throw .invalidValue }
         return AskDateTime(
             day: Day(year: date.year, month: date.month, day: date.day),
             time: Time(hour: time.hour, minute: time.minute)
@@ -184,7 +200,8 @@ private struct Reader {
     }
 
     mutating func day() throws(WireError) -> Day {
-        Day(year: try integer(), month: Int(try byte()), day: Int(try byte()))
+        let date = try date()
+        return Day(year: date.year, month: date.month, day: date.day)
     }
 
     mutating func color() throws(WireError) -> Color {
@@ -227,7 +244,7 @@ private struct Reader {
             var names: [String] = []
             for _ in 0..<(try integer()) { names.append(try text()) }
             return .set(id) { [names] in $0.options = names }
-        case .selected: let index = try integer(); return .set(id) { $0.selected = index }
+        case .selected: let index = Int(try index()); return .set(id) { $0.selected = index }
         case .moment: let moment = try moment(); return .set(id) { $0.moment = moment }
         case .range:
             let (min, max) = (try number(), try number())
@@ -239,7 +256,7 @@ private struct Reader {
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
-        case .badge: let badge = try integer(); return .set(id) { $0.badge = badge }
+        case .badge: let badge = Int(try index()); return .set(id) { $0.badge = badge }
         case .refreshing: let refreshing = try flag(); return .set(id) { $0.refreshing = refreshing }
         case .tip: let tip = try text(); return .set(id) { $0.tip = tip }
         case .span:
@@ -260,7 +277,7 @@ private struct Reader {
             return .set(id) { $0.font = font }
         case .chosen:
             var chosen: [Int] = []
-            for _ in 0..<(try integer()) { chosen.append(try integer()) }
+            for _ in 0..<(try integer()) { chosen.append(Int(try index())) }
             return .set(id) { [chosen] in $0.chosen = chosen }
         case .tokens:
             var tokens: [String] = []
@@ -325,8 +342,8 @@ private struct Reader {
             return .share(text: text, address: address, files: try askFiles())
         case 1: return .browse(address: try text())
         case 2:
-            let limit = try integer()
-            guard let limit = UInt32(exactly: limit), limit >= 1 else { throw .invalidValue }
+            let limit = try index()
+            guard limit >= 1 else { throw .invalidValue }
             return .pickMedia(limit: limit)
         case 3: return .takePhoto
         case 4: return .pickFile(multiple: try flag())
