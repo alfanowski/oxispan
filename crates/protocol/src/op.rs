@@ -150,7 +150,9 @@ impl Op {
             },
             CLEAR => Self::Clear {
                 id: input.id()?,
-                key: input.tagged("property", PropKey::from_tag)?,
+                key: input.tagged("property to clear", |tag| {
+                    PropKey::from_tag(tag).filter(|key| key.clearable())
+                })?,
             },
             PLACE => Self::Place {
                 parent: input.id()?,
