@@ -256,6 +256,11 @@ impl Mounted {
             .insert(self.id, Rc::new(listener));
     }
 
+    /// Stops listening, and drops what the listener kept.
+    pub(crate) fn ignore(&self) {
+        self.host.listeners.borrow_mut().remove(&self.id);
+    }
+
     /// Shows a child for the value of `signal`, and none when it has none.
     ///
     /// It goes after the children already here.
