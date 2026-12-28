@@ -8,13 +8,17 @@ cd "$(dirname "$0")/.."
 # Pending: brief 41 removes anchoredDraggable from this file and has not landed here.
 pending='platforms/android/src/main/kotlin/dev/ferrux/Rows.kt'
 names='Canvas\(|drawBehind|drawWithCache|pointerInput|anchoredDraggable|CAShapeLayer|UIPanGestureRecognizer'
-sources=$(find platforms -type f \( -name '*.swift' -o -name '*.kt' \) \
-    ! -path '*/Tests/*' ! -path '*/test/*' ! -path '*/androidTest/*' ! -path "$pending" | sort)
-if [ -n "$sources" ] && found=$(grep -nEH "$names" $sources); then
-    echo "$found" >&2
+drawn=0
+git grep --untracked -nE "$names" -- 'platforms/*.swift' 'platforms/*.kt' \
+    ':!*/Tests/*' ':!*/test/*' ':!*/androidTest/*' ":!$pending" >&2 || drawn=$?
+case $drawn in
+0)
     echo "Ferrux draws nothing: drawing and touch belong to the system or to a custom component" >&2
     exit 1
-fi
+    ;;
+1) ;; # Nothing drawn.
+*) exit "$drawn" ;;
+esac
 
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
