@@ -196,14 +196,21 @@ func afterGone(
         then()
         return
     }
-    if controller.isBeingDismissed {
+    if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
         // Some system screens close by themselves: asking again may never say it is over.
-        if let transition = controller.transitionCoordinator {
-            transition.animate(alongsideTransition: nil) { _ in then() }
-        } else {
-            then()
+        // An interactive dismissal can also be abandoned, leaving the screen still presented.
+        transition.animate(alongsideTransition: nil) { _ in
+            leave(controller, animated: animated, then: then)
         }
-    } else if controller.presentingViewController != nil {
+    } else {
+        leave(controller, animated: animated, then: then)
+    }
+}
+
+/// Dismisses a still-presented controller before answering, so the next screen can present.
+@MainActor
+private func leave(_ controller: UIViewController, animated: Bool, then: @escaping @MainActor () -> Void) {
+    if controller.presentingViewController != nil, !controller.isBeingDismissed {
         controller.dismiss(animated: animated) { then() }
     } else {
         then()

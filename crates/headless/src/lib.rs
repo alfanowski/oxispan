@@ -131,7 +131,11 @@ impl Headless {
                 }
             }
             Op::Clear { id, key } => {
-                if self.view_mut(*id)?.props.remove(key).is_none() {
+                let view = self.view_mut(*id)?;
+                if !key.clearable() {
+                    return Err(Violation::NeverCleared(*id, *key));
+                }
+                if view.props.remove(key).is_none() {
                     return Err(Violation::NothingToClear(*id, *key));
                 }
             }

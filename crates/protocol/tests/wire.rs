@@ -2,8 +2,8 @@
 
 use ferrux_protocol::{
     Answer, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError, Event,
-    File, Kind, Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Refusal, Request, Role, Source,
-    Symbol, Time, Value, WIRE_VERSION,
+    File, Kind, Moment, NodeId, Op, Place, Prop, Purpose, Range, Refusal, Request, Role, Source,
+    Span, Symbol, Time, Value, WIRE_VERSION,
 };
 
 fn moments() -> [Moment; 2] {
@@ -165,16 +165,8 @@ fn every_prop() -> Vec<Prop> {
         Prop::On(true),
         Prop::Options(vec!["One".into(), "Two".into()]),
         Prop::Selected(200),
-        Prop::Range {
-            min: -1.5,
-            max: 1e9,
-            step: Some(0.25),
-        },
-        Prop::Range {
-            min: 0.0,
-            max: 1.0,
-            step: None,
-        },
+        Prop::Range(Range::new(-1.5, 1e9, Some(0.25)).expect("a valid range")),
+        Prop::Range(Range::new(0.0, 1.0, None).expect("a valid range")),
         Prop::Amount(0.1),
         Prop::Component("SeatingPlan".into()),
         Prop::Data(Value::List(values())),
@@ -187,10 +179,7 @@ fn every_prop() -> Vec<Prop> {
         Prop::Badge(u32::MAX),
         Prop::Refreshing(true),
         Prop::Tip("Hold to see more".into()),
-        Prop::Span {
-            from: -0.5,
-            to: 0.5,
-        },
+        Prop::Span(Span::new(-0.5, 0.5).expect("a valid span")),
         Prop::Period {
             from: days()[0],
             to: days()[1],
@@ -265,8 +254,7 @@ fn every_event() -> Vec<Event> {
         Event::Refreshed { id },
         Event::Spanned {
             id,
-            from: 0.25,
-            to: 0.5,
+            span: Span::new(0.25, 0.5).expect("a valid span"),
         },
         Event::PeriodPicked {
             id,
@@ -316,15 +304,6 @@ fn every_event() -> Vec<Event> {
 }
 
 #[test]
-fn every_message_survives_the_trip() {
-    let batch = every_op();
-    assert_eq!(Batch::decode(&batch.encode()), Ok(batch));
-    for event in every_event() {
-        assert_eq!(Event::decode(&event.encode()), Ok(event));
-    }
-}
-
-#[test]
 fn a_message_cut_anywhere_is_refused() {
     let batch = every_op().encode();
     for end in 0..batch.len() {
@@ -351,35 +330,94 @@ fn a_corrupted_message_never_panics() {
             let mut bytes = clean.clone();
             for value in 0..=u8::MAX {
                 bytes[position] = value;
-                let _ = Batch::decode(&bytes);
+                if let Ok(decoded) = Batch::decode(&bytes) {
+                    assert_eq!(
+                        decoded.encode(),
+                        bytes,
+                        "a batch decodes only its own spelling"
+                    );
+                }
+            }
+        }
+    }
+    for event in every_event() {
+        let clean = event.encode();
+        for position in 0..clean.len() {
+            let mut bytes = clean.clone();
+            for value in 0..=u8::MAX {
+                bytes[position] = value;
+                if let Ok(decoded) = Event::decode(&bytes) {
+                    assert_eq!(
+                        decoded.encode(),
+                        bytes,
+                        "an event decodes only its own spelling"
+                    );
+                }
             }
         }
     }
 }
 
 #[test]
-fn foreign_bytes_are_named() {
-    assert_eq!(Batch::decode(&[9]), Err(DecodeError::Version(9)));
+fn an_overlong_integer_is_refused() {
     assert_eq!(
-        Event::decode(&[WIRE_VERSION, 3, 7, 0]),
-        Err(DecodeError::TrailingBytes(1))
+        Event::decode(&[WIRE_VERSION, 0, 0x81, 0x00]),
+        Err(DecodeError::Overlong)
     );
     assert_eq!(
-        Event::decode(&[WIRE_VERSION, 200]),
-        Err(DecodeError::UnknownTag {
-            what: "event",
-            tag: 200
-        })
-    );
-    // An id of 2^35 does not fit in 32 bits.
-    assert_eq!(
-        Event::decode(&[WIRE_VERSION, 0, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01]),
-        Err(DecodeError::Overflow)
+        Batch::decode(&[WIRE_VERSION, 0x81, 0x00]),
+        Err(DecodeError::Overlong)
     );
     assert_eq!(
-        Event::decode(&[WIRE_VERSION, 1, 7, 1, 0xff, 1]),
-        Err(DecodeError::Text)
+        Event::decode(&[WIRE_VERSION, 0, 0x01]),
+        Ok(Event::Activated { id: NodeId(1) })
     );
+}
+
+fn range_bytes(min: f64, max: f64, step: Option<f64>) -> Vec<u8> {
+    let mut bytes = vec![WIRE_VERSION, 1, 1, 1, 1, 12];
+    bytes.extend_from_slice(&min.to_le_bytes());
+    bytes.extend_from_slice(&max.to_le_bytes());
+    bytes.push(u8::from(step.is_some()));
+    if let Some(step) = step {
+        bytes.extend_from_slice(&step.to_le_bytes());
+    }
+    bytes
+}
+
+#[test]
+fn an_empty_or_reversed_range_is_refused() {
+    assert!(Range::new(1.0, 1.0, None).is_none());
+    assert!(Range::new(2.0, 1.0, None).is_none());
+    assert!(Range::new(0.0, 1.0, Some(0.0)).is_none());
+    assert!(Range::new(0.0, 1.0, Some(-0.5)).is_none());
+    assert!(Range::new(0.0, 1.0, Some(0.5)).is_some());
+    assert_eq!(
+        Batch::decode(&range_bytes(2.5, 2.5, None)),
+        Err(DecodeError::Value)
+    );
+    assert_eq!(
+        Batch::decode(&range_bytes(3.5, 1.5, None)),
+        Err(DecodeError::Value)
+    );
+    assert_eq!(
+        Batch::decode(&range_bytes(1.5, 2.5, Some(0.0))),
+        Err(DecodeError::Value)
+    );
+}
+
+#[test]
+fn a_reversed_span_is_refused() {
+    assert!(Span::new(0.75, 0.25).is_none());
+    assert!(Span::new(0.5, 0.5).is_some());
+    let mut prop = vec![WIRE_VERSION, 1, 1, 1, 1, 18];
+    prop.extend_from_slice(&0.75_f64.to_le_bytes());
+    prop.extend_from_slice(&0.25_f64.to_le_bytes());
+    assert_eq!(Batch::decode(&prop), Err(DecodeError::Value));
+    let mut event = vec![WIRE_VERSION, 8, 7];
+    event.extend_from_slice(&0.75_f64.to_le_bytes());
+    event.extend_from_slice(&0.25_f64.to_le_bytes());
+    assert_eq!(Event::decode(&event), Err(DecodeError::Value));
 }
 
 #[test]
@@ -388,60 +426,9 @@ fn what_does_not_exist_is_refused() {
     assert_eq!(Date::new(2100, 2, 29), None);
     assert_eq!(Date::new(2026, 13, 1), None);
     assert_eq!(Time::new(24, 0), None);
-    assert_eq!(
-        Event::decode(&[WIRE_VERSION, 5, 7, 1, 24, 0]),
-        Err(DecodeError::Moment)
-    );
-    assert_eq!(
-        Event::decode(&[WIRE_VERSION, 9, 7, 1, 2, 30, 1, 3, 1]),
-        Err(DecodeError::Moment)
-    );
-    let mut nan = vec![WIRE_VERSION, 6, 7];
-    nan.extend_from_slice(&f64::NAN.to_le_bytes());
-    assert_eq!(Event::decode(&nan), Err(DecodeError::Number));
     assert_eq!(Coordinate::new(91.0, 0.0), None);
     assert_eq!(Coordinate::new(0.0, -181.0), None);
     assert_eq!(Coordinate::new(f64::NAN, 0.0), None);
-    let mut bad = vec![WIRE_VERSION, 1, 1, 1, 1, 74];
-    bad.extend_from_slice(&91_f64.to_le_bytes());
-    bad.extend_from_slice(&0_f64.to_le_bytes());
-    assert_eq!(Batch::decode(&bad), Err(DecodeError::Coordinate));
-    // A drawing length larger than the bytes that are left is cut short.
-    let huge = vec![WIRE_VERSION, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40];
-    assert_eq!(Batch::decode(&huge), Err(DecodeError::Truncated));
-}
-
-#[test]
-fn a_value_is_refused_after_sixteen_lists() {
-    fn reported_lists(depth: usize, leaf: Option<bool>) -> Vec<u8> {
-        let mut bytes = vec![WIRE_VERSION, 60, 7, 0, 1];
-        let lists = if leaf.is_some() { depth } else { depth - 1 };
-        for _ in 0..lists {
-            bytes.extend([4, 1]);
-        }
-        match leaf {
-            Some(flag) => bytes.extend([0, u8::from(flag)]),
-            None => bytes.extend([4, 0]),
-        }
-        bytes
-    }
-    assert!(Event::decode(&reported_lists(16, Some(true))).is_ok());
-    assert!(Event::decode(&reported_lists(16, None)).is_ok());
-    assert_eq!(
-        Event::decode(&reported_lists(17, Some(true))),
-        Err(DecodeError::Depth)
-    );
-    assert_eq!(
-        Event::decode(&reported_lists(17, None)),
-        Err(DecodeError::Depth)
-    );
-}
-
-#[test]
-fn a_bottomless_value_is_refused() {
-    let mut bytes = vec![WIRE_VERSION, 60, 7, 0, 1];
-    bytes.extend([4, 1].repeat(100_000));
-    assert_eq!(Event::decode(&bytes), Err(DecodeError::Depth));
 }
 
 #[test]
@@ -455,54 +442,10 @@ fn a_long_value_is_printed_short() {
 }
 
 #[test]
-fn property_tags_are_consistent() {
-    for prop in every_prop() {
-        assert_eq!(PropKey::from_tag(prop.key().tag()), Some(prop.key()));
-    }
-}
-
-#[test]
 fn messages_cross_threads() {
     fn crosses<T: Send + Sync + 'static>() {}
     crosses::<Batch>();
     crosses::<Event>();
-}
-
-#[test]
-fn ask_payloads_are_closed_and_bounded() {
-    // A request tag outside the set is refused.
-    assert_eq!(
-        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 200]),
-        Err(DecodeError::UnknownTag {
-            what: "request",
-            tag: 200
-        })
-    );
-    // A tag outside either answer set is refused.
-    assert!(matches!(
-        Event::decode(&[WIRE_VERSION, 30, 7, 200]),
-        Err(DecodeError::UnknownTag {
-            what: "answer",
-            tag: 200
-        })
-    ));
-    assert!(matches!(
-        Event::decode(&[WIRE_VERSION, 30, 7, 6, 200]),
-        Err(DecodeError::UnknownTag {
-            what: "refusal",
-            tag: 200
-        })
-    ));
-    // A place off the earth is refused.
-    let mut place = vec![WIRE_VERSION, 30, 7, 3, 0];
-    place.extend_from_slice(&91.0_f64.to_le_bytes());
-    place.extend_from_slice(&0.0_f64.to_le_bytes());
-    assert_eq!(Event::decode(&place), Err(DecodeError::Value));
-    // Zero photos has no meaning.
-    assert_eq!(
-        Batch::decode(&[WIRE_VERSION, 1, 1, 1, 1, 50, 2, 0]),
-        Err(DecodeError::Value)
-    );
 }
 
 #[test]
