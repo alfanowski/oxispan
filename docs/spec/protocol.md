@@ -135,10 +135,9 @@ difference; a different closure only replaces the listener. An action with a liv
 that asks the system, is mounted again, as are actions added or removed. On iOS, swiping a row
 shows its actions; on Android, a long press opens a Material menu, or a tap does when the row
 leads nowhere. Both expose the actions as custom accessibility actions. An action's `Activated`
-is sent after its `Confirm` is answered yes; on Android the question opens once the menu has
-closed; a no leaves the row untouched. A destructive action keeps the destructive role and tint,
-but never asks the system to remove the row by itself: the core removes it, so an action that
-does not remove its row leaves the row on screen.
+is sent after its `Confirm` is answered yes; a no leaves the row untouched. A destructive action
+keeps the destructive role and tint, but never asks the system to remove the row by itself: the
+core removes it, so an action that does not remove its row leaves the row on screen.
 
 ## Badges
 

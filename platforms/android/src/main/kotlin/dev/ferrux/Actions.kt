@@ -142,12 +142,13 @@ internal fun ActionButton(action: Node, renderer: Renderer, modifier: Modifier =
     }
 }
 
-/** `Action`, when it is the one thing a page is for. Material hides this button with its own motion. */
+/** `Action`, when it is the one thing a page is for. Material never disables this button: it goes away. */
 @Composable
 internal fun FloatingAction(action: Node, renderer: Renderer) {
     val props = action.props
-    val onClick = { renderer.perform(action) }
-    Tipped(props.tip, Modifier.animateFloatingActionButton(props.enabled, Alignment.Center)) { place ->
+    // On its way out it can still be touched.
+    val onClick = { if (action.props.enabled) renderer.perform(action) }
+    Tipped(props.tip, Modifier.animateFloatingActionButton(props.enabled, Alignment.BottomEnd)) { place ->
         when (val symbol = props.symbol) {
             null -> ExtendedFloatingActionButton(onClick, place) { Text(props.title) }
             else -> FloatingActionButton(onClick, place) { SymbolIcon(symbol, description = props.title) }
@@ -179,9 +180,7 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
             when {
                 offer.kind == Kind.Menu -> customItem(
                     appbarContent = { MenuButton(offer, renderer) },
-                    menuContent = { overflow ->
-                        MenuItems(offer.children, overflow::dismiss) { renderer.perform(it) }
-                    },
+                    menuContent = { overflow -> MenuItems(offer.children, renderer, overflow::dismiss) },
                 )
                 toggle && symbol != null -> toggleableItem(
                     checked = props.on == true,
@@ -192,7 +191,7 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
                 )
                 toggle -> customItem(
                     appbarContent = { ActionButton(offer, renderer) },
-                    menuContent = { overflow -> MenuItems(listOf(offer), overflow::dismiss) { renderer.perform(it) } },
+                    menuContent = { overflow -> MenuItems(listOf(offer), renderer, overflow::dismiss) },
                 )
                 symbol == null -> customItem(
                     appbarContent = {
@@ -200,7 +199,7 @@ internal fun BarActions(offers: List<Node>, renderer: Renderer) {
                             TextButton(onClick, place, enabled = props.enabled) { Text(props.title) }
                         }
                     },
-                    menuContent = { overflow -> MenuItems(listOf(offer), overflow::dismiss) { renderer.perform(it) } },
+                    menuContent = { overflow -> MenuItems(listOf(offer), renderer, overflow::dismiss) },
                 )
                 else -> clickableItem(
                     onClick = onClick,
@@ -229,11 +228,11 @@ private fun MenuButton(menu: Node, renderer: Renderer) {
 
 @Composable
 internal fun ActionMenu(menu: Node, renderer: Renderer, isOpen: Boolean, onDismiss: () -> Unit) {
-    DropdownMenu(isOpen, onDismiss) { MenuItems(menu.children, onDismiss) { renderer.perform(it) } }
+    DropdownMenu(isOpen, onDismiss) { MenuItems(menu.children, renderer, onDismiss) }
 }
 
 @Composable
-internal fun MenuItems(actions: List<Node>, onDismiss: () -> Unit, onAction: (Node) -> Unit) {
+internal fun MenuItems(actions: List<Node>, renderer: Renderer, onDismiss: () -> Unit) {
     val error = MaterialTheme.colorScheme.error
     for (action in actions) {
         val props = action.props
@@ -242,7 +241,7 @@ internal fun MenuItems(actions: List<Node>, onDismiss: () -> Unit, onAction: (No
         val enabled = props.enabled
         val click = {
             onDismiss()
-            onAction(action)
+            renderer.perform(action)
         }
         val on = props.on
         val destructive = props.role == Role.Destructive
