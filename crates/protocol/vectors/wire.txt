@@ -3,8 +3,8 @@
 # Lines starting with # are ignored. Every other line is one of:
 #   read   <hex> <meaning>   a batch the renderer reads
 #   write  <hex> <meaning>   an event the renderer writes
-#   refuse <hex> <error>     bytes both decoders refuse; <error> is the name
-#                            of the DecodeError variant one of them returns
+#   refuse <hex> <error>     bytes that are no batch; <error> is the name of
+#                            the DecodeError variant that says why
 #
 # <hex> is lowercase, two digits a byte, without spaces.
 # A meaning is:
@@ -92,7 +92,9 @@ read 018794ebdc030101818c8d9e020300 Batch(sequence=1000000007, ops=[Set(id=60000
 read 018794ebdc030101818c8d9e020301 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Role(role=Secondary))])
 read 018794ebdc030101818c8d9e020302 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Role(role=Destructive))])
 read 018794ebdc030101818c8d9e020401 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Enabled(enabled=true))])
+read 018794ebdc030101818c8d9e020400 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Enabled(enabled=false))])
 read 018794ebdc030101818c8d9e020501 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Opens(opens=true))])
+read 018794ebdc030101818c8d9e020500 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Opens(opens=false))])
 read 018794ebdc030101818c8d9e020600 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Plain))])
 read 018794ebdc030101818c8d9e020601 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Email))])
 read 018794ebdc030101818c8d9e020602 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Password))])
@@ -101,6 +103,7 @@ read 018794ebdc030101818c8d9e020604 Batch(sequence=1000000007, ops=[Set(id=60000
 read 018794ebdc030101818c8d9e020605 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Purpose(purpose=Search))])
 read 018794ebdc030101818c8d9e02071b746578742076616c756520c3a8202271756f746564220a6c696e6583808080808080808001 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Text(value="text value è \"quoted\"\nline", revision=9223372036854775811))])
 read 018794ebdc030101818c8d9e020801 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=On(on=true))])
+read 018794ebdc030101818c8d9e020800 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=On(on=false))])
 read 018794ebdc030101818c8d9e0209021b6f7074696f6e206f6e6520c3a8202271756f746564220a6c696e651b6f7074696f6e2074776f20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Options(options=["option one è \"quoted\"\nline", "option two è \"quoted\"\nline"]))])
 read 018794ebdc030101818c8d9e020a8180808008 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Selected(index=2147483649))])
 read 018794ebdc030101818c8d9e020b00ec0f021d Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Moment(moment=Date(year=2028, month=2, day=29)))])
@@ -112,6 +115,7 @@ read 018794ebdc030101818c8d9e020e001b6173736574206e616d6520c3a8202271756f7465642
 read 018794ebdc030101818c8d9e020e011c75726c206164647265737320c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Source(source=Url(address="url address è \"quoted\"\nline")))])
 read 018794ebdc030101818c8d9e020fffffffff0f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Badge(count=4294967295))])
 read 018794ebdc030101818c8d9e021001 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Refreshing(refreshing=true))])
+read 018794ebdc030101818c8d9e021000 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Refreshing(refreshing=false))])
 read 018794ebdc030101818c8d9e021119746970207465787420c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Tip(text="tip text è \"quoted\"\nline"))])
 read 018794ebdc030101818c8d9e0212000000000000d03f000000000000e83f Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Span(from=x3fd0000000000000, to=x3fe8000000000000))])
 read 018794ebdc030101818c8d9e0213ea0f0c1feb0f0109 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Period(from=Date(year=2026, month=12, day=31), to=Date(year=2027, month=1, day=9)))])
@@ -123,7 +127,9 @@ read 018794ebdc030101818c8d9e0228021a746f6b656e206f6e6520c3a8202271756f746564220
 read 018794ebdc030101818c8d9e02462868747470733a2f2f616464726573732e6578616d706c6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Address(address="https://address.example è \"quoted\"\nline"))])
 read 018794ebdc030101818c8d9e02470219686f7374206f6e6520c3a8202271756f746564220a6c696e6519686f73742074776f20c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Hosts(hosts=["host one è \"quoted\"\nline", "host two è \"quoted\"\nline"]))])
 read 018794ebdc030101818c8d9e024801 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Persistent(persistent=true))])
+read 018794ebdc030101818c8d9e024800 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Persistent(persistent=false))])
 read 018794ebdc030101818c8d9e024901 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Playing(playing=true))])
+read 018794ebdc030101818c8d9e024900 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Playing(playing=false))])
 read 018794ebdc030101818c8d9e024a00000000009046400000000000002340 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Coordinate(latitude=x4046900000000000, longitude=x4023000000000000))])
 read 018794ebdc030101818c8d9e024b040405060809 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Drawing(value=[4, 5, 6, 8], revision=9))])
 read 018794ebdc030101818c8d9e023200011b7368617265207465787420c3a8202271756f746564220a6c696e6500011c736861726564207061746820c3a8202271756f746564220a6c696e651c736861726564207479706520c3a8202271756f746564220a6c696e651c736861726564206e616d6520c3a8202271756f746564220a6c696e65 Batch(sequence=1000000007, ops=[Set(id=600000001, prop=Request(request=Share(text="share text è \"quoted\"\nline", address=none, files=[File(path="shared path è \"quoted\"\nline", content_type="shared type è \"quoted\"\nline", name="shared name è \"quoted\"\nline")])))])
@@ -201,19 +207,13 @@ refuse 09 Version
 refuse 01 Truncated
 refuse 01000000 TrailingBytes
 refuse 01008100 Overlong
-refuse 0100808080808001 Overflow
 refuse 01010101010a8080808010 Overflow
-refuse 010e0701ff Text
 refuse 01010101010001ff Text
-refuse 010607000000000000f87f Number
 refuse 01010101010d000000000000f87f Number
-refuse 010507011800 Moment
-refuse 01050700eb0f021d Moment
 refuse 01010101010b011800 Moment
 refuse 010101010113eb0f021dec0f021d Moment
 refuse 01010101014a0000000000c056400000000000000000 Coordinate
 refuse 01010101014b818040 Truncated
-refuse 01c8 UnknownTag
 refuse 010101c8 UnknownTag
 refuse 0101010001c8 UnknownTag
 refuse 0101010101c8 UnknownTag
@@ -230,10 +230,48 @@ refuse 01010101010c0000000000000440000000000000044000 Value
 refuse 01010101010c0000000000000c40000000000000f83f00 Value
 refuse 01010101010c000000000000f83f0000000000000440010000000000000000 Value
 refuse 010101010112000000000000e83f000000000000d03f Value
-refuse 010807000000000000e83f000000000000d03f Value
 refuse 010101010113ec0f040fea0f0a1b Value
-refuse 010907ec0f040fea0f0a1b Value
 refuse 0101010101320a056576656e74ea0f0b17112aea0f0b17112a00 Value
-refuse 011e0703076e6f77686572650000000000c056400000000000000000 Value
-refuse 013c070001040104010401040104010401040104010401040104010401040104010401040104010001 Depth
 refuse 01010101015b040104010401040104010401040104010401040104010401040104010401040104010001 Depth
+refuse 01800000 Overlong
+refuse 01010101010f8080808010 Overflow
+refuse 0101010201c8 UnknownTag
+refuse 01010101010502 UnknownTag
+refuse 01010101010802 UnknownTag
+refuse 01010101011002 UnknownTag
+refuse 01010101014802 UnknownTag
+refuse 01010101014902 UnknownTag
+refuse 01010101010e02 UnknownTag
+refuse 01010101010b02 UnknownTag
+refuse 01010101010b00b410021d Moment
+refuse 01010101010b00ea0f0001 Moment
+refuse 01010101010b00ea0f0d01 Moment
+refuse 01010101010b00ea0f0400 Moment
+refuse 01010101010b00ea0f041f Moment
+refuse 01010101010b01173c Moment
+refuse 010101020100 UnknownTag
+refuse 010101020103 UnknownTag
+refuse 010101020104 UnknownTag
+refuse 010101020106 UnknownTag
+refuse 010101020107 UnknownTag
+refuse 010101020108 UnknownTag
+refuse 010101020109 UnknownTag
+refuse 01010102010b UnknownTag
+refuse 01010102010c UnknownTag
+refuse 010101020110 UnknownTag
+refuse 010101020111 UnknownTag
+refuse 010101020113 UnknownTag
+refuse 010101020114 UnknownTag
+refuse 010101020115 UnknownTag
+refuse 010101020116 UnknownTag
+refuse 010101020117 UnknownTag
+refuse 010101020128 UnknownTag
+refuse 010101020146 UnknownTag
+refuse 010101020147 UnknownTag
+refuse 010101020148 UnknownTag
+refuse 010101020149 UnknownTag
+refuse 01010102014a UnknownTag
+refuse 01010102014b UnknownTag
+refuse 010101020132 UnknownTag
+refuse 01010102015a UnknownTag
+refuse 01010102015b UnknownTag
