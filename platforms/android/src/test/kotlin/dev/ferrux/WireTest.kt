@@ -247,6 +247,20 @@ class WireTest {
         writes(Event.Reported(1, 2, listOf(value)), 1, 60, 1, 2, 1, *packed)
     }
 
+    @Test
+    fun refusesToWriteNonFiniteNumbers() {
+        for (number in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            assertThrows(WireError::class.java) { Event.Slid(1, number).bytes() }
+            assertThrows(WireError::class.java) { Event.Spanned(1, number, 1.0).bytes() }
+            assertThrows(WireError::class.java) {
+                Event.Reported(1, 0, listOf(WireValue.Number(number))).bytes()
+            }
+            assertThrows(WireError::class.java) {
+                Event.Reported(1, 0, listOf(WireValue.Packed(Numbers(1).also { it[0] = number }))).bytes()
+            }
+        }
+    }
+
     private fun writes(event: Event, vararg expected: Int) = assertArrayEquals(bytes(*expected), event.bytes())
 
     private fun refuses(batch: ByteArray) {

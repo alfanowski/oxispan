@@ -27,8 +27,12 @@ final class Core {
     }
 
     func send(_ event: Event) {
-        let bytes = event.bytes
-        ferrux_dispatch(runtime, bytes, bytes.count)
+        do {
+            let bytes = try event.bytes
+            ferrux_dispatch(runtime, bytes, bytes.count)
+        } catch {
+            fatalError("Ferrux: the app sent an event that cannot be written: \(error)")
+        }
     }
 }
 

@@ -438,77 +438,79 @@ package enum Event {
     case reported(NodeId, UInt8, [WireValue])
 
     package var bytes: [UInt8] {
-        var out = Writer()
-        switch self {
-        case .activated(let id): out.start(0, id)
-        case .textEdited(let id, let text, let revision):
-            out.start(1, id)
-            out.varint(UInt64(text.utf8.count))
-            out.bytes += text.utf8
-            out.varint(revision)
-        case .toggled(let id, let on):
-            out.start(2, id)
-            out.bytes.append(on ? 1 : 0)
-        case .left(let id): out.start(3, id)
-        case .selected(let id, let index):
-            out.start(4, id)
-            out.varint(UInt64(index))
-        case .picked(let id, .date(let year, let month, let day)):
-            out.start(5, id)
-            out.bytes.append(0)
-            out.varint(UInt64(year))
-            out.bytes += [UInt8(month), UInt8(day)]
-        case .picked(let id, .time(let hour, let minute)):
-            out.start(5, id)
-            out.bytes += [1, UInt8(hour), UInt8(minute)]
-        case .slid(let id, let amount):
-            out.start(6, id)
-            out.number(amount)
-        case .refreshed(let id): out.start(7, id)
-        case .spanned(let id, let from, let to):
-            out.start(8, id)
-            out.number(from)
-            out.number(to)
-        case .periodPicked(let id, let from, let to):
-            out.start(9, id)
-            out.day(from)
-            out.day(to)
-        case .chosen(let id, let indexes):
-            out.start(10, id)
-            out.varint(UInt64(indexes.count))
-            for index in indexes { out.varint(UInt64(clamping: index)) }
-        case .tokensEdited(let id, let tokens):
-            out.start(11, id)
-            out.varint(UInt64(tokens.count))
-            for token in tokens { out.text(token) }
-        case .colorPicked(let id, let color):
-            out.start(12, id)
-            out.bytes += [color.red, color.green, color.blue]
-        case .fontPicked(let id, let family):
-            out.start(13, id)
-            out.text(family)
-        case .pasted(let id, let text):
-            out.start(14, id)
-            out.text(text)
-        case .navigated(let id, let address):
-            out.start(45, id)
-            out.text(address)
-        case .played(let id, let playing):
-            out.start(46, id)
-            out.bytes.append(playing ? 1 : 0)
-        case .drawn(let id, let drawing, let revision):
-            out.start(47, id)
-            out.data(drawing)
-            out.varint(revision)
-        case .answered(let id, let answer):
-            out.start(30, id)
-            out.askAnswer(answer)
-        case .reported(let id, let event, let values):
-            out.start(60, id)
-            out.bytes.append(event)
-            out.values(values)
+        get throws(WireError) {
+            var out = Writer()
+            switch self {
+            case .activated(let id): out.start(0, id)
+            case .textEdited(let id, let text, let revision):
+                out.start(1, id)
+                out.varint(UInt64(text.utf8.count))
+                out.bytes += text.utf8
+                out.varint(revision)
+            case .toggled(let id, let on):
+                out.start(2, id)
+                out.bytes.append(on ? 1 : 0)
+            case .left(let id): out.start(3, id)
+            case .selected(let id, let index):
+                out.start(4, id)
+                out.varint(UInt64(index))
+            case .picked(let id, .date(let year, let month, let day)):
+                out.start(5, id)
+                out.bytes.append(0)
+                out.varint(UInt64(year))
+                out.bytes += [UInt8(month), UInt8(day)]
+            case .picked(let id, .time(let hour, let minute)):
+                out.start(5, id)
+                out.bytes += [1, UInt8(hour), UInt8(minute)]
+            case .slid(let id, let amount):
+                out.start(6, id)
+                try out.number(amount)
+            case .refreshed(let id): out.start(7, id)
+            case .spanned(let id, let from, let to):
+                out.start(8, id)
+                try out.number(from)
+                try out.number(to)
+            case .periodPicked(let id, let from, let to):
+                out.start(9, id)
+                out.day(from)
+                out.day(to)
+            case .chosen(let id, let indexes):
+                out.start(10, id)
+                out.varint(UInt64(indexes.count))
+                for index in indexes { out.varint(UInt64(clamping: index)) }
+            case .tokensEdited(let id, let tokens):
+                out.start(11, id)
+                out.varint(UInt64(tokens.count))
+                for token in tokens { out.text(token) }
+            case .colorPicked(let id, let color):
+                out.start(12, id)
+                out.bytes += [color.red, color.green, color.blue]
+            case .fontPicked(let id, let family):
+                out.start(13, id)
+                out.text(family)
+            case .pasted(let id, let text):
+                out.start(14, id)
+                out.text(text)
+            case .navigated(let id, let address):
+                out.start(45, id)
+                out.text(address)
+            case .played(let id, let playing):
+                out.start(46, id)
+                out.bytes.append(playing ? 1 : 0)
+            case .drawn(let id, let drawing, let revision):
+                out.start(47, id)
+                out.data(drawing)
+                out.varint(revision)
+            case .answered(let id, let answer):
+                out.start(30, id)
+                try out.askAnswer(answer)
+            case .reported(let id, let event, let values):
+                out.start(60, id)
+                out.bytes.append(event)
+                try out.values(values)
+            }
+            return out.bytes
         }
-        return out.bytes
     }
 }
 
@@ -544,7 +546,8 @@ private struct Writer {
         if let text { self.text(text) }
     }
 
-    mutating func number(_ number: Double) {
+    mutating func number(_ number: Double) throws(WireError) {
+        guard number.isFinite else { throw .invalidNumber }
         withUnsafeBytes(of: number.bitPattern.littleEndian) { bytes += $0 }
     }
 
@@ -564,7 +567,7 @@ private struct Writer {
         for file in files { askFile(file) }
     }
 
-    mutating func askAnswer(_ answer: AskAnswer) {
+    mutating func askAnswer(_ answer: AskAnswer) throws(WireError) {
         switch answer {
         case .nothing:
             bytes.append(0)
@@ -580,8 +583,8 @@ private struct Writer {
         case .place(let place):
             bytes.append(3)
             text(place.name)
-            number(place.coordinate.latitude)
-            number(place.coordinate.longitude)
+            try number(place.coordinate.latitude)
+            try number(place.coordinate.longitude)
         case .credential(let credential):
             bytes.append(4)
             text(credential.identifier)
@@ -606,24 +609,24 @@ private struct Writer {
         bytes.append(UInt8(clamping: day.day))
     }
 
-    mutating func values(_ values: [WireValue]) {
+    mutating func values(_ values: [WireValue]) throws(WireError) {
         varint(UInt64(values.count))
         for value in values {
             switch value {
             case .flag(let flag): bytes += [0, flag ? 1 : 0]
             case .number(let number):
                 bytes.append(1)
-                self.number(number)
+                try self.number(number)
             case .text(let text):
                 bytes.append(2)
                 self.text(text)
             case .numbers(let numbers):
                 bytes.append(3)
                 varint(UInt64(numbers.count))
-                for number in numbers { self.number(number) }
+                for number in numbers { try self.number(number) }
             case .list(let list):
                 bytes.append(4)
-                self.values(list)
+                try self.values(list)
             }
         }
     }

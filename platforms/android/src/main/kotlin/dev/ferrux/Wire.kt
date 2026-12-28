@@ -491,6 +491,7 @@ internal class Writer : ByteArrayOutputStream() {
     }
 
     fun number(value: Double) {
+        if (!value.isFinite()) throw WireError("a number is not finite")
         val bits = value.toRawBits()
         for (shift in 0 until Long.SIZE_BITS step Byte.SIZE_BITS) byte((bits ushr shift).toInt())
     }

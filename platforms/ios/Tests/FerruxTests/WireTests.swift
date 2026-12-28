@@ -104,6 +104,15 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(props.chosen, [0, Int(UInt32.max)])
     }
 
+    func testAnEventRefusesANonFiniteNumber() {
+        for number in [Double.nan, .infinity, -.infinity] {
+            XCTAssertThrowsError(try Event.slid(1, number).bytes, "slid \(number)")
+            XCTAssertThrowsError(try Event.spanned(1, number, 1).bytes, "spanned \(number)")
+            XCTAssertThrowsError(try Event.reported(1, 0, [.number(number)]).bytes, "number \(number)")
+            XCTAssertThrowsError(try Event.reported(1, 0, [.numbers([number])]).bytes, "numbers \(number)")
+        }
+    }
+
     private func assertRejected(_ op: [UInt8], _ message: String) {
         XCTAssertThrowsError(try decode(batchBytes([op])), message)
     }
