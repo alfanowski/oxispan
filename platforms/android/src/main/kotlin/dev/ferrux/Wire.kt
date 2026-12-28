@@ -147,7 +147,7 @@ private class Reader(private val bytes: ByteArray) {
             PropKey.Playing -> saying(false) { copy(playing = it) }
             PropKey.Coordinate -> saying<Coordinate?>(null) { copy(coordinate = it) }
             PropKey.Drawing -> saying<DrawingData?>(null) { copy(drawing = it) }
-            // A mirror, a row or a pin can stop saying these; the core never clears them.
+            // A mirror, a row or a pin never drops these; the core never clears them.
             PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
             PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
             PropKey.Data -> refuse("property ${key.name} cannot be cleared")
