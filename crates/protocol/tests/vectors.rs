@@ -157,16 +157,60 @@ fn request_specimen(tag: RequestTag) -> Request {
     }
 }
 
+/// The other side of what a request or an answer may leave out, and its largest number.
+fn other_requests() -> Vec<Request> {
+    vec![
+        Request::Share {
+            text: None,
+            address: Some(text("https://share.example")),
+            files: Vec::new(),
+        },
+        Request::PickMedia { limit: u32::MAX },
+        Request::PickFile { multiple: false },
+        Request::ComposeMail {
+            to: Vec::new(),
+            subject: None,
+            body: Some(text("mail body")),
+        },
+        Request::ComposeMessage {
+            to: Vec::new(),
+            body: None,
+        },
+        Request::AddEvent {
+            title: text("event title"),
+            start: at(2026, 12, 31, 23, 59),
+            end: at(2027, 1, 1, 0, 0),
+            notes: None,
+        },
+    ]
+}
+
 fn answer_specimens(tag: AnswerTag) -> Vec<Answer> {
     match tag {
         AnswerTag::Nothing => vec![Answer::Nothing],
-        AnswerTag::Files => vec![Answer::Files(vec![
-            file("first answer"),
-            file("second answer"),
-        ])],
-        AnswerTag::Contact => vec![Answer::Contact(contact())],
+        AnswerTag::Files => vec![
+            Answer::Files(vec![file("first answer"), file("second answer")]),
+            Answer::Files(Vec::new()),
+        ],
+        AnswerTag::Contact => vec![
+            Answer::Contact(contact()),
+            Answer::Contact(Contact {
+                phone_numbers: Vec::new(),
+                addresses: Vec::new(),
+                ..contact()
+            }),
+        ],
         AnswerTag::Place => vec![Answer::Place(place())],
-        AnswerTag::Credential => vec![Answer::Credential(credential())],
+        AnswerTag::Credential => vec![
+            Answer::Credential(credential()),
+            Answer::Credential(Credential {
+                identifier: text("credential identifier"),
+                name: None,
+                email: Some(text("someone@mail.example")),
+                token: None,
+                code: None,
+            }),
+        ],
         AnswerTag::Cancelled => vec![Answer::Cancelled],
         AnswerTag::Refused => Refusal::ALL
             .iter()
@@ -185,7 +229,7 @@ fn event_specimens(tag: EventTag) -> Vec<Event> {
             text: text("edited text"),
             revision: (1 << 63) + 5,
         }],
-        EventTag::Toggled => vec![Event::Toggled { id, on: true }],
+        EventTag::Toggled => [true, false].map(|on| Event::Toggled { id, on }).to_vec(),
         EventTag::Left => vec![Event::Left { id }],
         EventTag::Selected => vec![Event::Selected {
             id,
@@ -212,10 +256,16 @@ fn event_specimens(tag: EventTag) -> Vec<Event> {
             from: day(2026, 12, 31),
             to: day(2027, 1, 9),
         }],
-        EventTag::Chosen => vec![Event::Chosen {
-            id,
-            indexes: vec![2, 300, 0x8000_0004],
-        }],
+        EventTag::Chosen => vec![
+            Event::Chosen {
+                id,
+                indexes: vec![2, 300, 0x8000_0004],
+            },
+            Event::Chosen {
+                id,
+                indexes: Vec::new(),
+            },
+        ],
         EventTag::TokensEdited => vec![Event::TokensEdited {
             id,
             tokens: vec![text("token first"), text("token second")],
@@ -238,7 +288,9 @@ fn event_specimens(tag: EventTag) -> Vec<Event> {
             id,
             address: text("https://navigated.example"),
         }],
-        EventTag::Played => vec![Event::Played { id, playing: true }],
+        EventTag::Played => [true, false]
+            .map(|playing| Event::Played { id, playing })
+            .to_vec(),
         EventTag::Drawn => vec![Event::Drawn {
             id,
             drawing: vec![4, 5, 6, 8],
@@ -312,6 +364,7 @@ fn prop_specimens(key: PropKey) -> Vec<Prop> {
         PropKey::Request => RequestTag::ALL
             .iter()
             .map(|&tag| Prop::Request(request_specimen(tag)))
+            .chain(other_requests().into_iter().map(Prop::Request))
             .collect(),
         PropKey::Component => vec![Prop::Component(text("component name"))],
         PropKey::Data => vec![
@@ -998,6 +1051,16 @@ fn tag_refusals() -> Vec<(&'static str, Vec<u8>)> {
         ("UnknownTag", vec![WIRE_VERSION, 30, 7, 200]),
         ("UnknownTag", vec![WIRE_VERSION, 30, 7, 6, 200]),
         ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 91, 200]),
+        // Whole but for a flag that is neither no nor yes. A share is written twice, whole whichever the flag is taken for.
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 91, 0, 2]),
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 50, 4, 2]),
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 50, 0, 2, 0, 0]),
+        (
+            "UnknownTag",
+            vec![WIRE_VERSION, 1, 1, 1, 1, 50, 0, 2, 0, 0, 0],
+        ),
+        // Both bytes of a drawing, and not its revision.
+        ("Truncated", vec![WIRE_VERSION, 1, 1, 1, 1, 75, 2, 0, 1]),
     ];
     let mut zero_limit = Raw::new();
     zero_limit
@@ -1117,6 +1180,10 @@ fn edge_refusals() -> Vec<(&'static str, Vec<u8>)> {
     ] {
         cases.push(("UnknownTag", set(key, &[2])));
     }
+    // The ends of a range are as wrong as the flag: the flag is read first.
+    let mut range = [0; 17];
+    range[16] = 2;
+    cases.push(("UnknownTag", set(PropKey::Range, &range)));
     for (year, month, day) in [
         (2100, 2, 29),
         (2026, 0, 1),
@@ -1133,6 +1200,10 @@ fn edge_refusals() -> Vec<(&'static str, Vec<u8>)> {
         cases.push(("Moment", raw.done()));
     }
     cases.push(("Moment", set(PropKey::Moment, &[1, 23, 60])));
+    // Seventeen lists, the innermost with nothing in it: too deep even so.
+    let mut lists = [4, 1].repeat(16);
+    lists.extend([4, 0]);
+    cases.push(("Depth", set(PropKey::Data, &lists)));
     for key in PropKey::ALL.iter().filter(|key| !key.clearable()) {
         cases.push(("UnknownTag", vec![WIRE_VERSION, 1, 1, 2, 1, key.tag()]));
     }

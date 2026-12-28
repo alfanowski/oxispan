@@ -27,7 +27,7 @@ class TreeTest {
     fun aNodeKeepsItsIdentityWhenItMovesOrChanges() {
         apply(create(1), create(2), place(1), place(2, after = 1))
         val node = tree.root.children.first()
-        apply(place(1, after = 2), Op.Set(1) { it.copy(title = "Packing") })
+        apply(place(1, after = 2), Op.Set(1, Prop.Title("Packing")))
         assertSame(node, tree.root.children.last())
         assertEquals("Packing", node.props.title)
     }
@@ -39,7 +39,7 @@ class TreeTest {
         apply(Op.Remove(1))
         // It can still be drawn while it leaves, but nobody can speak of it.
         assertEquals(listOf(2), page.children.map(Node::id))
-        assertThrows(IllegalStateException::class.java) { apply(Op.Set(2) { it }) }
+        assertThrows(IllegalStateException::class.java) { apply(Op.Set(2, Prop.Title("Missing"))) }
     }
 
     @Test

@@ -19,15 +19,119 @@ private const val DEEPEST = 16
 /** A number of 32 bits without a sign, kept in an [Int] because Compose can save that as a key. */
 internal typealias NodeId = Int
 
-private typealias Change = (Props) -> Props
-
 /** One change to the tree. See docs/spec/protocol.md. */
 internal sealed interface Op {
     class Create(val id: NodeId, val kind: Kind, var props: Props = Props()) : Op
-    class Set(val id: NodeId, val change: (Props) -> Props) : Op
+    class Set(val id: NodeId, val prop: Prop) : Op
+    class Clear(val id: NodeId, val key: PropKey) : Op
     class Write(val id: NodeId, val text: String, val revision: ULong) : Op
     class Place(val parent: NodeId, val child: NodeId, val after: NodeId?) : Op
     class Remove(val id: NodeId) : Op
+}
+
+/** A property as it crosses the wire, before it is folded into a node. */
+internal sealed interface Prop {
+    fun applyTo(props: Props): Props
+
+    class Title(val text: String) : Prop {
+        override fun applyTo(props: Props) = props.copy(title = text)
+    }
+    class Detail(val text: String) : Prop {
+        override fun applyTo(props: Props) = props.copy(detail = text)
+    }
+    class Symbol(val symbol: dev.ferrux.Symbol) : Prop {
+        override fun applyTo(props: Props) = props.copy(symbol = symbol)
+    }
+    class Role(val role: dev.ferrux.Role) : Prop {
+        override fun applyTo(props: Props) = props.copy(role = role)
+    }
+    class Enabled(val enabled: Boolean) : Prop {
+        override fun applyTo(props: Props) = props.copy(enabled = enabled)
+    }
+    class Opens(val opens: Boolean) : Prop {
+        override fun applyTo(props: Props) = props.copy(opens = opens)
+    }
+    class Purpose(val purpose: dev.ferrux.Purpose) : Prop {
+        override fun applyTo(props: Props) = props.copy(purpose = purpose)
+    }
+    class On(val on: Boolean) : Prop {
+        override fun applyTo(props: Props) = props.copy(on = on)
+    }
+    class Options(val options: List<String>) : Prop {
+        override fun applyTo(props: Props) = props.copy(options = options)
+    }
+    class Selected(val index: Long) : Prop {
+        override fun applyTo(props: Props) = props.copy(selected = index)
+    }
+    class Moment(val moment: dev.ferrux.Moment) : Prop {
+        override fun applyTo(props: Props) = props.copy(moment = moment)
+    }
+    class Range(val range: ClosedFloatingPointRange<Double>, val step: Double?) : Prop {
+        override fun applyTo(props: Props) = props.copy(range = range, step = step)
+    }
+    class Amount(val amount: Double) : Prop {
+        override fun applyTo(props: Props) = props.copy(amount = amount)
+    }
+    class Source(val source: dev.ferrux.Source) : Prop {
+        override fun applyTo(props: Props) = props.copy(source = source)
+    }
+    class Badge(val count: Long) : Prop {
+        override fun applyTo(props: Props) = props.copy(badge = count)
+    }
+    class Refreshing(val refreshing: Boolean) : Prop {
+        override fun applyTo(props: Props) = props.copy(refreshing = refreshing)
+    }
+    class Tip(val text: String) : Prop {
+        override fun applyTo(props: Props) = props.copy(tip = text)
+    }
+    class Span(val span: ClosedFloatingPointRange<Double>) : Prop {
+        override fun applyTo(props: Props) = props.copy(span = span)
+    }
+    class Period(val period: dev.ferrux.Period) : Prop {
+        override fun applyTo(props: Props) = props.copy(period = period)
+    }
+    class Marked(val days: List<LocalDate>) : Prop {
+        override fun applyTo(props: Props) = props.copy(marked = days)
+    }
+    class Color(val color: Rgb) : Prop {
+        override fun applyTo(props: Props) = props.copy(color = color)
+    }
+    class Font(val family: String) : Prop {
+        override fun applyTo(props: Props) = props.copy(font = family)
+    }
+    class Chosen(val indexes: List<Long>) : Prop {
+        override fun applyTo(props: Props) = props.copy(chosen = indexes)
+    }
+    class Tokens(val tokens: List<String>) : Prop {
+        override fun applyTo(props: Props) = props.copy(tokens = tokens)
+    }
+    class Request(val request: AskRequest) : Prop {
+        override fun applyTo(props: Props) = props.copy(request = request)
+    }
+    class Address(val address: String) : Prop {
+        override fun applyTo(props: Props) = props.copy(address = address)
+    }
+    class Hosts(val hosts: List<String>) : Prop {
+        override fun applyTo(props: Props) = props.copy(hosts = hosts)
+    }
+    class Persistent(val persistent: Boolean) : Prop {
+        override fun applyTo(props: Props) = props.copy(persistent = persistent)
+    }
+    class Playing(val playing: Boolean) : Prop {
+        override fun applyTo(props: Props) = props.copy(playing = playing)
+    }
+    class Coordinate(val coordinate: dev.ferrux.Coordinate) : Prop {
+        override fun applyTo(props: Props) = props.copy(coordinate = coordinate)
+    }
+    class Drawing(val drawing: DrawingData) : Prop {
+        override fun applyTo(props: Props) = props.copy(drawing = drawing)
+    }
+    class Component(val name: String) : Prop {
+        override fun applyTo(props: Props) = props.copy(component = name)
+    }
+    class Data(val value: WireValue) : Prop {
+        override fun applyTo(props: Props) = props.copy(data = value)
+    }
 }
 
 internal class Batch(val sequence: ULong, val ops: List<Op>) {
@@ -60,7 +164,7 @@ private class Reader(private val bytes: ByteArray) {
         when (val tag = byte()) {
             0 -> ops += Op.Create(id(), Kind.of(byte())).also { created[it.id] = it }
             1 -> set(id())
-            2 -> say(id(), clear())
+            2 -> clear(id())
             3 -> ops += Op.Place(id(), id(), id().takeIf { it != 0 })
             4 -> ops += Op.Remove(id())
             else -> refuse("unknown op $tag")
@@ -73,88 +177,59 @@ private class Reader(private val bytes: ByteArray) {
     }
 
     private fun set(id: NodeId) {
-        val change: Change = when (propertyKey()) {
-            PropKey.Title -> saying(text()) { copy(title = it) }
-            PropKey.Detail -> saying(text()) { copy(detail = it) }
-            PropKey.Symbol -> saying(member(Symbol.entries)) { copy(symbol = it) }
-            PropKey.Role -> saying(member(Role.entries)) { copy(role = it) }
-            PropKey.Enabled -> saying(flag()) { copy(enabled = it) }
-            PropKey.Opens -> saying(flag()) { copy(opens = it) }
-            PropKey.Purpose -> saying(member(Purpose.entries)) { copy(purpose = it) }
-            PropKey.Text -> {
-                ops += Op.Write(id, text(), varint())
-                return
-            }
-            PropKey.On -> saying(flag()) { copy(on = it) }
-            PropKey.Options -> saying(texts()) { copy(options = it) }
-            PropKey.Selected -> saying(cardinal()) { copy(selected = it) }
-            PropKey.Moment -> saying(moment()) { copy(moment = it) }
-            PropKey.Range -> saying(range() to step()) { (range, step) -> copy(range = range, step = step) }
-            PropKey.Amount -> saying(number()) { copy(amount = it) }
-            PropKey.Source -> saying(source()) { copy(source = it) }
-            PropKey.Badge -> saying(cardinal()) { copy(badge = it) }
-            PropKey.Refreshing -> saying(flag()) { copy(refreshing = it) }
-            PropKey.Tip -> saying(text()) { copy(tip = it) }
-            PropKey.Span -> saying(span()) { copy(span = it) }
-            PropKey.Period -> saying(period()) { copy(period = it) }
-            PropKey.Marked -> saying(dates()) { copy(marked = it) }
-            PropKey.Color -> saying(rgb()) { copy(color = it) }
-            PropKey.Font -> saying(text()) { copy(font = it) }
-            PropKey.Chosen -> saying(indexes()) { copy(chosen = it) }
-            PropKey.Tokens -> saying(texts()) { copy(tokens = it) }
-            PropKey.Request -> saying(request()) { copy(request = it) }
-            PropKey.Address -> saying(text()) { copy(address = it) }
-            PropKey.Hosts -> saying(texts()) { copy(hosts = it) }
-            PropKey.Persistent -> saying(flag()) { copy(persistent = it) }
-            PropKey.Playing -> saying(flag()) { copy(playing = it) }
-            PropKey.Coordinate -> saying(coordinate()) { copy(coordinate = it) }
-            PropKey.Drawing -> saying(drawing()) { copy(drawing = it) }
-            PropKey.Component -> saying(text()) { copy(component = it) }
-            PropKey.Data -> saying(value()) { copy(data = it) }
-        }
-        say(id, change)
-    }
-
-    private fun say(id: NodeId, change: Change) {
-        val new = created[id]
-        if (new == null) ops += Op.Set(id, change) else new.props = change(new.props)
-    }
-
-    /** Back to what the property says before it is set. Of the others, the core never lets go. */
-    private fun clear(): Change {
         val key = propertyKey()
-        return when (key) {
-            PropKey.Detail -> saying(null) { copy(detail = null) }
-            PropKey.Symbol -> saying(null) { copy(symbol = null) }
-            PropKey.Opens -> saying(false) { copy(opens = it) }
-            PropKey.Selected -> saying(null) { copy(selected = null) }
-            PropKey.Amount -> saying(Props().amount) { copy(amount = it) }
-            PropKey.Source -> saying<Source?>(null) { copy(source = it) }
-            PropKey.Badge -> saying(Props().badge) { copy(badge = it) }
-            PropKey.Refreshing -> saying<Boolean?>(null) { copy(refreshing = it) }
-            PropKey.Tip -> saying(null) { copy(tip = null) }
-            PropKey.Span -> saying(null) { copy(span = null) }
-            PropKey.Period -> saying(null) { copy(period = null) }
-            PropKey.Marked -> saying<List<LocalDate>>(emptyList()) { copy(marked = it) }
-            PropKey.Color -> saying(null) { copy(color = null) }
-            PropKey.Font -> saying("") { copy(font = it) }
-            PropKey.Chosen -> saying<List<Long>>(emptyList()) { copy(chosen = it) }
-            PropKey.Tokens -> saying<List<String>>(emptyList()) { copy(tokens = it) }
-            PropKey.Request -> saying(null) { copy(request = it) }
-            PropKey.Address -> saying<String?>(null) { copy(address = it) }
-            PropKey.Hosts -> saying<List<String>>(emptyList()) { copy(hosts = it) }
-            PropKey.Persistent -> saying(false) { copy(persistent = it) }
-            PropKey.Playing -> saying(false) { copy(playing = it) }
-            PropKey.Coordinate -> saying<Coordinate?>(null) { copy(coordinate = it) }
-            PropKey.Drawing -> saying<DrawingData?>(null) { copy(drawing = it) }
-            // A mirror, a row or a pin never drops these; the core never clears them.
-            PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
-            PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
-            PropKey.Data -> refuse("property ${key.name} cannot be cleared")
+        if (key == PropKey.Text) {
+            ops += Op.Write(id, text(), varint())
+            return
         }
+        val prop = prop(key)
+        val new = created[id]
+        if (new == null) ops += Op.Set(id, prop) else new.props = prop.applyTo(new.props)
     }
 
-    private fun <T> saying(value: T, change: Props.(T) -> Props): Change = { it.change(value) }
+    private fun prop(key: PropKey): Prop = when (key) {
+        PropKey.Title -> Prop.Title(text())
+        PropKey.Detail -> Prop.Detail(text())
+        PropKey.Symbol -> Prop.Symbol(member(Symbol.entries))
+        PropKey.Role -> Prop.Role(member(Role.entries))
+        PropKey.Enabled -> Prop.Enabled(flag())
+        PropKey.Opens -> Prop.Opens(flag())
+        PropKey.Purpose -> Prop.Purpose(member(Purpose.entries))
+        PropKey.On -> Prop.On(flag())
+        PropKey.Options -> Prop.Options(texts())
+        PropKey.Selected -> Prop.Selected(cardinal())
+        PropKey.Moment -> Prop.Moment(moment())
+        PropKey.Range -> Prop.Range(range(), step())
+        PropKey.Amount -> Prop.Amount(number())
+        PropKey.Source -> Prop.Source(source())
+        PropKey.Badge -> Prop.Badge(cardinal())
+        PropKey.Refreshing -> Prop.Refreshing(flag())
+        PropKey.Tip -> Prop.Tip(text())
+        PropKey.Span -> Prop.Span(span())
+        PropKey.Period -> Prop.Period(period())
+        PropKey.Marked -> Prop.Marked(dates())
+        PropKey.Color -> Prop.Color(rgb())
+        PropKey.Font -> Prop.Font(text())
+        PropKey.Chosen -> Prop.Chosen(indexes())
+        PropKey.Tokens -> Prop.Tokens(texts())
+        PropKey.Request -> Prop.Request(request())
+        PropKey.Address -> Prop.Address(text())
+        PropKey.Hosts -> Prop.Hosts(texts())
+        PropKey.Persistent -> Prop.Persistent(flag())
+        PropKey.Playing -> Prop.Playing(flag())
+        PropKey.Coordinate -> Prop.Coordinate(coordinate())
+        PropKey.Drawing -> Prop.Drawing(drawing())
+        PropKey.Component -> Prop.Component(text())
+        PropKey.Data -> Prop.Data(value())
+        PropKey.Text -> error("text is written, not set")
+    }
+
+    private fun clear(id: NodeId) {
+        val key = propertyKey()
+        if (!key.clearable) refuse("property ${key.name} cannot be cleared")
+        val new = created[id]
+        if (new == null) ops += Op.Clear(id, key) else new.props = key.cleared(new.props)
+    }
 
     private fun byte(): Int {
         if (position == bytes.size) refuse("the batch is cut short")
@@ -168,7 +243,10 @@ private class Reader(private val bytes: ByteArray) {
             val bits = (byte and 0x7f).toULong()
             if (((bits shl shift) shr shift) != bits) break
             value = value or (bits shl shift)
-            if (byte < 0x80) return value
+            if (byte < 0x80) {
+                if (byte == 0 && shift != 0) refuse("an integer is written in more bytes than it needs")
+                return value
+            }
         }
         refuse("an integer is out of range")
     }
@@ -340,16 +418,16 @@ private class Reader(private val bytes: ByteArray) {
     }
 
     /** The bytes choose how deep this goes, so it has an end of its own. */
-    private fun value(depth: Int = 0): WireValue {
-        if (depth > DEEPEST) refuse("a value is too deep")
-        return when (val tag = byte()) {
-            0 -> WireValue.Flag(flag())
-            1 -> WireValue.Number(number())
-            2 -> WireValue.Text(text())
-            3 -> WireValue.Packed(numbers())
-            4 -> WireValue.Many(buildList { repeat(length()) { add(value(depth + 1)) } })
-            else -> refuse("unknown value $tag")
+    private fun value(depth: Int = 0): WireValue = when (val tag = byte()) {
+        0 -> WireValue.Flag(flag())
+        1 -> WireValue.Number(number())
+        2 -> WireValue.Text(text())
+        3 -> WireValue.Packed(numbers())
+        4 -> {
+            if (depth >= DEEPEST) refuse("a value is too deep")
+            WireValue.Many(buildList { repeat(length()) { add(value(depth + 1)) } })
         }
+        else -> refuse("unknown value $tag")
     }
 
     /** Many numbers at once: a line can have more of them than the screen has pixels. */
@@ -368,7 +446,7 @@ private class Reader(private val bytes: ByteArray) {
 }
 
 /** What the user did. */
-internal sealed class Event(private val tag: Int, private val id: NodeId) {
+internal sealed class Event(private val tag: Int, val id: NodeId) {
     protected open fun Writer.content() = Unit
 
     fun bytes(): ByteArray = Writer().run {
@@ -381,20 +459,20 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
 
     class Activated(id: NodeId) : Event(0, id)
 
-    class TextEdited(id: NodeId, private val text: String, private val revision: ULong) : Event(1, id) {
+    class TextEdited(id: NodeId, val text: String, val revision: ULong) : Event(1, id) {
         override fun Writer.content() {
             this.text(text)
             varint(revision)
         }
     }
 
-    class Toggled(id: NodeId, private val on: Boolean) : Event(2, id) {
+    class Toggled(id: NodeId, val on: Boolean) : Event(2, id) {
         override fun Writer.content() = byte(if (on) 1 else 0)
     }
 
     class Left(id: NodeId) : Event(3, id)
 
-    class Selected(id: NodeId, private val index: Long) : Event(4, id) {
+    class Selected(id: NodeId, val index: Long) : Event(4, id) {
         init {
             require(index in 0L..0xffff_ffffL) { "an index is out of range" }
         }
@@ -402,7 +480,7 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         override fun Writer.content() = varint(index.toULong())
     }
 
-    class Picked(id: NodeId, private val moment: Moment) : Event(5, id) {
+    class Picked(id: NodeId, val moment: Moment) : Event(5, id) {
         override fun Writer.content() = when (moment) {
             is Moment.Day -> {
                 byte(0)
@@ -416,27 +494,27 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         }
     }
 
-    class Slid(id: NodeId, private val amount: Double) : Event(6, id) {
+    class Slid(id: NodeId, val amount: Double) : Event(6, id) {
         override fun Writer.content() = number(amount)
     }
 
     class Refreshed(id: NodeId) : Event(7, id)
 
-    class Spanned(id: NodeId, private val from: Double, private val to: Double) : Event(8, id) {
+    class Spanned(id: NodeId, val from: Double, val to: Double) : Event(8, id) {
         override fun Writer.content() {
             number(from)
             number(to)
         }
     }
 
-    class PeriodPicked(id: NodeId, private val from: LocalDate, private val to: LocalDate) : Event(9, id) {
+    class PeriodPicked(id: NodeId, val from: LocalDate, val to: LocalDate) : Event(9, id) {
         override fun Writer.content() {
             date(from)
             date(to)
         }
     }
 
-    class Chosen(id: NodeId, private val indexes: List<Long>) : Event(10, id) {
+    class Chosen(id: NodeId, val indexes: List<Long>) : Event(10, id) {
         init {
             require(indexes.all { it in 0L..0xffff_ffffL }) { "an index is out of range" }
         }
@@ -447,14 +525,14 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         }
     }
 
-    class TokensEdited(id: NodeId, private val tokens: List<String>) : Event(11, id) {
+    class TokensEdited(id: NodeId, val tokens: List<String>) : Event(11, id) {
         override fun Writer.content() {
             varint(tokens.size.toULong())
             for (token in tokens) text(token)
         }
     }
 
-    class ColorPicked(id: NodeId, private val color: Rgb) : Event(12, id) {
+    class ColorPicked(id: NodeId, val color: Rgb) : Event(12, id) {
         override fun Writer.content() {
             byte(color.red)
             byte(color.green)
@@ -462,28 +540,36 @@ internal sealed class Event(private val tag: Int, private val id: NodeId) {
         }
     }
 
-    class FontPicked(id: NodeId, private val family: String) : Event(13, id) {
+    class FontPicked(id: NodeId, val family: String) : Event(13, id) {
         override fun Writer.content() = text(family)
     }
 
-    class Pasted(id: NodeId, private val text: String) : Event(14, id) {
+    class Pasted(id: NodeId, val text: String) : Event(14, id) {
         override fun Writer.content() = this.text(text)
     }
 
-    class Navigated(id: NodeId, private val address: String) : Event(45, id) {
+    class Navigated(id: NodeId, val address: String) : Event(45, id) {
         override fun Writer.content() = text(address)
     }
 
-    class Played(id: NodeId, private val playing: Boolean) : Event(46, id) {
+    class Played(id: NodeId, val playing: Boolean) : Event(46, id) {
         override fun Writer.content() = byte(if (playing) 1 else 0)
     }
 
-    class Answered(id: NodeId, private val answer: AskAnswer) : Event(30, id) {
+    class Answered(id: NodeId, val answer: AskAnswer) : Event(30, id) {
         override fun Writer.content() = askAnswer(answer)
     }
 
+    class Drawn(id: NodeId, val drawing: ByteArray, val revision: ULong) : Event(47, id) {
+        override fun Writer.content() {
+            varint(drawing.size.toULong())
+            write(drawing, 0, drawing.size)
+            varint(revision)
+        }
+    }
+
     /** What a custom component has to tell. */
-    class Reported(id: NodeId, private val event: Int, private val values: List<WireValue>) : Event(60, id) {
+    class Reported(id: NodeId, val event: Int, val values: List<WireValue>) : Event(60, id) {
         override fun Writer.content() {
             byte(event)
             this.values(values)

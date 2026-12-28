@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 
@@ -53,7 +55,7 @@ private fun Tabs(tabs: Node, renderer: Renderer) {
                     selected = index == open,
                     onClick = { select(index) },
                     icon = { stack.props.symbol?.let { SymbolIcon(it) } },
-                    label = { Text(stack.props.title) },
+                    label = { TabLabel(stack.props) },
                     badge = if (stack.props.badge > 0) {
                         { CountBadge(stack.props.badge) }
                     } else {
@@ -66,6 +68,13 @@ private fun Tabs(tabs: Node, renderer: Renderer) {
         val stack = stacks[open]
         places.SaveableStateProvider(stack.id) { Stack(stack, renderer) }
     }
+}
+
+/** The name of a destination. Beside a label Material silences the icon and the badge on it, so the label says the count. */
+@Composable
+private fun TabLabel(props: Props) {
+    val spoken = "${props.title}, ${props.badge}"
+    Text(props.title, if (props.badge > 0) Modifier.semantics { contentDescription = spoken } else Modifier)
 }
 
 /** `Stack`: pages on top of each other, with the system's predictive back between them. */

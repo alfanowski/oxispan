@@ -92,7 +92,7 @@ final class Tree {
                 let node = Node(id: id, kind: kind)
                 node.renderer = renderer
                 nodes[id] = node
-            case .set(let id, let change):
+            case .set(let id, _, let change), .clear(let id, _, let change):
                 change(&node(id).props)
                 said.insert(id)
             case .write(let id, let text, let revision):
