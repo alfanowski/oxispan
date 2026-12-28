@@ -25,6 +25,8 @@ package struct WebNavigationRule: Equatable {
     private var addressHost: String?
     /// The hosts the address load reached through redirects.
     private var joined: Set<String> = []
+    /// The host the address load reached most recently, joined when it settles.
+    private var reached: String?
     private var loadingAddress = false
 
     package init(address: URL?, hosts: [String]) {
@@ -46,17 +48,21 @@ package struct WebNavigationRule: Equatable {
     package mutating func setAddress(_ address: URL?) {
         addressHost = address?.host?.lowercased()
         joined.removeAll()
+        reached = nil
     }
 
     /// The app's own address starts loading: its main frame may follow any
-    /// http(s) redirect, and the host it reaches joins the inside ones.
+    /// http(s) redirect, and the host where it ends joins the inside ones.
     package mutating func loadAddress() {
         loadingAddress = true
+        reached = nil
     }
 
-    /// The address load has finished or failed.
+    /// The address load has finished or failed; only the host where it ended joins.
     package mutating func settle() {
         loadingAddress = false
+        if let reached { joined.insert(reached) }
+        reached = nil
     }
 
     private func contains(_ host: String) -> Bool {
@@ -69,9 +75,9 @@ package struct WebNavigationRule: Equatable {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return .cancel
         }
-        guard let host = url.host?.lowercased() else { return .cancel }
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return .cancel }
         if loadingAddress, frame == .main, !isLink {
-            joined.insert(host)
+            reached = host
             return .allow
         }
         if contains(host) { return frame == .newWindow ? .loadInMainFrame : .allow }

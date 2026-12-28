@@ -217,6 +217,19 @@ final class NavigationRuleTests: XCTestCase {
                 ]
             ),
             (
+                "an intermediate redirect host does not stay inside",
+                "https://example.com",
+                [],
+                [
+                    .begin,
+                    .decide("https://hop.example/", isLink: false, .allow),
+                    .decide("https://final.example/", isLink: false, .allow),
+                    .settle,
+                    .decide("https://hop.example/next", isLink: true, .openInBrowser),
+                    .decide("https://final.example/next", isLink: true, .allow),
+                ]
+            ),
+            (
                 "an outside link followed during the address load opens in the browser",
                 "https://example.com",
                 [],
