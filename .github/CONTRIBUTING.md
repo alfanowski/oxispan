@@ -1,7 +1,8 @@
 # Contributing
 
-Ferrux is at the design stage. Right now, a good argument against a
-[decision](../docs/decisions/README.md) is worth more than a feature.
+Ferrux is young: the core works, and the renderers have still to prove themselves on a phone.
+Right now a bug seen on a real device, or a good argument against a
+[decision](../docs/decisions/README.md), is worth more than a feature.
 
 ## Before writing code
 
@@ -22,7 +23,8 @@ tools/check   # formatting, lints, tests, documentation: the same as CI
 
 - One idea per file, and the shortest code that is still clear.
 - No dependencies, unless the pull request says what they save and what they cost.
-- No `unsafe` outside the future FFI crate.
+- No `unsafe` outside `crates/ffi`.
+- Only the system's own components. Nothing is drawn to look like one.
 - Comments say why. The code says what.
 - A test describes a behaviour in its name, and fails without the change it came with.
 - A performance claim comes with the measurement and the way to repeat it.
@@ -48,5 +50,9 @@ tools/check   # formatting, lints, tests, documentation: the same as CI
 
 Work on a branch and open a pull request. Commits follow
 [Conventional Commits](https://www.conventionalcommits.org/): `feat(ui): add Sheet`.
+
+`main` takes only pull requests, up to date with it and green. They are merged with a merge
+commit, so each commit should stand on its own. A new dependency must also pass
+[`deny.toml`](../deny.toml): its licence, its source, and no known hole.
 
 By contributing you agree to the [license terms](../README.md#license).
