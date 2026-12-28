@@ -172,6 +172,42 @@ class WireTest {
     }
 
     @Test
+    fun setsEveryPropertyKey() {
+        var props = Props()
+        for (key in PropKey.entries) {
+            val op = readOp(1, 1, key.tag, *payload(key))
+            if (key == PropKey.Text) {
+                val write = op as Op.Write
+                assertEquals("typed", write.text)
+                assertEquals(5L, write.revision)
+            } else {
+                props = (op as Op.Set).change(props)
+            }
+        }
+        assertEquals(fullProps(), props)
+    }
+
+    @Test
+    fun clearsEveryPropertyKeyOrRefusesOneTheCoreNeverClears() {
+        val full = fullProps()
+        for (key in PropKey.entries) {
+            val bytes = bytes(1, 1, 1, 2, 1, key.tag)
+            if (key in neverCleared) {
+                refuses(bytes)
+                continue
+            }
+            val op = Batch.read(bytes).ops.single() as Op.Set
+            assertEquals("$key", cleared(full, key), op.change(full))
+        }
+    }
+
+    @Test
+    fun clearingASourceTakesThePictureAway() {
+        val op = readOp(2, 1, PropKey.Source.tag) as Op.Set
+        assertNull(op.change(Props(source = Source.Url("https://example.com/a.png"))).source)
+    }
+
+    @Test
     fun refreshingSaysWhetherACollectionCanBeRefreshed() {
         val absent = Batch.read(bytes(1, 1, 1, 0, 1, 6)).ops.single() as Op.Create
         assertNull(absent.props.refreshing)
@@ -190,6 +226,7 @@ class WireTest {
         refuses(bytes(2, 1, 0)) // Another version.
         refuses(bytes(1, 1, 1, 9)) // An op.
         refuses(bytes(1, 1, 1, 1, 1, 99)) // A property.
+        refuses(bytes(1, 1, 1, 2, 1, 99)) // A property to clear.
         refuses(bytes(1, 1, 1, 2, 1, 0)) // A title taken away.
         refuses(bytes(1, 1, 1, 1, 1, 4, 2)) // A flag that is neither.
         refuses(bytes(1, 1, 1, 1, 1, 3, 9)) // A role.
@@ -246,6 +283,136 @@ class WireTest {
         writes(Event.Played(7, false), 1, 46, 7, 0)
         writes(Event.Reported(1, 2, listOf(value)), 1, 60, 1, 2, 1, *packed)
     }
+
+    private val neverCleared = setOf(
+        PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
+        PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
+        PropKey.Data,
+    )
+
+    private fun fullProps() = Props(
+        title = "Title",
+        detail = "Detail",
+        symbol = Symbol.Favorite,
+        role = Role.Destructive,
+        enabled = false,
+        opens = true,
+        purpose = Purpose.Email,
+        on = true,
+        options = listOf("One", "Two"),
+        selected = 1,
+        moment = Moment.Day(LocalDate.of(2028, 2, 29)),
+        range = -1.0..2.0,
+        step = 0.5,
+        amount = 0.5,
+        source = Source.Url("https://example.com/a.png"),
+        badge = 7L,
+        refreshing = true,
+        tip = "Tip",
+        span = -0.5..0.5,
+        period = Period(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
+        marked = listOf(LocalDate.of(2026, 12, 31)),
+        color = Rgb(0, 128, 255),
+        font = "Georgia",
+        chosen = listOf(0, 2),
+        tokens = listOf("draft", "è"),
+        address = "https://example.com/notes",
+        hosts = listOf("example.com"),
+        persistent = true,
+        playing = true,
+        coordinate = Coordinate(45.0703, 7.6869),
+        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7),
+        request = AskRequest.CurrentLocation,
+        component = "SeatingPlan",
+        data = WireValue.Many(listOf(WireValue.Flag(true), WireValue.Text("a"))),
+    )
+
+    private fun payload(key: PropKey): IntArray = when (key) {
+        PropKey.Title -> text("Title")
+        PropKey.Detail -> text("Detail")
+        PropKey.Symbol -> intArrayOf(Symbol.Favorite.ordinal)
+        PropKey.Role -> intArrayOf(Role.Destructive.ordinal)
+        PropKey.Enabled -> intArrayOf(0)
+        PropKey.Opens -> intArrayOf(1)
+        PropKey.Purpose -> intArrayOf(Purpose.Email.ordinal)
+        PropKey.Text -> text("typed") + varint(5)
+        PropKey.On -> intArrayOf(1)
+        PropKey.Options -> varint(2) + text("One") + text("Two")
+        PropKey.Selected -> varint(1)
+        PropKey.Moment -> intArrayOf(0) + date(2028, 2, 29)
+        PropKey.Range -> double(-1.0) + double(2.0) + intArrayOf(1) + double(0.5)
+        PropKey.Amount -> double(0.5)
+        PropKey.Source -> intArrayOf(1) + text("https://example.com/a.png")
+        PropKey.Badge -> varint(7)
+        PropKey.Refreshing -> intArrayOf(1)
+        PropKey.Tip -> text("Tip")
+        PropKey.Span -> double(-0.5) + double(0.5)
+        PropKey.Period -> date(2026, 12, 31) + date(2027, 1, 1)
+        PropKey.Marked -> varint(1) + date(2026, 12, 31)
+        PropKey.Color -> intArrayOf(0, 128, 255)
+        PropKey.Font -> text("Georgia")
+        PropKey.Chosen -> varint(2) + varint(0) + varint(2)
+        PropKey.Tokens -> varint(2) + text("draft") + text("è")
+        PropKey.Request -> intArrayOf(15)
+        PropKey.Address -> text("https://example.com/notes")
+        PropKey.Hosts -> varint(1) + text("example.com")
+        PropKey.Persistent -> intArrayOf(1)
+        PropKey.Playing -> intArrayOf(1)
+        PropKey.Coordinate -> double(45.0703) + double(7.6869)
+        PropKey.Drawing -> varint(4) + intArrayOf(0, 1, 2, 3) + varint(7)
+        PropKey.Component -> text("SeatingPlan")
+        PropKey.Data -> intArrayOf(4) + varint(2) + intArrayOf(0, 1, 2) + text("a")
+    }
+
+    private fun cleared(full: Props, key: PropKey): Props = when (key) {
+        PropKey.Detail -> full.copy(detail = null)
+        PropKey.Symbol -> full.copy(symbol = null)
+        PropKey.Opens -> full.copy(opens = false)
+        PropKey.Selected -> full.copy(selected = null)
+        PropKey.Amount -> full.copy(amount = 0.0)
+        PropKey.Source -> full.copy(source = null)
+        PropKey.Badge -> full.copy(badge = 0L)
+        PropKey.Refreshing -> full.copy(refreshing = null)
+        PropKey.Tip -> full.copy(tip = null)
+        PropKey.Span -> full.copy(span = null)
+        PropKey.Period -> full.copy(period = null)
+        PropKey.Marked -> full.copy(marked = emptyList())
+        PropKey.Color -> full.copy(color = null)
+        PropKey.Font -> full.copy(font = "")
+        PropKey.Chosen -> full.copy(chosen = emptyList())
+        PropKey.Tokens -> full.copy(tokens = emptyList())
+        PropKey.Request -> full.copy(request = null)
+        PropKey.Address -> full.copy(address = null)
+        PropKey.Hosts -> full.copy(hosts = emptyList())
+        PropKey.Persistent -> full.copy(persistent = false)
+        PropKey.Playing -> full.copy(playing = false)
+        PropKey.Coordinate -> full.copy(coordinate = null)
+        PropKey.Drawing -> full.copy(drawing = null)
+        PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
+        PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
+        PropKey.Data -> error("$key cannot be cleared")
+    }
+
+    private fun readOp(op: Int, id: Int, key: Int, vararg payload: Int): Op =
+        Batch.read(bytes(1, 1, 1, op, id, key, *payload)).ops.single()
+
+    private fun varint(value: Int): IntArray {
+        var rest = value
+        val out = mutableListOf<Int>()
+        while (rest ushr 7 != 0) {
+            out += rest and 0x7f or 0x80
+            rest = rest ushr 7
+        }
+        out += rest
+        return out.toIntArray()
+    }
+
+    private fun text(value: String): IntArray {
+        val encoded = value.encodeToByteArray()
+        return varint(encoded.size) + IntArray(encoded.size) { encoded[it].toInt() and 0xff }
+    }
+
+    private fun date(year: Int, month: Int, day: Int): IntArray = varint(year) + intArrayOf(month, day)
 
     private fun writes(event: Event, vararg expected: Int) = assertArrayEquals(bytes(*expected), event.bytes())
 

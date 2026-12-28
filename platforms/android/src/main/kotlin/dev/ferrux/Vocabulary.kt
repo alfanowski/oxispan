@@ -45,6 +45,50 @@ internal enum class Role { Primary, Secondary, Destructive }
 
 internal enum class Purpose { Plain, Email, Password, OneTimeCode, Number, Search }
 
+/** Which property an op sets or clears. Tags are those of crates/protocol/src/prop.rs. */
+internal enum class PropKey(val tag: Int) {
+    Title(0),
+    Detail(1),
+    Symbol(2),
+    Role(3),
+    Enabled(4),
+    Opens(5),
+    Purpose(6),
+    Text(7),
+    On(8),
+    Options(9),
+    Selected(10),
+    Moment(11),
+    Range(12),
+    Amount(13),
+    Source(14),
+    Badge(15),
+    Refreshing(16),
+    Tip(17),
+    Span(18),
+    Period(19),
+    Marked(20),
+    Color(21),
+    Font(22),
+    Chosen(23),
+    Tokens(40),
+    Request(50),
+    Address(70),
+    Hosts(71),
+    Persistent(72),
+    Playing(73),
+    Coordinate(74),
+    Drawing(75),
+    Component(90),
+    Data(91);
+
+    companion object {
+        private val byTag = entries.associateBy(PropKey::tag)
+
+        fun of(tag: Int): PropKey? = byTag[tag]
+    }
+}
+
 enum class Symbol(@param:DrawableRes val icon: Int) {
     Add(R.drawable.ferrux_add),
     Edit(R.drawable.ferrux_edit),

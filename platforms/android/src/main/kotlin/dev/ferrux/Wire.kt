@@ -12,7 +12,6 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 private const val WIRE_VERSION = 1
-private const val TEXT = 7
 
 /** How many lists can be inside one another, as in crates/protocol/src/value.rs. */
 private const val DEEPEST = 16
@@ -60,16 +59,60 @@ private class Reader(private val bytes: ByteArray) {
     private fun op() {
         when (val tag = byte()) {
             0 -> ops += Op.Create(id(), Kind.of(byte())).also { created[it.id] = it }
-            1 -> set(id(), byte())
-            2 -> say(id(), clear(byte()))
+            1 -> set(id())
+            2 -> say(id(), clear())
             3 -> ops += Op.Place(id(), id(), id().takeIf { it != 0 })
             4 -> ops += Op.Remove(id())
             else -> refuse("unknown op $tag")
         }
     }
 
-    private fun set(id: NodeId, key: Int) {
-        if (key == TEXT) ops += Op.Write(id, text(), varint()) else say(id, change(key))
+    private fun propertyKey(): PropKey {
+        val tag = byte()
+        return PropKey.of(tag) ?: refuse("unknown property $tag")
+    }
+
+    private fun set(id: NodeId) {
+        val change: Change = when (propertyKey()) {
+            PropKey.Title -> saying(text()) { copy(title = it) }
+            PropKey.Detail -> saying(text()) { copy(detail = it) }
+            PropKey.Symbol -> saying(member(Symbol.entries)) { copy(symbol = it) }
+            PropKey.Role -> saying(member(Role.entries)) { copy(role = it) }
+            PropKey.Enabled -> saying(flag()) { copy(enabled = it) }
+            PropKey.Opens -> saying(flag()) { copy(opens = it) }
+            PropKey.Purpose -> saying(member(Purpose.entries)) { copy(purpose = it) }
+            PropKey.Text -> {
+                ops += Op.Write(id, text(), varint())
+                return
+            }
+            PropKey.On -> saying(flag()) { copy(on = it) }
+            PropKey.Options -> saying(texts()) { copy(options = it) }
+            PropKey.Selected -> saying(length()) { copy(selected = it) }
+            PropKey.Moment -> saying(moment()) { copy(moment = it) }
+            PropKey.Range -> saying(range() to step()) { (range, step) -> copy(range = range, step = step) }
+            PropKey.Amount -> saying(number()) { copy(amount = it) }
+            PropKey.Source -> saying(source()) { copy(source = it) }
+            PropKey.Badge -> saying(cardinal()) { copy(badge = it) }
+            PropKey.Refreshing -> saying(flag()) { copy(refreshing = it) }
+            PropKey.Tip -> saying(text()) { copy(tip = it) }
+            PropKey.Span -> saying(span()) { copy(span = it) }
+            PropKey.Period -> saying(period()) { copy(period = it) }
+            PropKey.Marked -> saying(dates()) { copy(marked = it) }
+            PropKey.Color -> saying(rgb()) { copy(color = it) }
+            PropKey.Font -> saying(text()) { copy(font = it) }
+            PropKey.Chosen -> saying(indexes()) { copy(chosen = it) }
+            PropKey.Tokens -> saying(texts()) { copy(tokens = it) }
+            PropKey.Request -> saying(request()) { copy(request = it) }
+            PropKey.Address -> saying(text()) { copy(address = it) }
+            PropKey.Hosts -> saying(texts()) { copy(hosts = it) }
+            PropKey.Persistent -> saying(flag()) { copy(persistent = it) }
+            PropKey.Playing -> saying(flag()) { copy(playing = it) }
+            PropKey.Coordinate -> saying(coordinate()) { copy(coordinate = it) }
+            PropKey.Drawing -> saying(drawing()) { copy(drawing = it) }
+            PropKey.Component -> saying(text()) { copy(component = it) }
+            PropKey.Data -> saying(value()) { copy(data = it) }
+        }
+        say(id, change)
     }
 
     private fun say(id: NodeId, change: Change) {
@@ -77,69 +120,38 @@ private class Reader(private val bytes: ByteArray) {
         if (new == null) ops += Op.Set(id, change) else new.props = change(new.props)
     }
 
-    // The keys are those of crates/protocol/src/prop.rs.
-    private fun change(key: Int): Change = when (key) {
-        0 -> saying(text()) { copy(title = it) }
-        1 -> saying(text()) { copy(detail = it) }
-        2 -> saying(member(Symbol.entries)) { copy(symbol = it) }
-        3 -> saying(member(Role.entries)) { copy(role = it) }
-        4 -> saying(flag()) { copy(enabled = it) }
-        5 -> saying(flag()) { copy(opens = it) }
-        6 -> saying(member(Purpose.entries)) { copy(purpose = it) }
-        8 -> saying(flag()) { copy(on = it) }
-        9 -> saying(texts()) { copy(options = it) }
-        10 -> saying(length()) { copy(selected = it) }
-        11 -> saying(moment()) { copy(moment = it) }
-        12 -> saying(range() to step()) { (range, step) -> copy(range = range, step = step) }
-        13 -> saying(number()) { copy(amount = it) }
-        14 -> saying(source()) { copy(source = it) }
-        15 -> saying(cardinal()) { copy(badge = it) }
-        16 -> saying(flag()) { copy(refreshing = it) }
-        17 -> saying(text()) { copy(tip = it) }
-        18 -> saying(span()) { copy(span = it) }
-        19 -> saying(period()) { copy(period = it) }
-        20 -> saying(dates()) { copy(marked = it) }
-        21 -> saying(rgb()) { copy(color = it) }
-        22 -> saying(text()) { copy(font = it) }
-        23 -> saying(indexes()) { copy(chosen = it) }
-        40 -> saying(texts()) { copy(tokens = it) }
-        70 -> saying(text()) { copy(address = it) }
-        71 -> saying(texts()) { copy(hosts = it) }
-        72 -> saying(flag()) { copy(persistent = it) }
-        73 -> saying(flag()) { copy(playing = it) }
-        74 -> saying(coordinate()) { copy(coordinate = it) }
-        75 -> saying(drawing()) { copy(drawing = it) }
-        50 -> saying(request()) { copy(request = it) }
-        90 -> saying(text()) { copy(component = it) }
-        91 -> saying(value()) { copy(data = it) }
-        else -> refuse("unknown property $key")
-    }
-
     /** Back to what the property says before it is set. Of the others, the core never lets go. */
-    private fun clear(key: Int): Change = when (key) {
-        1 -> saying(null) { copy(detail = null) }
-        2 -> saying(null) { copy(symbol = null) }
-        5 -> saying(false) { copy(opens = it) }
-        10 -> saying(null) { copy(selected = null) }
-        13 -> saying(Props().amount) { copy(amount = it) }
-        15 -> saying(Props().badge) { copy(badge = it) }
-        16 -> saying<Boolean?>(null) { copy(refreshing = it) }
-        17 -> saying(null) { copy(tip = null) }
-        18 -> saying(null) { copy(span = null) }
-        19 -> saying(null) { copy(period = null) }
-        20 -> saying<List<LocalDate>>(emptyList()) { copy(marked = it) }
-        21 -> saying(null) { copy(color = null) }
-        22 -> saying("") { copy(font = it) }
-        23 -> saying<List<Int>>(emptyList()) { copy(chosen = it) }
-        40 -> saying<List<String>>(emptyList()) { copy(tokens = it) }
-        70 -> saying<String?>(null) { copy(address = it) }
-        71 -> saying<List<String>>(emptyList()) { copy(hosts = it) }
-        72 -> saying(false) { copy(persistent = it) }
-        73 -> saying(false) { copy(playing = it) }
-        74 -> saying<Coordinate?>(null) { copy(coordinate = it) }
-        75 -> saying<DrawingData?>(null) { copy(drawing = it) }
-        50 -> saying(null) { copy(request = it) }
-        else -> refuse("property $key cannot be cleared")
+    private fun clear(): Change {
+        val key = propertyKey()
+        return when (key) {
+            PropKey.Detail -> saying(null) { copy(detail = null) }
+            PropKey.Symbol -> saying(null) { copy(symbol = null) }
+            PropKey.Opens -> saying(false) { copy(opens = it) }
+            PropKey.Selected -> saying(null) { copy(selected = null) }
+            PropKey.Amount -> saying(Props().amount) { copy(amount = it) }
+            PropKey.Source -> saying<Source?>(null) { copy(source = it) }
+            PropKey.Badge -> saying(Props().badge) { copy(badge = it) }
+            PropKey.Refreshing -> saying<Boolean?>(null) { copy(refreshing = it) }
+            PropKey.Tip -> saying(null) { copy(tip = null) }
+            PropKey.Span -> saying(null) { copy(span = null) }
+            PropKey.Period -> saying(null) { copy(period = null) }
+            PropKey.Marked -> saying<List<LocalDate>>(emptyList()) { copy(marked = it) }
+            PropKey.Color -> saying(null) { copy(color = null) }
+            PropKey.Font -> saying("") { copy(font = it) }
+            PropKey.Chosen -> saying<List<Int>>(emptyList()) { copy(chosen = it) }
+            PropKey.Tokens -> saying<List<String>>(emptyList()) { copy(tokens = it) }
+            PropKey.Request -> saying(null) { copy(request = it) }
+            PropKey.Address -> saying<String?>(null) { copy(address = it) }
+            PropKey.Hosts -> saying<List<String>>(emptyList()) { copy(hosts = it) }
+            PropKey.Persistent -> saying(false) { copy(persistent = it) }
+            PropKey.Playing -> saying(false) { copy(playing = it) }
+            PropKey.Coordinate -> saying<Coordinate?>(null) { copy(coordinate = it) }
+            PropKey.Drawing -> saying<DrawingData?>(null) { copy(drawing = it) }
+            // A mirror, a row or a pin can stop saying these; the core never clears them.
+            PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
+            PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
+            PropKey.Data -> refuse("property ${key.name} cannot be cleared")
+        }
     }
 
     private fun <T> saying(value: T, change: Props.(T) -> Props): Change = { it.change(value) }
