@@ -35,9 +35,8 @@ class AskTest {
         },
     )
 
-    private fun onMain(block: () -> Unit) {
-        rule.activity.runOnUiThread { block() }
-    }
+    /** Runs [block] on the main thread and waits for it, which the activity's own `runOnUiThread` does not. */
+    private fun onMain(block: () -> Unit) = rule.runOnUiThread(block)
 
     private class ScreenModule(private val opened: MutableList<AskSession>) : Module {
         override fun register(registry: Registry) {

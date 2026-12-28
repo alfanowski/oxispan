@@ -2,14 +2,14 @@ package dev.ferrux
 
 import dev.ferrux.custom.Numbers
 import dev.ferrux.custom.WireValue
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
+import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.fail
 import org.junit.Test
 
 class WireTest {
@@ -22,7 +22,7 @@ class WireTest {
         val set = read.ops.single() as Op.Set
         assertEquals(2uL, read.sequence)
         assertEquals(2, set.id)
-        assertEquals("3 notes", set.change(Props()).title)
+        assertEquals("3 notes", set.prop.applyTo(Props()).title)
     }
 
     @Test
@@ -38,25 +38,7 @@ class WireTest {
     }
 
     @Test
-    fun readsEveryKindTheProtocolKnows() {
-        val names = listOf(
-            "App", "Tabs", "Stack", "Page", "Sheet", "Section", "List", "Row", "Text", "Image",
-            "Field", "Toggle", "Choice", "DatePicker", "Slider", "Action", "Menu", "Confirm",
-            "Loading", "Empty", "Failed", "Elsewhere", "Grid", "Carousel", "Pages", "Split",
-            "Editor", "Search", "Stepper", "RangeSlider", "DateRange", "Calendar", "ColorPicker",
-            "FontPicker", "Filters", "Tokens", "Progress", "Notice", "Paste",
-        )
-        for ((tag, name) in names.withIndex()) {
-            val node = Batch.read(bytes(1, 1, 1, 0, 1, tag)).ops.single() as Op.Create
-            assertEquals(name, node.kind.name)
-        }
-        val views = listOf(
-            "Web" to 70, "Video" to 71, "Map" to 72, "LinkPreview" to 73, "Drawing" to 74, "Pin" to 75,
-        )
-        for ((name, tag) in views) {
-            val node = Batch.read(bytes(1, 1, 1, 0, 1, tag)).ops.single() as Op.Create
-            assertEquals(name, node.kind.name)
-        }
+    fun kindsKnowWhichAndroidHas() {
         assertEquals(false, Kind.LinkPreview.hasAndroidComponent)
         assertEquals(false, Kind.Drawing.hasAndroidComponent)
         assertEquals(true, Kind.Web.hasAndroidComponent)
@@ -65,14 +47,26 @@ class WireTest {
         assertEquals(true, Kind.Pin.hasAndroidComponent)
     }
 
-    @Test
-    fun aKindFromTheFutureIsRefused() {
-        refuses(bytes(1, 1, 1, 0, 1, 200))
-    }
-
     /** A flag, a text, packed numbers and a list, as crates/protocol writes them. */
     private val one = intArrayOf(0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
     private val packed = intArrayOf(4, 4, 0, 1, 2, 1, 0x61, 3, 1) + one + intArrayOf(4, 1, 1) + one
+    private val blank = Props()
+
+    /** Every field holds a value other than the one [blank] has. */
+    private val full = Props(
+        title = "Title", detail = "Detail", symbol = Symbol.Favorite, role = Role.Destructive,
+        enabled = false, opens = true, purpose = Purpose.Email, on = true,
+        options = listOf("One", "Two"), selected = 1L, moment = Moment.Day(LocalDate.of(2028, 2, 29)),
+        range = -1.0..2.0, step = 0.5, amount = 0.5, source = Source.Url("https://example.com/a.png"),
+        badge = 7L, refreshing = true, tip = "Tip", span = -0.5..0.5,
+        period = Period(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
+        marked = listOf(LocalDate.of(2026, 12, 31)), color = Rgb(0, 128, 255), font = "Georgia",
+        chosen = listOf(0L, 2L), tokens = listOf("draft", "è"), address = "https://example.com/notes",
+        hosts = listOf("example.com"), persistent = true, playing = true, coordinate = Coordinate(45.0703, 7.6869),
+        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7uL), request = AskRequest.CurrentLocation,
+        component = "SeatingPlan", data = WireValue.Many(listOf(WireValue.Flag(true), WireValue.Text("a"))),
+    )
+
     private val value = WireValue.Many(
         listOf(
             WireValue.Flag(true),
@@ -93,117 +87,26 @@ class WireTest {
     }
 
     @Test
-    fun refusesDataThatIsNone() {
+    fun refusesPackedNumbersThatDoNotFit() {
         val data = intArrayOf(1, 1, 1, 1, 1, 91)
-        val deepest = IntArray(32) { if (it % 2 == 0) 4 else 1 }
-        assertEquals(1, Batch.read(bytes(*data, *deepest, 0, 1)).ops.size)
-        refuses(bytes(*data, *deepest, 4, 1, 0, 1)) // One list too many.
-        refuses(bytes(*data, 5)) // A value.
         refuses(bytes(*data, 3, 0xff, 0xff, 0xff, 0xff, 7)) // More numbers than there are bytes.
         refuses(bytes(*data, 3, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x7f)) // An infinite number.
     }
 
     @Test
-    fun readsEveryPropertyTheProtocolKnows() {
-        val ops = mutableListOf<IntArray>()
-        fun op(vararg values: Int) = ops.add(values)
-        op(0, 1, 7) // Create node 1.
-        op(1, 1, 15, 0xff, 0xff, 0xff, 0xff, 0x0f) // Badge u32::MAX.
-        op(1, 1, 16, 1) // Refreshing.
-        op(1, 1, 17, 4, 'H'.code, 'o'.code, 'l'.code, 'd'.code) // Tip.
-        op(1, 1, 18, *double(-0.5), *double(0.5)) // Span.
-        op(1, 1, 19, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1) // Period.
-        op(1, 1, 20, 2, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1) // Marked.
-        op(1, 1, 21, 0, 128, 255) // Color.
-        op(1, 1, 22, 11, *"Avenir Next".map { it.code }.toIntArray()) // Font.
-        op(1, 1, 23, 2, 0, 0xac, 2) // Chosen [0, 300].
-        op(1, 1, 40, 2, 5, *"draft".map { it.code }.toIntArray(), 2, 0xc3, 0xa8) // Tokens.
-        op(1, 1, 70, 19, *"https://example.com".map { it.code }.toIntArray()) // Address.
-        op(1, 1, 71, 2, 7, *"example".map { it.code }.toIntArray(), 12, *"docs.example".map { it.code }.toIntArray())
-        op(1, 1, 72, 1) // Persistent.
-        op(1, 1, 73, 0) // Playing.
-        op(1, 1, 74, *double(45.0703), *double(7.6869)) // Coordinate.
-        op(1, 1, 75, 4, 0, 1, 2, 3, 7) // Drawing.
-        val node = Batch.read(bytes(1, 1, ops.size, *ops.flatMap(IntArray::toList).toIntArray())).ops.single() as Op.Create
-        val props = node.props
-        assertEquals(4_294_967_295L, props.badge)
-        assertEquals(true, props.refreshing)
-        assertEquals("Hold", props.tip)
-        assertEquals(-0.5..0.5, props.span)
-        assertEquals(LocalDate.of(2026, 12, 31) to LocalDate.of(2027, 1, 1), props.period!!.from to props.period.to)
-        assertEquals(listOf(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)), props.marked)
-        assertEquals(Rgb(0, 128, 255), props.color)
-        assertEquals("Avenir Next", props.font)
-        assertEquals(listOf(0L, 300L), props.chosen)
-        assertEquals(listOf("draft", "è"), props.tokens)
-        assertEquals("https://example.com", props.address)
-        assertEquals(listOf("example", "docs.example"), props.hosts)
-        assertEquals(true, props.persistent)
-        assertEquals(false, props.playing)
-        assertEquals(Coordinate(45.0703, 7.6869), props.coordinate)
-        assertEquals(DrawingData(byteArrayOf(0, 1, 2, 3), 7uL), props.drawing)
-    }
-
-    @Test
-    fun clearsEveryPropertyTheProtocolClears() {
-        val ops = mutableListOf<IntArray>()
-        fun op(vararg values: Int) = ops.add(values)
-        op(0, 1, 7)
-        op(1, 1, 15, 1)
-        op(1, 1, 16, 1)
-        op(1, 1, 17, 1, 'x'.code)
-        op(1, 1, 18, *double(0.0), *double(1.0))
-        op(1, 1, 19, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1)
-        op(1, 1, 20, 1, 0xea, 0x0f, 12, 31)
-        op(1, 1, 21, 0, 128, 255)
-        op(1, 1, 22, 1, 'x'.code)
-        op(1, 1, 23, 1, 0)
-        op(1, 1, 40, 1, 1, 'x'.code)
-        op(1, 1, 70, 1, 'x'.code)
-        op(1, 1, 71, 1, 1, 'x'.code)
-        op(1, 1, 72, 1)
-        op(1, 1, 73, 1)
-        op(1, 1, 74, *double(1.0), *double(2.0))
-        op(1, 1, 75, 1, 7, 1)
-        for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40, 70, 71, 72, 73, 74, 75)) op(2, 1, key)
-        val node = Batch.read(bytes(1, 1, ops.size, *ops.flatMap(IntArray::toList).toIntArray())).ops.single() as Op.Create
-        assertEquals(Props(), node.props)
-    }
-
-    @Test
-    fun setsEveryPropertyKey() {
-        var props = Props()
-        for (key in PropKey.entries) {
-            val op = readOp(1, 1, key.tag, *payload(key))
-            if (key == PropKey.Text) {
-                val write = op as Op.Write
-                assertEquals("typed", write.text)
-                assertEquals(5uL, write.revision)
-            } else {
-                props = (op as Op.Set).change(props)
-            }
-        }
-        assertEquals(fullProps(), props)
-    }
-
-    @Test
-    fun clearsEveryPropertyKeyOrRefusesOneTheCoreNeverClears() {
-        val full = fullProps()
-        for (key in PropKey.entries) {
-            val bytes = bytes(1, 1, 1, 2, 1, key.tag)
-            if (key in neverCleared) {
-                refuses(bytes)
-                continue
-            }
-            val op = Batch.read(bytes).ops.single() as Op.Set
-            assertEquals("$key", cleared(full, key), op.change(full))
+    fun aClearGivesBackWhatANodeThatNeverHadItSays() {
+        for (key in PropKey.entries.filter { it.clearable }) {
+            val message = bytes(1, 1, 1, 2, 1, key.tag)
+            val clear = Batch.read(message).ops.single() as Op.Clear
+            assertEquals(key, clear.key)
+            assertEquals(full.with(key, blank), key.cleared(full))
         }
     }
 
     @Test
-    fun clearingASourceTakesThePictureAway() {
-        val op = readOp(2, 1, PropKey.Source.tag) as Op.Set
-        assertNull(op.change(Props(source = Source.Url("https://example.com/a.png"))).source)
+    fun aClearInsideTheBatchThatCreatesTheNodeLeavesItAsNew() {
+        val node = Batch.read(hexBytes("01010300010701010e00016102010e")).ops.single() as Op.Create
+        assertEquals(blank, node.props)
     }
 
     @Test
@@ -220,28 +123,6 @@ class WireTest {
     }
 
     @Test
-    fun refusesWhatTheProtocolDoesNotHave() {
-        refuses(batch.copyOf(batch.size + 1)) // Something after the end.
-        refuses(bytes(2, 1, 0)) // Another version.
-        refuses(bytes(1, 1, 1, 9)) // An op.
-        refuses(bytes(1, 1, 1, 1, 1, 99)) // A property.
-        refuses(bytes(1, 1, 1, 2, 1, 99)) // A property to clear.
-        refuses(bytes(1, 1, 1, 2, 1, 0)) // A title taken away.
-        refuses(bytes(1, 1, 1, 1, 1, 4, 2)) // A flag that is neither.
-        refuses(bytes(1, 1, 1, 1, 1, 3, 9)) // A role.
-        refuses(bytes(1, 1, 1, 1, 1, 0, 1, 0xff)) // A text that is not UTF-8.
-        refuses(bytes(1, 1, 1, 1, 1, 11, 0, 0xea, 0x0f, 2, 30)) // The thirtieth of February.
-        refuses(bytes(1, 1, 1, 1, 1, 18, *double(1.0), *double(0.0))) // A span that ends before it starts.
-        refuses(bytes(1, 1, 1, 1, 1, 19, 0xeb, 0x0f, 1, 1, 0xea, 0x0f, 12, 31)) // A period out of order.
-        refuses(bytes(1, 1, 1, 1, 1, 21, 0, 0, 0, 0)) // Too many colour bytes.
-        refuses(bytes(1, 1, 1, 1, 1, 15, 0x80, 0x80, 0x80, 0x80, 0x10)) // A badge out of u32.
-        refuses(bytes(1, 1, 1, 1, 1, 74, *double(91.0), *double(0.0))) // A place off the earth.
-        refuses(bytes(1, 1, 1, 1, 1, 74, *double(0.0), *double(0.0), *double(0.0))) // Coordinates have two numbers.
-        refuses(bytes(1, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40)) // A drawing longer than the bytes left.
-        refuses(bytes(1, 1, 1, 1, 1, 75, 2, 0, 1)) // A drawing without its revision.
-    }
-
-    @Test
     fun refusesNumbersThatDoNotFit() {
         val huge = IntArray(9) { 0xff }
         refuses(bytes(1, *huge, 2, 0)) // A sequence of 65 bits.
@@ -250,22 +131,13 @@ class WireTest {
     }
 
     @Test
-    fun anIndexOrRevisionWithItsHighBitSetIsNotNegative() {
-        val highIndex = intArrayOf(0x80, 0x80, 0x80, 0x80, 0x08) // 2^31
-        val selected = Batch.read(bytes(1, 1, 1, 1, 1, 10, *highIndex)).ops.single() as Op.Set
-        assertEquals(0x8000_0000L, selected.change(Props()).selected)
-        val chosen = Batch.read(bytes(1, 1, 1, 1, 1, 23, 1, *highIndex)).ops.single() as Op.Set
-        assertEquals(listOf(0x8000_0000L), chosen.change(Props()).chosen)
+    fun aSequenceAboveLongIsNotNegative() {
+        val high = intArrayOf(0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01)
+        assertEquals(1uL shl 63, Batch.read(bytes(1, *high, 0)).sequence)
+    }
 
-        val highRevision = intArrayOf(0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01)
-        assertEquals(1uL shl 63, Batch.read(bytes(1, *highRevision, 0)).sequence)
-        val write = Batch.read(bytes(1, 1, 1, 1, 1, 7, 1, 'x'.code, *highRevision)).ops.single() as Op.Write
-        assertEquals(1uL shl 63, write.revision)
-
-        writes(Event.Selected(1, 0xffff_ffffL), 1, 4, 1, 0xff, 0xff, 0xff, 0xff, 0x0f)
-        writes(Event.Chosen(7, listOf(0x8000_0000L)), 1, 10, 7, 1, *highIndex)
-        writes(Event.TextEdited(1, "x", 1uL shl 63), 1, 1, 1, 1, 'x'.code, *highRevision)
-
+    @Test
+    fun refusesToBuildAnIndexOutsideU32() {
         assertThrows(IllegalArgumentException::class.java) { Event.Selected(1, -1L) }
         assertThrows(IllegalArgumentException::class.java) { Event.Selected(1, 0x1_0000_0000L) }
         assertThrows(IllegalArgumentException::class.java) { Event.Chosen(1, listOf(-1L)) }
@@ -281,178 +153,434 @@ class WireTest {
     }
 
     @Test
-    fun writesEveryEvent() {
-        writes(Event.Activated(3), 1, 0, 3)
-        writes(Event.Activated(-1), 1, 0, 0xff, 0xff, 0xff, 0xff, 0x0f)
-        writes(Event.TextEdited(1, "è", 300uL), 1, 1, 1, 2, 0xc3, 0xa8, 0xac, 2)
-        writes(Event.Toggled(1, true), 1, 2, 1, 1)
-        writes(Event.Left(1), 1, 3, 1)
-        writes(Event.Selected(1, 2L), 1, 4, 1, 2)
-        writes(Event.Picked(1, Moment.Day(LocalDate.of(2026, 2, 28))), 1, 5, 1, 0, 0xea, 0x0f, 2, 28)
-        writes(Event.Picked(1, Moment.Hour(LocalTime.of(9, 30))), 1, 5, 1, 1, 9, 30)
-        writes(Event.Slid(1, 1.0), 1, 6, 1, 0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
-        writes(Event.Refreshed(7), 1, 7, 7)
-        writes(
-            Event.Spanned(7, 0.25, 0.5),
-            1, 8, 7, 0, 0, 0, 0, 0, 0, 0xd0, 0x3f, 0, 0, 0, 0, 0, 0, 0xe0, 0x3f,
-        )
-        writes(
-            Event.PeriodPicked(7, LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
-            1, 9, 7, 0xea, 0x0f, 12, 31, 0xeb, 0x0f, 1, 1,
-        )
-        writes(Event.Chosen(7, listOf(0L, 300L)), 1, 10, 7, 2, 0, 0xac, 2)
-        writes(
-            Event.TokensEdited(7, listOf("draft", "è")),
-            1, 11, 7, 2, 5, 100, 114, 97, 102, 116, 2, 0xc3, 0xa8,
-        )
-        writes(Event.ColorPicked(7, Rgb(0, 128, 255)), 1, 12, 7, 0, 128, 255)
-        writes(Event.FontPicked(7, "Georgia"), 1, 13, 7, 7, 71, 101, 111, 114, 103, 105, 97)
-        writes(Event.Pasted(7, "copied"), 1, 14, 7, 6, 99, 111, 112, 105, 101, 100)
-        writes(Event.Navigated(7, "https://example.com"), 1, 45, 7, 19, *"https://example.com".map { it.code }.toIntArray())
-        writes(Event.Played(7, true), 1, 46, 7, 1)
-        writes(Event.Played(7, false), 1, 46, 7, 0)
-        writes(Event.Reported(1, 2, listOf(value)), 1, 60, 1, 2, 1, *packed)
-    }
-
-    private val neverCleared = setOf(
-        PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
-        PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
-        PropKey.Data,
-    )
-
-    private fun fullProps() = Props(
-        title = "Title",
-        detail = "Detail",
-        symbol = Symbol.Favorite,
-        role = Role.Destructive,
-        enabled = false,
-        opens = true,
-        purpose = Purpose.Email,
-        on = true,
-        options = listOf("One", "Two"),
-        selected = 1L,
-        moment = Moment.Day(LocalDate.of(2028, 2, 29)),
-        range = -1.0..2.0,
-        step = 0.5,
-        amount = 0.5,
-        source = Source.Url("https://example.com/a.png"),
-        badge = 7L,
-        refreshing = true,
-        tip = "Tip",
-        span = -0.5..0.5,
-        period = Period(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
-        marked = listOf(LocalDate.of(2026, 12, 31)),
-        color = Rgb(0, 128, 255),
-        font = "Georgia",
-        chosen = listOf(0L, 2L),
-        tokens = listOf("draft", "è"),
-        address = "https://example.com/notes",
-        hosts = listOf("example.com"),
-        persistent = true,
-        playing = true,
-        coordinate = Coordinate(45.0703, 7.6869),
-        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7uL),
-        request = AskRequest.CurrentLocation,
-        component = "SeatingPlan",
-        data = WireValue.Many(listOf(WireValue.Flag(true), WireValue.Text("a"))),
-    )
-
-    private fun payload(key: PropKey): IntArray = when (key) {
-        PropKey.Title -> text("Title")
-        PropKey.Detail -> text("Detail")
-        PropKey.Symbol -> intArrayOf(Symbol.Favorite.ordinal)
-        PropKey.Role -> intArrayOf(Role.Destructive.ordinal)
-        PropKey.Enabled -> intArrayOf(0)
-        PropKey.Opens -> intArrayOf(1)
-        PropKey.Purpose -> intArrayOf(Purpose.Email.ordinal)
-        PropKey.Text -> text("typed") + varint(5)
-        PropKey.On -> intArrayOf(1)
-        PropKey.Options -> varint(2) + text("One") + text("Two")
-        PropKey.Selected -> varint(1)
-        PropKey.Moment -> intArrayOf(0) + date(2028, 2, 29)
-        PropKey.Range -> double(-1.0) + double(2.0) + intArrayOf(1) + double(0.5)
-        PropKey.Amount -> double(0.5)
-        PropKey.Source -> intArrayOf(1) + text("https://example.com/a.png")
-        PropKey.Badge -> varint(7)
-        PropKey.Refreshing -> intArrayOf(1)
-        PropKey.Tip -> text("Tip")
-        PropKey.Span -> double(-0.5) + double(0.5)
-        PropKey.Period -> date(2026, 12, 31) + date(2027, 1, 1)
-        PropKey.Marked -> varint(1) + date(2026, 12, 31)
-        PropKey.Color -> intArrayOf(0, 128, 255)
-        PropKey.Font -> text("Georgia")
-        PropKey.Chosen -> varint(2) + varint(0) + varint(2)
-        PropKey.Tokens -> varint(2) + text("draft") + text("è")
-        PropKey.Request -> intArrayOf(15)
-        PropKey.Address -> text("https://example.com/notes")
-        PropKey.Hosts -> varint(1) + text("example.com")
-        PropKey.Persistent -> intArrayOf(1)
-        PropKey.Playing -> intArrayOf(1)
-        PropKey.Coordinate -> double(45.0703) + double(7.6869)
-        PropKey.Drawing -> varint(4) + intArrayOf(0, 1, 2, 3) + varint(7)
-        PropKey.Component -> text("SeatingPlan")
-        PropKey.Data -> intArrayOf(4) + varint(2) + intArrayOf(0, 1, 2) + text("a")
-    }
-
-    private fun cleared(full: Props, key: PropKey): Props = when (key) {
-        PropKey.Detail -> full.copy(detail = null)
-        PropKey.Symbol -> full.copy(symbol = null)
-        PropKey.Opens -> full.copy(opens = false)
-        PropKey.Selected -> full.copy(selected = null)
-        PropKey.Amount -> full.copy(amount = 0.0)
-        PropKey.Source -> full.copy(source = null)
-        PropKey.Badge -> full.copy(badge = 0L)
-        PropKey.Refreshing -> full.copy(refreshing = null)
-        PropKey.Tip -> full.copy(tip = null)
-        PropKey.Span -> full.copy(span = null)
-        PropKey.Period -> full.copy(period = null)
-        PropKey.Marked -> full.copy(marked = emptyList())
-        PropKey.Color -> full.copy(color = null)
-        PropKey.Font -> full.copy(font = "")
-        PropKey.Chosen -> full.copy(chosen = emptyList())
-        PropKey.Tokens -> full.copy(tokens = emptyList())
-        PropKey.Request -> full.copy(request = null)
-        PropKey.Address -> full.copy(address = null)
-        PropKey.Hosts -> full.copy(hosts = emptyList())
-        PropKey.Persistent -> full.copy(persistent = false)
-        PropKey.Playing -> full.copy(playing = false)
-        PropKey.Coordinate -> full.copy(coordinate = null)
-        PropKey.Drawing -> full.copy(drawing = null)
-        PropKey.Title, PropKey.Role, PropKey.Enabled, PropKey.Purpose, PropKey.Text,
-        PropKey.On, PropKey.Options, PropKey.Moment, PropKey.Range, PropKey.Component,
-        PropKey.Data -> error("$key cannot be cleared")
-    }
-
-    private fun readOp(op: Int, id: Int, key: Int, vararg payload: Int): Op =
-        Batch.read(bytes(1, 1, 1, op, id, key, *payload)).ops.single()
-
-    private fun varint(value: Int): IntArray {
-        var rest = value
-        val out = mutableListOf<Int>()
-        while (rest ushr 7 != 0) {
-            out += rest and 0x7f or 0x80
-            rest = rest ushr 7
+    fun readsWritesAndRefusesEveryWireVector() {
+        val lines = wireLines()
+        val specimens = linkedMapOf<String, Event>()
+        for (event in eventSpecimens()) {
+            val meaning = showEvent(event)
+            check(specimens.put(meaning, event) == null) { "two specimens print $meaning" }
         }
-        out += rest
-        return out.toIntArray()
+        val seen = mutableSetOf<String>()
+        val failures = mutableListOf<String>()
+        for (line in lines) {
+            when (line.kind) {
+                "read" -> try {
+                    val printed = showBatch(Batch.read(hexBytes(line.hex)))
+                    if (printed != line.meaning) {
+                        failures += "line ${line.number}: read ${line.hex}\n  expected ${line.meaning}\n  actual   $printed"
+                    }
+                } catch (error: Exception) {
+                    failures += "line ${line.number}: read ${line.hex} threw $error"
+                }
+                "write" -> {
+                    val event = specimens[line.meaning]
+                    if (event == null) {
+                        failures += "line ${line.number}: no specimen for ${line.meaning}"
+                    } else {
+                        seen += line.meaning
+                        val expected = hexBytes(line.hex)
+                        val actual = event.bytes()
+                        if (!expected.contentEquals(actual)) {
+                            failures += "line ${line.number}: write ${line.hex}\n  expected ${line.meaning}\n  actual   ${hexOf(actual)} ${showEvent(event)}"
+                        }
+                    }
+                }
+                "refuse" -> try {
+                    Batch.read(hexBytes(line.hex))
+                    failures += "line ${line.number}: refuse ${line.hex} (${line.meaning}) was accepted"
+                } catch (_: WireError) {
+                } catch (error: Exception) {
+                    failures += "line ${line.number}: refuse ${line.hex} (${line.meaning}) threw $error, not WireError"
+                }
+                else -> failures += "line ${line.number}: unknown kind ${line.kind}"
+            }
+        }
+        for (meaning in specimens.keys) {
+            if (meaning !in seen) failures += "no write line matches specimen $meaning"
+        }
+        if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
     }
 
-    private fun text(value: String): IntArray {
-        val encoded = value.encodeToByteArray()
-        return varint(encoded.size) + IntArray(encoded.size) { encoded[it].toInt() and 0xff }
+    private data class VectorLine(val number: Int, val kind: String, val hex: String, val meaning: String)
+
+    private fun wireLines(): List<VectorLine> {
+        val start = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        val file = generateSequence(start) { it.parentFile }
+            .map { File(it, "crates/protocol/vectors/wire.txt") }
+            .firstOrNull(File::isFile)
+            ?: error("crates/protocol/vectors/wire.txt is not above $start")
+        return file.readLines().mapIndexedNotNull { index, line ->
+            if (line.isEmpty() || line.startsWith('#')) return@mapIndexedNotNull null
+            val parts = line.split(' ', limit = 3)
+            check(parts.size == 3) { "${file.name}:${index + 1}: malformed line: $line" }
+            VectorLine(index + 1, parts[0], parts[1], parts[2])
+        }
     }
 
-    private fun date(year: Int, month: Int, day: Int): IntArray = varint(year) + intArrayOf(month, day)
+    @OptIn(ExperimentalStdlibApi::class)
+    private fun hexBytes(hex: String): ByteArray = hex.hexToByteArray()
 
-    private fun writes(event: Event, vararg expected: Int) = assertArrayEquals(bytes(*expected), event.bytes())
+    private fun hexOf(bytes: ByteArray): String =
+        bytes.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+    private fun call(name: String, vararg fields: Pair<String, String>): String =
+        if (fields.isEmpty()) name
+        else "$name(${fields.joinToString(", ") { "${it.first}=${it.second}" }})"
+
+    private fun one(name: String, field: String, value: String) = call(name, field to value)
+
+    private fun withId(name: String, id: NodeId, vararg fields: Pair<String, String>) =
+        call(name, *arrayOf("id" to showId(id), *fields))
+
+    private fun quote(text: String): String = buildString {
+        append('"')
+        for (ch in text) {
+            when (ch) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> append(ch)
+            }
+        }
+        append('"')
+    }
+
+    private fun showDouble(value: Double): String =
+        "x" + value.toRawBits().toULong().toString(16).padStart(16, '0')
+
+    private fun <T> showOption(value: T?, show: (T) -> String): String =
+        value?.let(show) ?: "none"
+
+    private fun <T> showList(items: List<T>, show: (T) -> String): String =
+        "[${items.joinToString(", ", transform = show)}]"
+
+    private fun showBytes(bytes: ByteArray): String =
+        "[${bytes.joinToString(", ") { (it.toInt() and 0xff).toString() }}]"
+
+    private fun showId(id: NodeId): String = id.toUInt().toString()
+
+    private fun showDate(date: LocalDate) =
+        call("Date", "year" to date.year.toString(), "month" to date.monthValue.toString(), "day" to date.dayOfMonth.toString())
+
+    private fun showTime(time: LocalTime) = call("Time", "hour" to time.hour.toString(), "minute" to time.minute.toString())
+
+    private fun showDateTime(datetime: LocalDateTime) =
+        call("DateTime", "date" to showDate(datetime.toLocalDate()), "time" to showTime(datetime.toLocalTime()))
+
+    private fun showMoment(moment: Moment): String = when (moment) {
+        is Moment.Day -> showDate(moment.date)
+        is Moment.Hour -> showTime(moment.time)
+    }
+
+    private fun showCoordinate(coordinate: Coordinate) =
+        call("Coordinate", "latitude" to showDouble(coordinate.latitude), "longitude" to showDouble(coordinate.longitude))
+
+    private fun showRange(range: ClosedFloatingPointRange<Double>, step: Double?) =
+        call("Range", "min" to showDouble(range.start), "max" to showDouble(range.endInclusive), "step" to showOption(step, ::showDouble))
+
+    private fun showSpan(from: Double, to: Double) =
+        call("Span", "from" to showDouble(from), "to" to showDouble(to))
+
+    private fun showColor(color: Rgb) =
+        call("Color", "red" to color.red.toString(), "green" to color.green.toString(), "blue" to color.blue.toString())
+
+    private fun showSource(source: Source): String = when (source) {
+        is Source.Asset -> one("Asset", "name", quote(source.name))
+        is Source.Url -> one("Url", "address", quote(source.address))
+    }
+
+    private fun showValue(value: WireValue): String = when (value) {
+        is WireValue.Flag -> one("Flag", "flag", value.flag.toString())
+        is WireValue.Number -> one("Number", "number", showDouble(value.number))
+        is WireValue.Text -> one("Text", "text", quote(value.text))
+        is WireValue.Packed -> one("Numbers", "numbers", showList((0 until value.numbers.size).map { value.numbers[it] }, ::showDouble))
+        is WireValue.Many -> one("List", "values", showList(value.values, ::showValue))
+    }
+
+    private fun showFile(file: AskFile) =
+        call("File", "path" to quote(file.path), "content_type" to quote(file.contentType), "name" to quote(file.name))
+
+    private fun showContact(contact: AskContact) = call(
+        "Contact", "identifier" to quote(contact.identifier), "name" to quote(contact.name),
+        "phone_numbers" to showList(contact.phoneNumbers, ::quote), "addresses" to showList(contact.addresses, ::quote),
+    )
+
+    private fun showPlace(place: AskPlace) =
+        call("Place", "name" to quote(place.name), "coordinate" to showCoordinate(place.coordinate))
+
+    private fun showCredential(credential: AskCredential) = call(
+        "Credential", "identifier" to quote(credential.identifier), "name" to showOption(credential.name, ::quote),
+        "email" to showOption(credential.email, ::quote), "token" to showOption(credential.token, ::quote),
+        "code" to showOption(credential.code, ::quote),
+    )
+
+    private fun showRequest(request: AskRequest): String = when (request) {
+        is AskRequest.Share -> call("Share", "text" to showOption(request.text, ::quote), "address" to showOption(request.address, ::quote), "files" to showList(request.files, ::showFile))
+        is AskRequest.Browse -> one("Browse", "address", quote(request.address))
+        is AskRequest.PickMedia -> one("PickMedia", "limit", request.limit.toString())
+        AskRequest.TakePhoto -> "TakePhoto"
+        is AskRequest.PickFile -> one("PickFile", "multiple", request.multiple.toString())
+        AskRequest.Scan -> "Scan"
+        is AskRequest.ComposeMail -> call("ComposeMail", "to" to showList(request.to, ::quote), "subject" to showOption(request.subject, ::quote), "body" to showOption(request.body, ::quote))
+        is AskRequest.ComposeMessage -> call("ComposeMessage", "to" to showList(request.to, ::quote), "body" to showOption(request.body, ::quote))
+        AskRequest.PickContact -> "PickContact"
+        is AskRequest.ShowContact -> one("ShowContact", "contact", showContact(request.contact))
+        is AskRequest.AddEvent -> call("AddEvent", "title" to quote(request.title), "start" to showDateTime(request.start), "end" to showDateTime(request.end), "notes" to showOption(request.notes, ::quote))
+        is AskRequest.Preview -> one("Preview", "files", showList(request.files, ::showFile))
+        is AskRequest.SignIn -> one("SignIn", "nonce", quote(request.nonce))
+        is AskRequest.AddPass -> one("AddPass", "file", showFile(request.file))
+        is AskRequest.Define -> one("Define", "term", quote(request.term))
+        AskRequest.CurrentLocation -> "CurrentLocation"
+        is AskRequest.EditVideo -> one("EditVideo", "file", showFile(request.file))
+        is AskRequest.ShowPlace -> one("ShowPlace", "place", showPlace(request.place))
+        is AskRequest.LookAround -> one("LookAround", "place", showPlace(request.place))
+    }
+
+    private fun showAnswer(answer: AskAnswer): String = when (answer) {
+        AskAnswer.Nothing -> "Nothing"
+        is AskAnswer.Files -> one("Files", "files", showList(answer.files, ::showFile))
+        is AskAnswer.Contact -> one("Contact", "contact", showContact(answer.contact))
+        is AskAnswer.Place -> one("Place", "place", showPlace(answer.place))
+        is AskAnswer.Credential -> one("Credential", "credential", showCredential(answer.credential))
+        AskAnswer.Cancelled -> "Cancelled"
+        is AskAnswer.Refused -> one("Refused", "refusal", answer.refusal.name)
+        is AskAnswer.File -> one("File", "file", showFile(answer.file))
+    }
+
+    private fun showProp(key: PropKey, props: Props, write: Op.Write? = null): String = when (key) {
+        PropKey.Title -> one("Title", "text", quote(props.title))
+        PropKey.Detail -> one("Detail", "text", quote(requireNotNull(props.detail)))
+        PropKey.Symbol -> one("Symbol", "symbol", requireNotNull(props.symbol).name)
+        PropKey.Role -> one("Role", "role", props.role.name)
+        PropKey.Enabled -> one("Enabled", "enabled", props.enabled.toString())
+        PropKey.Opens -> one("Opens", "opens", props.opens.toString())
+        PropKey.Purpose -> one("Purpose", "purpose", props.purpose.name)
+        PropKey.Text -> call(
+            "Text", "value" to quote(requireNotNull(write).text), "revision" to write.revision.toString(),
+        )
+        PropKey.On -> one("On", "on", requireNotNull(props.on).toString())
+        PropKey.Options -> one("Options", "options", showList(props.options, ::quote))
+        PropKey.Selected -> one("Selected", "index", requireNotNull(props.selected).toString())
+        PropKey.Moment -> one("Moment", "moment", showMoment(requireNotNull(props.moment)))
+        PropKey.Range -> showRange(props.range, props.step)
+        PropKey.Amount -> one("Amount", "amount", showDouble(props.amount))
+        PropKey.Source -> one("Source", "source", showSource(requireNotNull(props.source)))
+        PropKey.Badge -> one("Badge", "count", props.badge.toString())
+        PropKey.Refreshing -> one("Refreshing", "refreshing", requireNotNull(props.refreshing).toString())
+        PropKey.Tip -> one("Tip", "text", quote(requireNotNull(props.tip)))
+        PropKey.Span -> requireNotNull(props.span).let { showSpan(it.start, it.endInclusive) }
+        PropKey.Period -> requireNotNull(props.period).let {
+            call("Period", "from" to showDate(it.from), "to" to showDate(it.to))
+        }
+        PropKey.Marked -> one("Marked", "days", showList(props.marked, ::showDate))
+        PropKey.Color -> showColor(requireNotNull(props.color))
+        PropKey.Font -> one("Font", "family", quote(props.font))
+        PropKey.Chosen -> one("Chosen", "indexes", showList(props.chosen) { it.toString() })
+        PropKey.Tokens -> one("Tokens", "tokens", showList(props.tokens, ::quote))
+        PropKey.Request -> one("Request", "request", showRequest(requireNotNull(props.request)))
+        PropKey.Address -> one("Address", "address", quote(requireNotNull(props.address)))
+        PropKey.Hosts -> one("Hosts", "hosts", showList(props.hosts, ::quote))
+        PropKey.Persistent -> one("Persistent", "persistent", props.persistent.toString())
+        PropKey.Playing -> one("Playing", "playing", props.playing.toString())
+        PropKey.Coordinate -> showCoordinate(requireNotNull(props.coordinate))
+        PropKey.Drawing -> requireNotNull(props.drawing).let {
+            call("Drawing", "value" to showBytes(it.bytes), "revision" to it.revision.toString())
+        }
+        PropKey.Component -> one("Component", "name", quote(props.component))
+        PropKey.Data -> one("Data", "value", showValue(props.data))
+    }
+
+    private fun keyOf(prop: Prop): PropKey = when (prop) {
+        is Prop.Title -> PropKey.Title
+        is Prop.Detail -> PropKey.Detail
+        is Prop.Symbol -> PropKey.Symbol
+        is Prop.Role -> PropKey.Role
+        is Prop.Enabled -> PropKey.Enabled
+        is Prop.Opens -> PropKey.Opens
+        is Prop.Purpose -> PropKey.Purpose
+        is Prop.On -> PropKey.On
+        is Prop.Options -> PropKey.Options
+        is Prop.Selected -> PropKey.Selected
+        is Prop.Moment -> PropKey.Moment
+        is Prop.Range -> PropKey.Range
+        is Prop.Amount -> PropKey.Amount
+        is Prop.Source -> PropKey.Source
+        is Prop.Badge -> PropKey.Badge
+        is Prop.Refreshing -> PropKey.Refreshing
+        is Prop.Tip -> PropKey.Tip
+        is Prop.Span -> PropKey.Span
+        is Prop.Period -> PropKey.Period
+        is Prop.Marked -> PropKey.Marked
+        is Prop.Color -> PropKey.Color
+        is Prop.Font -> PropKey.Font
+        is Prop.Chosen -> PropKey.Chosen
+        is Prop.Tokens -> PropKey.Tokens
+        is Prop.Request -> PropKey.Request
+        is Prop.Address -> PropKey.Address
+        is Prop.Hosts -> PropKey.Hosts
+        is Prop.Persistent -> PropKey.Persistent
+        is Prop.Playing -> PropKey.Playing
+        is Prop.Coordinate -> PropKey.Coordinate
+        is Prop.Drawing -> PropKey.Drawing
+        is Prop.Component -> PropKey.Component
+        is Prop.Data -> PropKey.Data
+    }
+
+    /**
+     * What [prop] says once it is on a node: the property it names, and nothing else. A node that says nothing
+     * yet and one that says something else everywhere: a value that was there before cannot pass for the one read.
+     */
+    private fun showSet(prop: Prop): String {
+        val key = keyOf(prop)
+        val onBlank = prop.applyTo(blank)
+        val onFull = prop.applyTo(full)
+        check(onBlank.with(key, blank) == blank) { "$key and more" }
+        check(full.with(key, onBlank) == onFull) { "$key depends on what was there, or changes more" }
+        return showProp(key, onFull)
+    }
+
+    private fun showOp(op: Op): String = when (op) {
+        is Op.Create -> withId("Create", op.id, "kind" to op.kind.name)
+        is Op.Set -> withId("Set", op.id, "prop" to showSet(op.prop))
+        is Op.Clear -> withId("Clear", op.id, "key" to op.key.name)
+        is Op.Write -> withId("Set", op.id, "prop" to showProp(PropKey.Text, Props(), op))
+        is Op.Place -> call("Place", "parent" to showId(op.parent), "child" to showId(op.child), "after" to showOption(op.after, ::showId))
+        is Op.Remove -> withId("Remove", op.id)
+    }
+
+    private fun showBatch(batch: Batch): String =
+        call("Batch", "sequence" to batch.sequence.toString(), "ops" to showList(batch.ops, ::showOp))
+
+    private fun showEvent(event: Event): String = when (event) {
+        is Event.Activated -> withId("Activated", event.id)
+        is Event.TextEdited -> withId("TextEdited", event.id, "text" to quote(event.text), "revision" to event.revision.toString())
+        is Event.Toggled -> withId("Toggled", event.id, "on" to event.on.toString())
+        is Event.Left -> withId("Left", event.id)
+        is Event.Selected -> withId("Selected", event.id, "index" to event.index.toString())
+        is Event.Picked -> withId("Picked", event.id, "moment" to showMoment(event.moment))
+        is Event.Slid -> withId("Slid", event.id, "amount" to showDouble(event.amount))
+        is Event.Refreshed -> withId("Refreshed", event.id)
+        is Event.Spanned -> withId("Spanned", event.id, "span" to showSpan(event.from, event.to))
+        is Event.PeriodPicked -> withId("PeriodPicked", event.id, "from" to showDate(event.from), "to" to showDate(event.to))
+        is Event.Chosen -> withId("Chosen", event.id, "indexes" to showList(event.indexes) { it.toString() })
+        is Event.TokensEdited -> withId("TokensEdited", event.id, "tokens" to showList(event.tokens, ::quote))
+        is Event.ColorPicked -> withId("ColorPicked", event.id, "color" to showColor(event.color))
+        is Event.FontPicked -> withId("FontPicked", event.id, "family" to quote(event.family))
+        is Event.Pasted -> withId("Pasted", event.id, "text" to quote(event.text))
+        is Event.Answered -> withId("Answered", event.id, "answer" to showAnswer(event.answer))
+        is Event.Navigated -> withId("Navigated", event.id, "address" to quote(event.address))
+        is Event.Played -> withId("Played", event.id, "playing" to event.playing.toString())
+        is Event.Drawn -> withId("Drawn", event.id, "drawing" to showBytes(event.drawing), "revision" to event.revision.toString())
+        is Event.Reported -> withId("Reported", event.id, "event" to event.event.toString(), "values" to showList(event.values, ::showValue))
+    }
+
+    private fun label(text: String) = "$text è \"quoted\"\nline"
+
+    private fun file(prefix: String) = AskFile(label("$prefix path"), label("$prefix type"), label("$prefix name"))
+
+    private fun eventSpecimens(): List<Event> {
+        val id = 7
+        val contact = AskContact(
+            label("contact identifier"), label("contact name"),
+            listOf(label("phone one"), label("phone two")), listOf(label("address one"), label("address two")),
+        )
+        val place = AskPlace(label("place name"), Coordinate(45.125, 9.5))
+        val credential = AskCredential(
+            label("credential identifier"), label("credential name"),
+            null, label("credential token"), label("credential code"),
+        )
+        return listOf(
+            Event.Activated(id),
+            Event.TextEdited(id, label("edited text"), (1uL shl 63) + 5uL),
+            Event.Toggled(id, true),
+            Event.Toggled(id, false),
+            Event.Left(id),
+            Event.Selected(id, 0x8000_0003L),
+            Event.Picked(id, Moment.Day(LocalDate.of(2028, 2, 29))),
+            Event.Picked(id, Moment.Hour(LocalTime.of(23, 59))),
+            Event.Slid(id, -0.5),
+            Event.Refreshed(id),
+            Event.Spanned(id, 0.25, 0.75),
+            Event.PeriodPicked(id, LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 9)),
+            Event.Chosen(id, listOf(2L, 300L, 0x8000_0004L)),
+            Event.Chosen(id, emptyList()),
+            Event.TokensEdited(id, listOf(label("token first"), label("token second"))),
+            Event.ColorPicked(id, Rgb(18, 52, 86)),
+            Event.FontPicked(id, label("font family")),
+            Event.Pasted(id, label("pasted text")),
+            Event.Answered(id, AskAnswer.Nothing),
+            Event.Answered(id, AskAnswer.Files(listOf(file("first answer"), file("second answer")))),
+            Event.Answered(id, AskAnswer.Files(emptyList())),
+            Event.Answered(id, AskAnswer.Contact(contact)),
+            Event.Answered(id, AskAnswer.Contact(contact.copy(phoneNumbers = emptyList(), addresses = emptyList()))),
+            Event.Answered(id, AskAnswer.Place(place)),
+            Event.Answered(id, AskAnswer.Credential(credential)),
+            Event.Answered(id, AskAnswer.Credential(AskCredential(credential.identifier, null, label("someone@mail.example"), null, null))),
+            Event.Answered(id, AskAnswer.Cancelled),
+            Event.Answered(id, AskAnswer.Refused(Refusal.Denied)),
+            Event.Answered(id, AskAnswer.Refused(Refusal.Unavailable)),
+            Event.Answered(id, AskAnswer.Refused(Refusal.Failed)),
+            Event.Answered(id, AskAnswer.File(file("one answer"))),
+            Event.Navigated(id, label("https://navigated.example")),
+            Event.Played(id, true),
+            Event.Played(id, false),
+            Event.Drawn(id, byteArrayOf(4, 5, 6, 8), 9uL),
+            Event.Reported(
+                id, 3,
+                listOf(
+                    WireValue.Flag(true), WireValue.Number(3.5), WireValue.Text(label("reported text")),
+                    WireValue.Packed(numbers(4.5, -5.75)), WireValue.Many(listOf(WireValue.Number(9.25))),
+                ),
+            ),
+        )
+    }
+
+    private fun numbers(vararg values: Double): Numbers =
+        Numbers(values.size).also { numbers -> values.forEachIndexed { index, value -> numbers[index] = value } }
+
+    /** These, with the one field that [key] names taken from [other]. Written out, so that it cannot be wrong as the reader is. */
+    private fun Props.with(key: PropKey, other: Props): Props = when (key) {
+        PropKey.Title -> copy(title = other.title)
+        PropKey.Detail -> copy(detail = other.detail)
+        PropKey.Symbol -> copy(symbol = other.symbol)
+        PropKey.Role -> copy(role = other.role)
+        PropKey.Enabled -> copy(enabled = other.enabled)
+        PropKey.Opens -> copy(opens = other.opens)
+        PropKey.Purpose -> copy(purpose = other.purpose)
+        PropKey.Text -> error("a field's text is not in Props")
+        PropKey.On -> copy(on = other.on)
+        PropKey.Options -> copy(options = other.options)
+        PropKey.Selected -> copy(selected = other.selected)
+        PropKey.Moment -> copy(moment = other.moment)
+        PropKey.Range -> copy(range = other.range, step = other.step)
+        PropKey.Amount -> copy(amount = other.amount)
+        PropKey.Source -> copy(source = other.source)
+        PropKey.Badge -> copy(badge = other.badge)
+        PropKey.Refreshing -> copy(refreshing = other.refreshing)
+        PropKey.Tip -> copy(tip = other.tip)
+        PropKey.Span -> copy(span = other.span)
+        PropKey.Period -> copy(period = other.period)
+        PropKey.Marked -> copy(marked = other.marked)
+        PropKey.Color -> copy(color = other.color)
+        PropKey.Font -> copy(font = other.font)
+        PropKey.Chosen -> copy(chosen = other.chosen)
+        PropKey.Tokens -> copy(tokens = other.tokens)
+        PropKey.Request -> copy(request = other.request)
+        PropKey.Address -> copy(address = other.address)
+        PropKey.Hosts -> copy(hosts = other.hosts)
+        PropKey.Persistent -> copy(persistent = other.persistent)
+        PropKey.Playing -> copy(playing = other.playing)
+        PropKey.Coordinate -> copy(coordinate = other.coordinate)
+        PropKey.Drawing -> copy(drawing = other.drawing)
+        PropKey.Component -> copy(component = other.component)
+        PropKey.Data -> copy(data = other.data)
+    }
 
     private fun refuses(batch: ByteArray) {
         assertThrows(WireError::class.java) { Batch.read(batch) }
     }
 
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
-
-    private fun double(value: Double): IntArray =
-        ByteBuffer.allocate(Double.SIZE_BYTES).order(ByteOrder.LITTLE_ENDIAN).putDouble(value).array()
-            .map { it.toInt() and 0xff }.toIntArray()
 }
