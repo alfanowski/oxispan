@@ -111,10 +111,8 @@ impl Guard {
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        let old = STORE.with_borrow_mut(|store| {
-            store.state = State::Closing;
-            std::mem::take(&mut store.values)
-        });
+        close();
+        let old = STORE.with_borrow_mut(|store| std::mem::take(&mut store.values));
         let _reopen = Reopen;
         drop(old);
     }
@@ -139,67 +137,66 @@ fn shape_of<T: Kept>() -> u64 {
 /// When `name` was already asked for with another type. The message names the
 /// name and both types.
 pub fn kept<T: Kept>(name: &str, initial: T) -> Signal<T> {
-    let existing = STORE.with_borrow(|store| match store.values.get(name) {
-        Some(Value::Live(entry)) => Some(
-            entry
-                .signal
-                .as_any()
-                .downcast_ref::<Signal<T>>()
-                .cloned()
-                .unwrap_or_else(|| {
-                    panic!(
-                        "kept({name:?}) was first asked for as {} and now as {}",
-                        entry.type_name,
-                        type_name::<T>()
-                    )
-                }),
-        ),
-        _ => None,
-    });
-    if let Some(signal) = existing {
-        return signal;
-    }
-    let closing = STORE.with_borrow(|store| matches!(store.state, State::Closing));
-    if closing {
+    if STORE.with_borrow(|store| matches!(store.state, State::Closing)) {
         return Signal::new(initial);
     }
-    let waiting = STORE.with_borrow_mut(|store| {
-        if !matches!(store.values.get(name), Some(Value::Waiting(_))) {
-            return None;
-        }
-        match store.values.remove(name) {
-            Some(Value::Waiting(raw)) => Some(raw),
-            _ => None,
-        }
-    });
+    if let Some(signal) = live(name) {
+        return signal;
+    }
     let shape = shape_of::<T>();
-    let restored = waiting.and_then(|raw| {
-        if raw.shape != shape {
+    let waiting = STORE.with_borrow_mut(|store| store.values.remove(name));
+    let restored = match waiting {
+        Some(Value::Waiting(raw)) if raw.shape == shape => {
+            let mut input = Input::new(&raw.value);
+            T::read(&mut input).filter(|_| input.is_empty())
+        }
+        Some(_) => {
             #[cfg(debug_assertions)]
             eprintln!("kept({name:?}) was dropped: its shape changed");
-            return None;
+            None
         }
-        let mut input = Input::new(&raw.value);
-        T::read(&mut input).filter(|_| input.is_empty())
-    });
-    let (value, unused) = match restored {
+        None => None,
+    };
+    // A value that does not read to its end is dropped, which runs the app's
+    // code: that may have asked for this very name, and there is one signal.
+    if let Some(signal) = live(name) {
+        return signal;
+    }
+    let (value, _unused) = match restored {
         Some(value) => (value, Some(initial)),
         None => (initial, None),
     };
     let signal = Signal::new(value);
-    let replaced = STORE.with_borrow_mut(|store| {
-        store.values.insert(
-            name.to_owned(),
-            Value::Live(Stored {
-                shape,
-                type_name: type_name::<T>(),
-                signal: Box::new(signal.clone()),
-            }),
-        )
+    let entry = Value::Live(Stored {
+        shape,
+        type_name: type_name::<T>(),
+        signal: Box::new(signal.clone()),
     });
-    drop(replaced);
-    drop(unused);
+    // Nothing can be there: only the app's code puts names in, and none ran.
+    STORE.with_borrow_mut(|store| store.values.insert(name.to_owned(), entry));
     signal
+}
+
+/// The signal already handed out under `name`.
+fn live<T: Kept>(name: &str) -> Option<Signal<T>> {
+    STORE.with_borrow(|store| {
+        let Some(Value::Live(entry)) = store.values.get(name) else {
+            return None;
+        };
+        let signal = entry.signal.as_any().downcast_ref::<Signal<T>>();
+        Some(signal.cloned().unwrap_or_else(|| {
+            panic!(
+                "kept({name:?}) was first asked for as {} and now as {}",
+                entry.type_name,
+                type_name::<T>()
+            )
+        }))
+    })
+}
+
+/// From here on nothing is read or kept, until the [`Guard`] is gone.
+pub(crate) fn close() {
+    STORE.with_borrow_mut(|store| store.state = State::Closing);
 }
 
 /// Lets a name go: it is no longer restored or saved.
@@ -305,14 +302,15 @@ mod tests {
         struct Reentry(u8);
     }
 
+    thread_local! {
+        static ASKED: RefCell<Option<Signal<Vec<Reentry>>>> = const { RefCell::new(None) };
+    }
+
     impl Drop for Reentry {
         fn drop(&mut self) {
-            match self.0 {
-                1 => {
-                    let _ = kept("x", Reentry(2));
-                }
-                2 => forget("other"),
-                _ => {}
+            if self.0 == 1 {
+                let asked = kept("x", vec![Reentry(2)]);
+                ASKED.with_borrow_mut(|slot| *slot = Some(asked));
             }
         }
     }
@@ -459,9 +457,20 @@ mod tests {
     }
 
     #[test]
-    fn a_replacement_drops_outside_the_borrow() {
-        let got: Vec<Reentry> = restore("x", shape_of::<Vec<Reentry>>(), &[2, 1], Vec::new());
-        assert_eq!(got, Vec::<Reentry>::new());
+    fn a_name_asked_for_while_it_is_read_is_one_signal() {
+        let body = entry_body("x", shape_of::<Vec<Reentry>>(), &[2, 1]);
+        let guard = Guard::start(Some(&sealed_body(&body)));
+        let outer = kept("x", Vec::<Reentry>::new());
+        let inner = ASKED
+            .with_borrow_mut(Option::take)
+            .expect("asked while reading");
+        assert_eq!(outer.get(), [Reentry(2)]);
+        inner.set(vec![Reentry(3)]);
+        assert_eq!(outer.get(), [Reentry(3)]);
+        let bytes = snapshot();
+        drop(guard);
+        let _guard = Guard::start(Some(&bytes));
+        assert_eq!(kept("x", Vec::<Reentry>::new()).get(), [Reentry(3)]);
     }
 
     #[test]

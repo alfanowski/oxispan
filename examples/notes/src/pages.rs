@@ -1,8 +1,8 @@
 //! What the app shows.
 
 use ferrux::{
-    Load, Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu,
-    page, row, section, slider, stack, tabs, time_picker, toggle,
+    Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu, page,
+    row, section, slider, stack, tabs, text, time_picker, toggle,
 };
 
 use crate::model::{Note, State, Template};
@@ -10,14 +10,14 @@ use crate::model::{Note, State, Template};
 pub(crate) fn root(state: &State) -> Tabs {
     let note = {
         let state = state.clone();
-        move |note: &Note| note_page(&state, note)
+        move |id: &u32| note_page(&state, *id)
     };
     let nowhere = ferrux::Signal::new(Vec::<()>::new());
     tabs(&state.tab)
         .tab(
             "Notes",
             Symbol::Document,
-            stack(notes_page(state), &state.open, note),
+            stack(notes_page(state), &state.path, note),
         )
         .tab(
             "Settings",
@@ -37,8 +37,8 @@ fn notes_page(state: &State) -> Page {
         }
     };
     let ready = {
-        let notes = state.notes.clone();
-        move || notes.with(|load| matches!(load, Load::Ready(_)))
+        let state = state.clone();
+        move || state.ready()
     };
     let add = {
         let state = state.clone();
@@ -76,11 +76,8 @@ fn notes_page(state: &State) -> Page {
 
 fn new_note_page(state: &State) -> Page {
     let can_save = {
-        let (draft, notes) = (state.draft.clone(), state.notes.clone());
-        move || {
-            notes.with(|load| matches!(load, Load::Ready(_)))
-                && draft.with(|name| !name.trim().is_empty())
-        }
+        let state = state.clone();
+        move || state.ready() && state.draft.with(|name| !name.trim().is_empty())
     };
     let save = {
         let state = state.clone();
@@ -100,21 +97,36 @@ fn new_note_page(state: &State) -> Page {
         )
 }
 
-fn note_page(state: &State, note: &Note) -> Page {
+/// The page of one note. It is described from the id, so it can be open before
+/// the notes are here, and it follows the note when it changes.
+fn note_page(state: &State, id: u32) -> Page {
+    let name = {
+        let state = state.clone();
+        move || state.about(id, |note| note.name.clone())
+    };
+    let words = {
+        let state = state.clone();
+        move || state.about(id, |note| format!("{} words", note.words))
+    };
+    let ready = {
+        let state = state.clone();
+        move || state.ready()
+    };
     let delete = {
-        let (state, id) = (state.clone(), note.id);
+        let state = state.clone();
         move || state.delete(id)
     };
-    page(note.name.as_str())
+    page(name)
         .action(
             menu("More").symbol(Symbol::More).action(
                 action("Delete", delete)
                     .symbol(Symbol::Delete)
                     .role(Role::Destructive)
+                    .enabled(ready)
                     .confirm(confirm("Delete this note?").detail("It cannot come back.")),
             ),
         )
-        .content(section().item(row("Length").detail(format!("{} words", note.words))))
+        .content(section().title("Length").item(text(words)))
 }
 
 fn settings_page(state: &State) -> Page {

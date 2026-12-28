@@ -59,12 +59,13 @@ let draft = kept("draft", String::new());
   `kept` with that name starts from its initial value. Signals already handed out stay usable,
   but are no longer kept.
 - **One store belongs to one `App` on its thread.** It is cleared when the app starts and when it
-  is dropped; a second live `App` on the same thread is refused. While the old app's destructors
-  run the store is closing: a `kept` asked then gives a signal that nothing saves, and a launch
-  is refused until the last destructor has finished. A `kept` asked for before the app starts is
+  is dropped; a second live `App` on the same thread is refused. From the moment the
+  app is dropped the store is closing, its pages' destructors included: a `kept` asked then starts
+  from its initial value and nothing saves it, and a launch is refused until the last destructor
+  has finished. A `kept` asked for before the app starts is
   refused when the app launches: ask inside the builder passed to `App::launch` or
   `App::launch_from`.
-- **Reading and writing never panic.** A value whose shape changed, bytes cut short or damaged,
+- **No bytes make reading panic.** A value whose shape changed, bytes cut short or damaged,
   and bytes from another version fall back to the initial value. A name that was saved but never
   asked for waits instead: it keeps its bytes, is not replaced by an initial value, and is saved
   back unchanged. A name whose shape changed is reported once on stderr in a debug build, naming
@@ -98,7 +99,8 @@ is not lost when another page saves first. The format belongs to the core, not t
 changes only with its version byte.
 
 `App::save` takes the app exclusively: call it on the core thread between turns, never inside
-`update` or an effect. It flushes pending effects and returns the bytes of every kept value.
+`update` or an effect. It flushes pending effects and returns the bytes of the kept values, but
+for those nested too deep.
 `App::launch_from` adopts them before the builder asks for its signals. `Runtime::save` asks the
 core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread is gone,
 so a failed save is never stored as an empty one. A save ends the turn it meets: what came before

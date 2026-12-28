@@ -67,7 +67,8 @@ impl App {
         }
     }
 
-    /// The bytes of every kept value.
+    /// The bytes of the kept values. One nested deeper than 128 levels is left
+    /// out.
     ///
     /// Takes the driver exclusively: call between turns, on the core thread,
     /// never inside `Signal::update` or an effect. Pending effects run first,
@@ -100,5 +101,13 @@ impl App {
             sequence: self.sequence,
             ops,
         })
+    }
+}
+
+impl Drop for App {
+    /// The pages go before the store does, and what they drop must not find it
+    /// open.
+    fn drop(&mut self) {
+        store::close();
     }
 }

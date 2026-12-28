@@ -300,8 +300,14 @@ mod tests {
     fn a_save_ends_the_turn_before_the_next_event() {
         let (outbox, inbox) = channel();
         let (shown_tx, shown) = channel();
+        // The first turn stays on the screen until all three messages wait.
+        let (release, queued) = channel::<()>();
         let worker = thread::spawn(move || {
-            run(saved_app, &inbox, move |batch| drop(shown_tx.send(batch)));
+            run(saved_app, &inbox, move |batch| {
+                kept("save-shown", 0_u32).update(|turns| *turns += 1);
+                let _ = shown_tx.send(batch);
+                let _ = queued.recv();
+            });
         });
         let initial = shown.recv_timeout(PATIENCE).expect("the first turn");
         let mut screen = ferrux_headless::Headless::new();
@@ -316,6 +322,7 @@ mod tests {
         outbox
             .send(Message::Event(Event::Activated { id: b }))
             .expect("the queue");
+        drop(release);
         let after_a = shown.recv_timeout(PATIENCE).expect("A's turn");
         screen.apply(&after_a).expect("a valid batch");
         assert!(screen.find(Kind::Page, "1:0").is_some());
@@ -331,6 +338,8 @@ mod tests {
         let restored = App::launch_from(&bytes, || {
             assert_eq!(kept("save-a", 0_u32).get(), 1);
             assert_eq!(kept("save-b", 0_u32).get(), 0);
+            // The first turn and A's: what is saved has been shown.
+            assert_eq!(kept("save-shown", 0_u32).get(), 2);
             stack(page("R"), &Signal::new(Vec::<()>::new()), |()| page(""))
         });
         drop(restored);

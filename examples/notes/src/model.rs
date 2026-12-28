@@ -4,14 +4,12 @@ use std::time::Duration;
 
 use ferrux::{Load, Signal, Time, kept, spawn};
 
-ferrux::kept! {
-    /// A note.
-    #[derive(Clone, Debug, PartialEq)]
-    pub struct Note {
-        pub(crate) id: u32,
-        pub(crate) name: String,
-        pub(crate) words: u32,
-    }
+/// A note.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub(crate) id: u32,
+    pub(crate) name: String,
+    pub(crate) words: u32,
 }
 
 impl Note {
@@ -38,7 +36,6 @@ pub struct State {
     pub(crate) tab: Signal<usize>,
     pub(crate) notes: Signal<Load<Vec<Note>>>,
     pub(crate) path: Signal<Vec<u32>>,
-    pub(crate) open: Signal<Vec<Note>>,
     pub(crate) adding: Signal<Option<()>>,
     pub(crate) draft: Signal<String>,
     pub(crate) reminder: Signal<bool>,
@@ -58,7 +55,6 @@ impl State {
             tab: kept("tab", 0),
             notes: Signal::new(Load::Loading),
             path: kept("path", Vec::new()),
-            open: Signal::new(Vec::new()),
             adding: kept("adding", None),
             draft: kept("draft", String::new()),
             reminder: Signal::new(true),
@@ -71,7 +67,6 @@ impl State {
     /// Reads the notes, slowly and somewhere else, as a real app would.
     pub(crate) fn load(&self) {
         self.notes.set(Load::Loading);
-        self.sync();
         let state = self.clone();
         let read = || {
             std::thread::sleep(Duration::from_millis(400));
@@ -85,10 +80,25 @@ impl State {
         spawn(read, move |notes| state.show(notes));
     }
 
-    /// Shows `notes`; pages for notes no longer there go.
+    /// Whether the notes are here.
+    pub(crate) fn ready(&self) -> bool {
+        self.notes.with(|load| matches!(load, Load::Ready(_)))
+    }
+
+    /// What `say` says of the note with this id, or nothing until it is here.
+    pub(crate) fn about(&self, id: u32, say: impl FnOnce(&Note) -> String) -> String {
+        self.notes
+            .with(|load| match load {
+                Load::Ready(notes) => notes.iter().find(|note| note.id == id).map(say),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    /// Shows `notes`, and closes the pages of those no longer there.
     pub fn show(&self, notes: Vec<Note>) {
         self.notes.set(Load::Ready(notes));
-        self.sync();
+        self.close_missing();
     }
 
     /// Changes the notes, if they are here.
@@ -98,65 +108,47 @@ impl State {
                 change(notes);
             }
         });
-        self.sync();
+        self.close_missing();
+    }
+
+    fn close_missing(&self) {
+        self.notes.with(|load| {
+            if let Load::Ready(notes) = load {
+                self.path
+                    .update(|path| path.retain(|id| notes.iter().any(|note| note.id == *id)));
+            }
+        });
     }
 
     /// Opens the page of the note with this id.
     pub(crate) fn open(&self, id: u32) {
         self.path.update(|path| path.push(id));
-        self.sync();
     }
 
     /// Opens the sheet for a new note.
     pub(crate) fn start_adding(&self) {
-        if self.notes.with(|load| matches!(load, Load::Ready(_))) {
+        if self.ready() {
+            self.draft.set(String::new());
             self.adding.set(Some(()));
         }
     }
 
     /// Adds the note being typed, on top.
     pub(crate) fn finish_adding(&self) {
-        let name = self.draft.get();
-        let name = name.trim();
-        if name.is_empty() {
+        let name = self.draft.with(|draft| draft.trim().to_owned());
+        if name.is_empty() || !self.ready() {
             return;
         }
-        let added = self.notes.update(|load| {
-            let Load::Ready(notes) = load else {
-                return false;
-            };
+        self.edit(|notes| {
             let id = notes.iter().map(|note| note.id + 1).max().unwrap_or(0);
-            notes.insert(0, Note::new(id, name, 0));
-            true
+            notes.insert(0, Note::new(id, &name, 0));
         });
-        if !added {
-            return;
-        }
-        self.sync();
-        self.draft.set(String::new());
         self.adding.set(None);
     }
 
     /// Deletes a note, and leaves its page.
     pub(crate) fn delete(&self, id: u32) {
         self.edit(|notes| notes.retain(|note| note.id != id));
-    }
-
-    fn sync(&self) {
-        self.notes.with(|load| {
-            let Load::Ready(notes) = load else {
-                self.open.set(Vec::new());
-                return;
-            };
-            self.path
-                .update(|path| path.retain(|id| notes.iter().any(|note| note.id == *id)));
-            let open = self.path.with(|path| {
-                path.iter()
-                    .filter_map(|id| notes.iter().find(|note| note.id == *id).cloned())
-                    .collect()
-            });
-            self.open.set(open);
-        });
     }
 }
 

@@ -28,11 +28,7 @@ pub fn launch() -> App {
 /// the app started, or when a kept name was asked for with another type.
 pub fn open_from(bytes: &[u8]) -> (State, App) {
     let mut held = None;
-    let app = App::launch_from(bytes, || {
-        let state = State::new();
-        held = Some(state.clone());
-        pages::root(&state)
-    });
+    let app = App::launch_from(bytes, || pages::root(held.insert(State::new())));
     (held.expect("the builder ran"), app)
 }
 
@@ -71,124 +67,113 @@ mod tests {
         )
     }
 
-    fn saved() -> Vec<u8> {
-        let (state, mut app) = crate::open_from(&[]);
-        state.show(vec![
-            Note::new(0, "Shopping list", 32),
-            Note::new(1, "Packing", 50),
-        ]);
-        state.tab.set(1);
-        state.open(0);
-        state.start_adding();
-        state.draft.set("Half typed".into());
-        let bytes = app.save();
-        drop(app);
-        bytes
+    fn start(bytes: &[u8]) -> (crate::State, App, Headless) {
+        let (state, mut app) = crate::open_from(bytes);
+        let mut screen = Headless::new();
+        turn(&mut app, &mut screen);
+        (state, app, screen)
+    }
+
+    fn arrive(state: &crate::State, app: &mut App, screen: &mut Headless, notes: &[(u32, &str)]) {
+        let notes = notes.iter().map(|(id, name)| Note::new(*id, name, 50));
+        state.show(notes.collect());
+        turn(app, screen);
     }
 
     #[test]
-    fn a_draft_survives_and_empties_when_its_note_is_added() {
-        let (state, mut app) = crate::open_from(&[]);
-        let mut screen = Headless::new();
-        turn(&mut app, &mut screen);
+    fn a_draft_outlives_the_app_until_its_note_is_added() {
+        let (state, mut app, mut screen) = start(&[]);
         assert!(!enabled(&screen, "Add"));
-        tap(&mut app, &mut screen, Kind::Action, "Add");
-        assert_eq!(state.adding.get(), None);
-
-        state.show(vec![Note::new(0, "Shopping list", 32)]);
-        turn(&mut app, &mut screen);
+        arrive(&state, &mut app, &mut screen, &[(0, "Packing")]);
         tap(&mut app, &mut screen, Kind::Action, "Add");
         let field = screen.find(Kind::Field, "Name").expect("the field");
         let edit = screen.type_text(field, "Half typed");
         send(&mut app, &mut screen, &edit);
-        let sheet = screen.find(Kind::Sheet, "").expect("the sheet");
-        send(&mut app, &mut screen, &Event::Left { id: sheet });
-        let row = screen.find(Kind::Row, "Shopping list").expect("the row");
-        send(&mut app, &mut screen, &Event::Activated { id: row });
         let bytes = app.save();
         drop(app);
 
-        let (state, mut app) = crate::open_from(&bytes);
-        let mut screen = Headless::new();
-        turn(&mut app, &mut screen);
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        state.show(vec![Note::new(1, "Packing", 50)]);
-        turn(&mut app, &mut screen);
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        assert_eq!(state.path.get(), Vec::<u32>::new());
-        tap(&mut app, &mut screen, Kind::Action, "Add");
+        let (state, mut app, mut screen) = start(&bytes);
         assert_eq!(name(&screen), "Half typed");
+        assert!(!enabled(&screen, "Save"));
+        state.finish_adding();
+        turn(&mut app, &mut screen);
+        assert_eq!(name(&screen), "Half typed");
+
+        arrive(&state, &mut app, &mut screen, &[(0, "Packing")]);
         tap(&mut app, &mut screen, Kind::Action, "Save");
         assert!(screen.find(Kind::Row, "Half typed").is_some());
         assert!(screen.find(Kind::Sheet, "").is_none());
-        assert_eq!(state.draft.get(), "");
-        assert_eq!(state.adding.get(), None);
+    }
+
+    #[test]
+    fn a_new_note_starts_empty() {
+        let (state, mut app, mut screen) = start(&[]);
+        arrive(&state, &mut app, &mut screen, &[]);
+        tap(&mut app, &mut screen, Kind::Action, "Add");
+        let field = screen.find(Kind::Field, "Name").expect("the field");
+        let edit = screen.type_text(field, "Forgotten");
+        send(&mut app, &mut screen, &edit);
+        let sheet = screen.find(Kind::Sheet, "").expect("the sheet");
+        send(&mut app, &mut screen, &Event::Left { id: sheet });
         tap(&mut app, &mut screen, Kind::Action, "Add");
         assert_eq!(name(&screen), "");
     }
 
     #[test]
-    fn save_before_the_notes_arrive_changes_nothing() {
-        let bytes = saved();
-        let (state, mut app) = crate::open_from(&bytes);
-        let mut screen = Headless::new();
-        turn(&mut app, &mut screen);
-        assert_eq!(state.tab.get(), 1);
-        assert_eq!(state.path.get(), vec![0]);
-        assert_eq!(state.adding.get(), Some(()));
-        assert_eq!(state.draft.get(), "Half typed");
-        assert_eq!(name(&screen), "Half typed");
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        assert!(!enabled(&screen, "Save"));
-        tap(&mut app, &mut screen, Kind::Action, "Save");
-        state.finish_adding();
-        assert_eq!(state.draft.get(), "Half typed");
-        assert_eq!(state.adding.get(), Some(()));
-        assert_eq!(state.notes.get(), ferrux::Load::Loading);
+    fn an_open_page_is_back_at_once_and_follows_its_note() {
+        let (state, mut app, mut screen) = start(&[]);
+        arrive(
+            &state,
+            &mut app,
+            &mut screen,
+            &[(0, "Packing"), (1, "Garden")],
+        );
+        tap(&mut app, &mut screen, Kind::Row, "Packing");
+        state.tab.set(1);
+        let bytes = app.save();
+        drop(app);
 
-        state.show(vec![Note::new(0, "Shopping list", 32)]);
-        turn(&mut app, &mut screen);
-        assert!(enabled(&screen, "Save"));
-        tap(&mut app, &mut screen, Kind::Action, "Save");
-        assert!(screen.find(Kind::Row, "Half typed").is_some());
-        assert!(screen.find(Kind::Sheet, "").is_none());
-        assert_eq!(state.draft.get(), "");
-        assert_eq!(state.adding.get(), None);
+        let (state, mut app, mut screen) = start(&bytes);
+        assert_eq!(state.tab.get(), 1);
+        let open = screen
+            .find(Kind::Page, "")
+            .expect("the page, still unnamed");
+        assert!(!enabled(&screen, "Delete"));
+        arrive(&state, &mut app, &mut screen, &[(0, "Renamed")]);
+        assert_eq!(screen.find(Kind::Page, "Renamed"), Some(open));
+        assert!(enabled(&screen, "Delete"));
+        drop(app);
+
+        let (state, mut app, mut screen) = start(&bytes);
+        arrive(&state, &mut app, &mut screen, &[(1, "Garden")]);
+        assert_eq!(screen.find(Kind::Page, ""), None);
+        assert_eq!(state.path.get(), Vec::<u32>::new());
     }
 
     #[test]
-    fn a_restored_path_waits_for_its_note_and_follows_the_data() {
-        let bytes = saved();
-        let (_state, mut app) = crate::open_from(&bytes);
-        let mut screen = Headless::new();
-        turn(&mut app, &mut screen);
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        let again = app.save();
+    fn a_page_left_by_hand_stays_closed() {
+        let (state, mut app, mut screen) = start(&[]);
+        arrive(
+            &state,
+            &mut app,
+            &mut screen,
+            &[(0, "Packing"), (1, "Garden")],
+        );
+        tap(&mut app, &mut screen, Kind::Row, "Packing");
+        let open = screen.find(Kind::Page, "Packing").expect("the page");
+        send(&mut app, &mut screen, &Event::Left { id: open });
+        let bytes = app.save();
         drop(app);
 
-        let (state, mut app) = crate::open_from(&again);
-        let mut screen = Headless::new();
-        turn(&mut app, &mut screen);
-        assert_eq!(state.path.get(), vec![0]);
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        state.show(vec![Note::new(0, "Renamed", 50)]);
-        turn(&mut app, &mut screen);
-        assert!(screen.find(Kind::Page, "Renamed").is_some());
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        assert!(screen.to_string().contains("50 words"));
-        assert_eq!(state.path.get(), vec![0]);
-        drop(app);
-
-        let (state, mut app) = crate::open_from(&bytes);
-        let mut screen = Headless::new();
-        turn(&mut app, &mut screen);
-        state.show(vec![Note::new(1, "Packing", 50)]);
-        turn(&mut app, &mut screen);
-        assert!(screen.find(Kind::Page, "Shopping list").is_none());
-        assert_eq!(state.path.get(), Vec::<u32>::new());
-        let cleared = app.save();
-        drop(app);
-        let (state, _app) = crate::open_from(&cleared);
-        assert_eq!(state.path.get(), Vec::<u32>::new());
+        let (state, mut app, mut screen) = start(&bytes);
+        arrive(
+            &state,
+            &mut app,
+            &mut screen,
+            &[(0, "Packing"), (1, "Garden")],
+        );
+        assert_eq!(screen.find(Kind::Page, "Packing"), None);
+        tap(&mut app, &mut screen, Kind::Row, "Garden");
+        assert_eq!(state.path.get(), [1]);
     }
 }

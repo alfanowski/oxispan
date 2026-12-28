@@ -423,6 +423,22 @@ fn a_recursive_shape_follows_types_not_names() {
     drop(app);
 }
 
+mod to_the_outer {
+    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct A { b: B } }
+    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct B { next: Vec<A> } }
+}
+
+mod to_itself {
+    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct A { b: B } }
+    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct B { next: Vec<B> } }
+}
+
+#[test]
+fn a_recursion_says_which_open_type_it_goes_back_to() {
+    // The same names in the same order: only the distance tells them apart.
+    differ::<to_the_outer::A, to_itself::A>();
+}
+
 #[test]
 fn a_waiting_entry_is_saved_again_before_its_page_opens() {
     let first = saved(|| {
@@ -586,6 +602,35 @@ fn dropping_the_app_hides_its_store_from_destructors() {
     drop(live);
     app(|| {
         assert_eq!(kept("noise-other", 0_u8).get(), 0);
+    });
+}
+
+#[test]
+fn what_a_page_drops_does_not_find_the_store_open() {
+    struct Asks(Rc<Cell<Option<u8>>>);
+    impl Drop for Asks {
+        fn drop(&mut self) {
+            self.0.set(Some(kept("held-by-a-page", 0_u8).get()));
+        }
+    }
+    let seen = Rc::new(Cell::new(None));
+    let asks = Asks(Rc::clone(&seen));
+    let live = App::launch(move || {
+        kept("held-by-a-page", 7_u8);
+        let held = action("Hold", move || {
+            let _ = &asks;
+        });
+        stack(
+            page("Page").action(held),
+            &Signal::new(Vec::<()>::new()),
+            |()| page(""),
+        )
+    });
+    assert_eq!(seen.get(), None);
+    drop(live);
+    assert_eq!(seen.get(), Some(0));
+    app(|| {
+        assert_eq!(kept("held-by-a-page", 1_u8).get(), 1);
     });
 }
 
