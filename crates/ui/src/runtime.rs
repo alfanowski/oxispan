@@ -60,6 +60,9 @@ impl Runtime {
     /// `show` receives each batch, on the core thread: a renderer hands it
     /// over to its own and returns.
     ///
+    /// A panic on the core thread ends the process, once the panic hook has
+    /// spoken: a screen that answers nothing would be worse.
+    ///
     /// # Panics
     ///
     /// When the system cannot start a thread.
@@ -77,7 +80,7 @@ impl Runtime {
                     next: 0,
                     waiting: HashMap::new(),
                 }));
-                run(launch(), &inbox, show);
+                run(launch, &inbox, show);
             })
             .expect("the system can start a thread");
         Self(Arc::new(Handle(outbox)))
@@ -96,7 +99,23 @@ impl Runtime {
     }
 }
 
-fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
+/// Ends the process when the core thread panics.
+///
+/// Without the core the screen stays up and answers nothing. A crash is seen,
+/// reported by the system, and starts the app again.
+struct Vital;
+
+impl Drop for Vital {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            std::process::abort();
+        }
+    }
+}
+
+fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
+    let _vital = Vital;
+    let mut app = launch();
     loop {
         if let Some(batch) = app.turn() {
             show(batch);
