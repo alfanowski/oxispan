@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyAncestor
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,7 +57,16 @@ class WordsTest {
     private fun sent(expected: Event) = events.any { it.bytes().contentEquals(expected.bytes()) }
 
     private fun await(expected: Event) {
-        rule.waitUntil("event ${expected.bytes().toList()}", TIMEOUT) { sent(expected) }
+        try {
+            rule.waitUntil(timeoutMillis = TIMEOUT) { sent(expected) }
+        } catch (late: ComposeTimeoutException) {
+            fun Node.show(): String = "$kind $id${if (left) " left" else ""}${children.map { it.show() }}"
+            throw AssertionError(
+                "no ${expected.bytes().toList()}; sent ${events.map { it.bytes().toList() }}; " +
+                    "tree ${renderer.start?.show()}; closing ${rule.activity.isFinishing}",
+                late,
+            )
+        }
     }
 
     private fun page(id: NodeId, title: String) = Op.Create(id, Kind.Page, Props(title = title))
@@ -151,7 +162,8 @@ class WordsTest {
             Op.Create(4, Kind.Row, Props(title = "Note")),
             Op.Place(3, 4, null),
         )
-        rule.onNode(hasText("Note")).performTouchInput { swipeDown() }
+        // Material asks for a pull much longer than a row is tall.
+        rule.onNode(hasText("Note")).performTouchInput { swipeDown(endY = bottom + 300.dp.toPx()) }
         await(Event.Refreshed(3))
     }
 
@@ -235,11 +247,14 @@ class WordsTest {
             Op.Place(1, 6, 2),
             Op.Place(6, 7, null),
         )
-        rule.onNode(hasText("3")).assertExists()
-        rule.onNode(hasText("0")).assertDoesNotExist()
+        rule.onNode(hasText("3"), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("0"), useUnmergedTree = true).assertDoesNotExist()
+        rule.onNode(hasText("Home") and hasClickAction()).assert(hasContentDescription("Home, 3"))
         apply(Op.Set(2) { it.copy(badge = 0) })
         rule.waitForIdle()
-        rule.onNode(hasText("3")).assertDoesNotExist()
+        rule.onNode(hasText("3"), useUnmergedTree = true).assertDoesNotExist()
+        rule.onNode(hasText("Home") and hasClickAction())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
     }
 
     @Test
@@ -374,6 +389,34 @@ class WordsTest {
         assertEquals(true, second)
         assertTrue(sent(Event.Activated(5)))
         assertTrue(!sent(Event.Activated(3)))
+    }
+
+    @Test
+    fun aPageLeftWithTheSystemsBackSaysSoOnce() = leavesAPage {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+    }
+
+    @Test
+    fun aPageLeftWithTheArrowSaysSoOnce() = leavesAPage {
+        rule.onNode(hasContentDescription(rule.activity.getString(R.string.ferrux_back))).performClick()
+    }
+
+    private fun leavesAPage(goBack: () -> Unit) {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "First"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+        )
+        apply(page(3, "Second"), Op.Place(1, 3, 2))
+        rule.waitForIdle()
+        rule.onNode(hasText("Second")).assertExists()
+        goBack()
+        await(Event.Left(3))
+        apply(Op.Remove(3))
+        rule.waitForIdle()
+        rule.onNode(hasText("First")).assertExists()
+        assertEquals(1, events.count { it is Event.Left })
     }
 
     @Test
