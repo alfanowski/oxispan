@@ -19,7 +19,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var webView: WKWebView
     private var persistent: Bool
     private var unavailable: UIContentUnavailableView?
-    private var navigation = WebNavigation<ObjectIdentifier, URLRequest>(addressHost: nil, hosts: [])
+    private var navigation = WebNavigation<ObjectIdentifier>(addressHost: nil, hosts: [])
     private var address: String?
     private var reported: URL?
     private var hosts: [String] = []
@@ -103,16 +103,15 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         let target = address.flatMap(URL.init(string:))
         let page = target.map(WebPage.init)
         guard let target, let page, page.webHost != nil else {
-            navigation.setAddress(request: nil, page: nil)
+            navigation.setAddress(nil, page: nil)
             webView.stopLoading()
             showFailure(badAddress)
             return
         }
         hideFailure()
         reported = target
-        let request = URLRequest(url: target)
-        navigation.setAddress(request: request, page: page)
-        if case .load(let request) = navigation.start(request, page: page, own: true) { issue(request) }
+        navigation.setAddress(target, page: page)
+        if case .load(let url) = navigation.start(target, page: page, own: true) { issue(URLRequest(url: url)) }
     }
 
     func pause() {
@@ -122,7 +121,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     func resume() {
         setMediaSuspended(false)
-        if case .load(let request) = navigation.resume() { issue(request) }
+        if case .load(let url) = navigation.resume() { issue(URLRequest(url: url)) }
     }
 
     private func showFailure(_ message: String) {
@@ -174,35 +173,21 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         case .other: .other
         @unknown default: .other
         }
-        let effect = navigation.request(
-            navigationAction.request, url: navigationAction.request.url, frame: frame, kind: kind
-        )
-        switch effect {
-        case .allow:
-            decisionHandler(.allow)
-        case .cancel:
-            decisionHandler(.cancel)
-        case .fail:
-            decisionHandler(.cancel)
-            showFailure(badAddress)
-        case .open(let request):
-            decisionHandler(.cancel)
-            if let url = request.url { UIApplication.shared.open(url) }
-        case .load(let request):
-            decisionHandler(.cancel)
-            issue(request)
-        default:
-            break
+        let request = navigationAction.request
+        let policy = navigation.request(request.url, frame: frame, kind: kind, repeats: request.httpMethod == "GET")
+        decisionHandler(policy == .allow ? .allow : .cancel)
+        switch policy {
+        case .allow, .cancel: break
+        case .fail: showFailure(badAddress)
+        case .open: if let url = request.url { UIApplication.shared.open(url) }
+        case .load: issue(request)
         }
     }
 
     func webView(_: WKWebView, didStartProvisionalNavigation nav: WKNavigation!) {
         guard let nav, unavailable == nil else { return }
-        let url = webView.url
-        guard let url else { return }
-        if case .stop = navigation.started(
-            id: ObjectIdentifier(nav), WebPage(url), request: URLRequest(url: url)
-        ) { webView.stopLoading() }
+        guard let url = webView.url else { return }
+        if case .stop = navigation.started(id: ObjectIdentifier(nav), url) { webView.stopLoading() }
     }
 
     func webView(_: WKWebView, didCommit nav: WKNavigation!) {
@@ -251,9 +236,9 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_: WKWebView) {
         switch navigation.terminated() {
-        case .load(let request):
+        case .load(let url):
             hideFailure()
-            issue(request)
+            issue(URLRequest(url: url))
         case .held:
             hideFailure()
         case .unavailable:

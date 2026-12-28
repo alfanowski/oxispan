@@ -2,7 +2,7 @@ import XCTest
 import FerruxWeb
 
 final class WebTrustTests: XCTestCase {
-    private typealias Navigation = WebNavigation<Int, String>
+    private typealias Navigation = WebNavigation<Int>
 
     private func page(_ url: String) -> WebPage {
         WebPage(URL(string: url)!)
@@ -16,26 +16,22 @@ final class WebTrustTests: XCTestCase {
         _ nav: Navigation,
         _ address: String,
         frame: WebFrame = .main,
-        kind: WebNavigationKind = .link
-    ) -> WebEffect<String> {
-        nav.request(address, url: url(address), frame: frame, kind: kind)
+        kind: WebNavigationKind = .link,
+        repeats: Bool = true
+    ) -> WebPolicy {
+        nav.request(url(address), frame: frame, kind: kind, repeats: repeats)
     }
 
-    private func started(
-        _ nav: Navigation,
-        id: Int,
-        _ address: String,
-        request: String? = nil
-    ) -> WebEffect<String> {
-        nav.started(id: id, page(address), request: request ?? address)
+    private func started(_ nav: Navigation, id: Int, _ address: String) -> WebEffect {
+        nav.started(id: id, url(address))
     }
 
     private func beginOwn(
         _ nav: Navigation,
         _ address: String,
         id: Int = 1
-    ) -> WebEffect<String> {
-        let load = nav.start(address, page: page(address), own: true)
+    ) -> WebEffect {
+        let load = nav.start(url(address), page: page(address), own: true)
         _ = nav.loaded(id: id)
         _ = request(nav, address, kind: .other)
         _ = started(nav, id: id, address)
@@ -46,12 +42,12 @@ final class WebTrustTests: XCTestCase {
         _ nav: Navigation,
         _ address: String,
         kind: WebNavigationKind = .link
-    ) -> WebEffect<String> {
+    ) -> WebPolicy {
         request(nav, address, kind: kind)
     }
 
     private func shown(_ nav: Navigation, _ address: String, id: Int = 1) {
-        XCTAssertEqual(beginOwn(nav, address, id: id), .load(address))
+        XCTAssertEqual(beginOwn(nav, address, id: id), .load(url(address)))
         XCTAssertEqual(
             nav.commit(id: id, page(address)),
             .own
@@ -67,8 +63,8 @@ final class WebTrustTests: XCTestCase {
     func testTheLoadReturnedNavigationIsTheOnlyOwnIdentity() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
         XCTAssertEqual(
-            nav.start("https://example.com/", page: page("https://example.com/"), own: true),
-            .load("https://example.com/")
+            nav.start(url("https://example.com/"), page: page("https://example.com/"), own: true),
+            .load(url("https://example.com/"))
         )
         XCTAssertEqual(nav.loaded(id: 2), .none)
         // A late start of another navigation on the same URL does not take ownership of #2.
@@ -89,15 +85,15 @@ final class WebTrustTests: XCTestCase {
         )
         XCTAssertEqual(
             follow(nav, "https://outside.example/"),
-            .open("https://outside.example/")
+            .open
         )
     }
 
     func testTheLoadReturnedIdentityOwnsItsOwnSameURLNavigation() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
         XCTAssertEqual(
-            nav.start("https://example.com/", page: page("https://example.com/"), own: true),
-            .load("https://example.com/")
+            nav.start(url("https://example.com/"), page: page("https://example.com/"), own: true),
+            .load(url("https://example.com/"))
         )
         XCTAssertEqual(nav.loaded(id: 2), .none)
         XCTAssertEqual(
@@ -127,8 +123,8 @@ final class WebTrustTests: XCTestCase {
     func testLoadReturningNilEndsTheOwnNavigation() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
         XCTAssertEqual(
-            nav.start("https://example.com/", page: page("https://example.com/"), own: true),
-            .load("https://example.com/")
+            nav.start(url("https://example.com/"), page: page("https://example.com/"), own: true),
+            .load(url("https://example.com/"))
         )
         XCTAssertEqual(nav.loaded(id: nil), .fail)
         XCTAssertFalse(nav.isLoadingAddress)
@@ -148,7 +144,7 @@ final class WebTrustTests: XCTestCase {
 
     func testUnconfirmedRedirectCandidatesGrantNothing() {
         let unconfirmed = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(unconfirmed, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(unconfirmed, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
             request(unconfirmed, "https://hop.example/", kind: .other),
             .allow
@@ -165,11 +161,11 @@ final class WebTrustTests: XCTestCase {
         XCTAssertFalse(unconfirmed.isLoadingAddress)
         XCTAssertEqual(
             follow(unconfirmed, "https://hop.example/"),
-            .open("https://hop.example/")
+            .open
         )
 
         let finishedUnconfirmed = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(finishedUnconfirmed, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(finishedUnconfirmed, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
             request(finishedUnconfirmed, "https://hop.example/", kind: .other),
             .allow
@@ -181,11 +177,11 @@ final class WebTrustTests: XCTestCase {
         XCTAssertFalse(finishedUnconfirmed.hasUnconfirmedRedirect)
         XCTAssertEqual(
             follow(finishedUnconfirmed, "https://hop.example/"),
-            .open("https://hop.example/")
+            .open
         )
 
         let confirmed = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(confirmed, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(confirmed, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
             request(confirmed, "https://hop.example/", kind: .other),
             .allow
@@ -202,7 +198,7 @@ final class WebTrustTests: XCTestCase {
 
     func testAnUnconfirmedRedirectDoesNotAllowAnother() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(request(nav, "https://hop.example/", kind: .other), .allow)
         XCTAssertTrue(nav.hasUnconfirmedRedirect)
         XCTAssertEqual(request(nav, "https://evil.example/", kind: .other), .fail)
@@ -214,7 +210,7 @@ final class WebTrustTests: XCTestCase {
 
     func testFinishEndsTheNavigationWhateverTheURLSays() {
         let mismatch = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(mismatch, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(mismatch, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
             mismatch.finished(id: 1, page("https://old.example/")),
             .ended
@@ -226,7 +222,7 @@ final class WebTrustTests: XCTestCase {
         )
 
         let unreadable = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(unreadable, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(unreadable, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
             request(unreadable, "https://hop.example/", kind: .other),
             .allow
@@ -239,13 +235,13 @@ final class WebTrustTests: XCTestCase {
         XCTAssertFalse(unreadable.isLoadingAddress)
         XCTAssertEqual(
             follow(unreadable, "https://hop.example/"),
-            .open("https://hop.example/")
+            .open
         )
     }
 
     func testNilCommitDoesNotJoinACandidate() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
             request(nav, "https://hop.example/", kind: .other),
             .allow
@@ -258,7 +254,7 @@ final class WebTrustTests: XCTestCase {
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(
             follow(nav, "https://hop.example/"),
-            .open("https://hop.example/")
+            .open
         )
     }
 
@@ -267,7 +263,7 @@ final class WebTrustTests: XCTestCase {
     func testExternalNewWindowLeavesTheProvisionalMainLoad() {
         for kind in [WebNavigationKind.link, .other] {
             let nav = Navigation(addressHost: "example.com", hosts: [])
-            XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+            XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
             XCTAssertEqual(
                 request(nav, "https://hop.example/", kind: .other),
                 .allow
@@ -277,7 +273,7 @@ final class WebTrustTests: XCTestCase {
             XCTAssertEqual(
                 window,
                 kind == .link
-                    ? .open("https://outside.example/")
+                    ? .open
                     : .cancel
             )
             XCTAssertTrue(nav.isLoadingAddress)
@@ -291,15 +287,15 @@ final class WebTrustTests: XCTestCase {
 
     func testWindowWithoutURLDuringLoadLeavesMainAlone() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(
-            nav.request("no-url", url: nil, frame: .newWindow, kind: .link),
+            nav.request(nil, frame: .newWindow, kind: .link, repeats: true),
             .cancel
         )
         XCTAssertTrue(nav.isLoadingAddress)
         XCTAssertEqual(nav.pause(), .stop)
         XCTAssertFalse(nav.isLoadingAddress)
-        XCTAssertEqual(nav.resume(), .load("https://example.com/"))
+        XCTAssertEqual(nav.resume(), .load(url("https://example.com/")))
         XCTAssertTrue(nav.isLoadingAddress)
     }
 
@@ -310,13 +306,13 @@ final class WebTrustTests: XCTestCase {
         shown(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
             request(nav, "https://docs.example.com/next", frame: .newWindow, kind: .link),
-            .load("https://docs.example.com/next")
+            .load
         )
         XCTAssertEqual(nav.loaded(id: 2), .none)
         nav.setHosts([])
         XCTAssertEqual(
             request(nav, "https://docs.example.com/next", kind: .other),
-            .open("https://docs.example.com/next")
+            .open
         )
         XCTAssertEqual(
             nav.finished(id: 2, page("https://docs.example.com/next")),
@@ -329,7 +325,7 @@ final class WebTrustTests: XCTestCase {
         shown(link, "https://example.com/", id: 1)
         XCTAssertEqual(
             request(link, "https://docs.example.com/next", frame: .newWindow, kind: .link),
-            .load("https://docs.example.com/next")
+            .load
         )
         XCTAssertEqual(link.loaded(id: 2), .none)
         XCTAssertEqual(
@@ -339,14 +335,14 @@ final class WebTrustTests: XCTestCase {
         XCTAssertEqual(started(link, id: 2, "https://docs.example.com/next"), .none)
         XCTAssertEqual(
             request(link, "https://outside.example/", kind: .other),
-            .open("https://outside.example/")
+            .open
         )
 
         let form = Navigation(addressHost: "example.com", hosts: ["docs.example.com"])
         shown(form, "https://example.com/", id: 1)
         XCTAssertEqual(
             request(form, "https://docs.example.com/next", frame: .newWindow, kind: .link),
-            .load("https://docs.example.com/next")
+            .load
         )
         XCTAssertEqual(form.loaded(id: 2), .none)
         XCTAssertEqual(
@@ -363,7 +359,7 @@ final class WebTrustTests: XCTestCase {
         shown(unissued, "https://example.com/", id: 1)
         XCTAssertEqual(
             request(unissued, "https://docs.example.com/next", frame: .newWindow, kind: .link),
-            .load("https://docs.example.com/next")
+            .load
         )
         XCTAssertEqual(unissued.loaded(id: nil), .none)
         XCTAssertEqual(
@@ -404,15 +400,15 @@ final class WebTrustTests: XCTestCase {
             .none
         )
         nav.setAddress(
-            request: "https://new.example/",
+            url("https://new.example/"),
             page: page("https://new.example/")
         )
         XCTAssertEqual(
-            nav.start("https://new.example/", page: page("https://new.example/"), own: true),
-            .none
+            nav.start(url("https://new.example/"), page: page("https://new.example/"), own: true),
+            .held
         )
         XCTAssertFalse(nav.isLoadingAddress)
-        XCTAssertEqual(nav.resume(), .load("https://new.example/"))
+        XCTAssertEqual(nav.resume(), .load(url("https://new.example/")))
         XCTAssertTrue(nav.isLoadingAddress)
         XCTAssertEqual(nav.loaded(id: 2), .none)
         XCTAssertEqual(request(nav, "https://new.example/", kind: .other), .allow)
@@ -427,27 +423,27 @@ final class WebTrustTests: XCTestCase {
         )
         XCTAssertEqual(
             follow(nav, "https://example.com/next"),
-            .open("https://example.com/next")
+            .open
         )
         XCTAssertEqual(follow(nav, "https://new.example/next"), .allow)
     }
 
     func testPauseThenNewAddressThenLatePolicyResumesTheNewOwnLoad() {
         let nav = Navigation(addressHost: "example.com", hosts: ["docs.example.com"])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(nav.pause(), .stop)
         XCTAssertFalse(nav.isLoadingAddress)
         nav.setAddress(
-            request: "https://new.example/",
+            url("https://new.example/"),
             page: page("https://new.example/")
         )
         XCTAssertEqual(
-            nav.start("https://new.example/", page: page("https://new.example/"), own: true),
-            .none
+            nav.start(url("https://new.example/"), page: page("https://new.example/"), own: true),
+            .held
         )
         XCTAssertEqual(request(nav, "https://outside.example/", kind: .other), .cancel)
         XCTAssertFalse(nav.isLoadingAddress)
-        XCTAssertEqual(nav.resume(), .load("https://new.example/"))
+        XCTAssertEqual(nav.resume(), .load(url("https://new.example/")))
         XCTAssertTrue(nav.isLoadingAddress)
         XCTAssertEqual(nav.loaded(id: 2), .none)
         XCTAssertEqual(request(nav, "https://new.example/", kind: .other), .allow)
@@ -458,21 +454,21 @@ final class WebTrustTests: XCTestCase {
 
     func testPauseBeforeAndAfterRedirectConfirmation() {
         let before = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(before, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(before, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(request(before, "https://hop.example/", kind: .other), .allow)
         XCTAssertTrue(before.hasUnconfirmedRedirect)
         XCTAssertEqual(before.pause(), .stop)
         XCTAssertFalse(before.isLoadingAddress)
-        XCTAssertEqual(before.resume(), .load("https://example.com/"))
+        XCTAssertEqual(before.resume(), .load(url("https://example.com/")))
         XCTAssertTrue(before.isLoadingAddress)
 
         let after = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(after, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(after, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(request(after, "https://hop.example/", kind: .other), .allow)
         XCTAssertTrue(after.redirected(id: 1))
         XCTAssertEqual(after.pause(), .stop)
         XCTAssertFalse(after.isLoadingAddress)
-        XCTAssertEqual(after.resume(), .load("https://hop.example/"))
+        XCTAssertEqual(after.resume(), .load(url("https://hop.example/")))
         XCTAssertTrue(after.isLoadingAddress)
     }
 
@@ -481,7 +477,7 @@ final class WebTrustTests: XCTestCase {
     func testProcessEndingWhileShowingReloadsTheShownPage() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
         shown(nav, "https://example.com/", id: 1)
-        XCTAssertEqual(nav.terminated(), .load("https://example.com/"))
+        XCTAssertEqual(nav.terminated(), .load(url("https://example.com/")))
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(nav.loaded(id: 2), .none)
         XCTAssertEqual(request(nav, "https://example.com/", kind: .other), .allow)
@@ -490,8 +486,8 @@ final class WebTrustTests: XCTestCase {
 
     func testProcessEndingWhileLoadingReloadsThePendingLoad() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
-        XCTAssertEqual(nav.terminated(), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
+        XCTAssertEqual(nav.terminated(), .load(url("https://example.com/")))
         XCTAssertTrue(nav.isLoadingAddress)
         XCTAssertEqual(nav.loaded(id: 2), .none)
         XCTAssertEqual(request(nav, "https://example.com/", kind: .other), .allow)
@@ -504,28 +500,28 @@ final class WebTrustTests: XCTestCase {
         shown(nav, "https://example.com/", id: 1)
         XCTAssertEqual(follow(nav, "https://example.com/next"), .allow)
         XCTAssertEqual(started(nav, id: 2, "https://example.com/next"), .none)
-        XCTAssertEqual(nav.terminated(), .load("https://example.com/next"))
+        XCTAssertEqual(nav.terminated(), .load(url("https://example.com/next")))
         XCTAssertFalse(nav.isLoadingAddress)
     }
 
     func testProcessEndingAfterAPostCommitErrorReloadsTheCommittedPage() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(request(nav, "https://hop.example/", kind: .other), .allow)
         XCTAssertTrue(nav.redirected(id: 1))
         XCTAssertEqual(nav.commit(id: 1, page("https://hop.example/")), .own)
         XCTAssertEqual(nav.failed(id: 1), .error)
-        XCTAssertEqual(nav.terminated(), .load("https://hop.example/"))
+        XCTAssertEqual(nav.terminated(), .load(url("https://hop.example/")))
         XCTAssertFalse(nav.isLoadingAddress)
     }
 
     func testProcessEndingBeforeAPageShowsReloadsTheAddress() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
         nav.setAddress(
-            request: "https://example.com/",
+            url("https://example.com/"),
             page: page("https://example.com/")
         )
-        XCTAssertEqual(nav.terminated(), .load("https://example.com/"))
+        XCTAssertEqual(nav.terminated(), .load(url("https://example.com/")))
         XCTAssertFalse(nav.isLoadingAddress)
     }
 
@@ -535,32 +531,98 @@ final class WebTrustTests: XCTestCase {
         XCTAssertEqual(nav.pause(), .none)
         XCTAssertEqual(nav.terminated(), .held)
         XCTAssertFalse(nav.isLoadingAddress)
-        XCTAssertEqual(nav.resume(), .load("https://example.com/"))
+        XCTAssertEqual(nav.resume(), .load(url("https://example.com/")))
         XCTAssertFalse(nav.isLoadingAddress)
     }
 
     func testProcessEndingWithAHeldLoadKeepsIt() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
-        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load("https://example.com/"))
+        XCTAssertEqual(beginOwn(nav, "https://example.com/", id: 1), .load(url("https://example.com/")))
         XCTAssertEqual(nav.pause(), .stop)
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(nav.terminated(), .held)
         XCTAssertFalse(nav.isLoadingAddress)
-        XCTAssertEqual(nav.resume(), .load("https://example.com/"))
+        XCTAssertEqual(nav.resume(), .load(url("https://example.com/")))
         XCTAssertTrue(nav.isLoadingAddress)
     }
 
     // MARK: Finding 6
 
+    // MARK: What is asked again
+
+    /// Asks for `/go` from a page that is shown, and starts it as navigation 2.
+    private func going(kind: WebNavigationKind, repeats: Bool) -> Navigation {
+        let nav = Navigation(addressHost: "example.com", hosts: [])
+        shown(nav, "https://example.com/", id: 1)
+        XCTAssertEqual(request(nav, "https://example.com/go", kind: kind, repeats: repeats), .allow)
+        XCTAssertEqual(started(nav, id: 2, "https://example.com/go"), .none)
+        return nav
+    }
+
+    /// What a redirect of navigation 3, issued again for `/go`, is told outside.
+    private func outsideAfterAgain(_ nav: Navigation) -> WebPolicy {
+        XCTAssertEqual(nav.loaded(id: 3), .none)
+        XCTAssertEqual(request(nav, "https://example.com/go", kind: .other), .allow)
+        XCTAssertEqual(started(nav, id: 3, "https://example.com/go"), .none)
+        return request(nav, "https://outside.example/", kind: .other)
+    }
+
+    func testALinkCutShortIsStillALinkWhenItIsAskedAgain() {
+        for (kind, outside) in [(WebNavigationKind.link, WebPolicy.open), (.form, .cancel)] {
+            let paused = going(kind: kind, repeats: true)
+            XCTAssertEqual(paused.pause(), .stop)
+            XCTAssertEqual(paused.resume(), .load(url("https://example.com/go")))
+            XCTAssertEqual(outsideAfterAgain(paused), outside)
+
+            let ended = going(kind: kind, repeats: true)
+            XCTAssertEqual(ended.terminated(), .load(url("https://example.com/go")))
+            XCTAssertEqual(outsideAfterAgain(ended), outside)
+
+            let both = going(kind: kind, repeats: true)
+            XCTAssertEqual(both.pause(), .stop)
+            XCTAssertEqual(both.terminated(), .held)
+            XCTAssertEqual(both.resume(), .load(url("https://example.com/go")))
+            XCTAssertEqual(outsideAfterAgain(both), outside)
+        }
+    }
+
+    func testALinkThatHasCommittedIsAPageWhenItIsAskedAgain() {
+        let nav = going(kind: .link, repeats: true)
+        XCTAssertEqual(nav.commit(id: 2, page("https://example.com/go")), .none)
+        XCTAssertEqual(nav.terminated(), .load(url("https://example.com/go")))
+        XCTAssertEqual(outsideAfterAgain(nav), .cancel)
+    }
+
+    func testAFormInFlightIsNeverSentAgain() {
+        let paused = going(kind: .form, repeats: false)
+        XCTAssertEqual(paused.pause(), .stop)
+        XCTAssertEqual(paused.resume(), .none)
+
+        let ended = going(kind: .form, repeats: false)
+        XCTAssertEqual(ended.terminated(), .load(url("https://example.com/")))
+
+        let both = going(kind: .form, repeats: false)
+        XCTAssertEqual(both.pause(), .stop)
+        XCTAssertEqual(both.terminated(), .held)
+        XCTAssertEqual(both.resume(), .load(url("https://example.com/")))
+    }
+
+    func testANavigationNobodyAskedAboutIsNotAskedAgain() {
+        let nav = Navigation(addressHost: "example.com", hosts: [])
+        shown(nav, "https://example.com/", id: 1)
+        XCTAssertEqual(started(nav, id: 2, "https://example.com/sent"), .none)
+        XCTAssertEqual(nav.terminated(), .load(url("https://example.com/")))
+    }
+
     func testASubframeNeedsNoURL() {
         let nav = Navigation(addressHost: "example.com", hosts: [])
         XCTAssertEqual(nav.resume(), .none)
         XCTAssertEqual(
-            nav.request("sub", url: nil, frame: .subframe, kind: .link),
+            nav.request(nil, frame: .subframe, kind: .link, repeats: true),
             .allow
         )
         XCTAssertEqual(
-            nav.request("main", url: nil, frame: .main, kind: .link),
+            nav.request(nil, frame: .main, kind: .link, repeats: true),
             .cancel
         )
     }

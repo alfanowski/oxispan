@@ -137,20 +137,28 @@ package struct WebNavigationRule: Equatable {
     }
 }
 
-/// What the view has to do after a reported event. Each case is one effect; no flag can be missed.
-package enum WebEffect<Request> {
-    case none, allow, cancel, fail
-    case open(Request), load(Request)
-    case stop, own, page, ended, error, held, unavailable
+/// What becomes of a navigation that WebKit asks about. The view answers each of them.
+package enum WebPolicy: Equatable {
+    case allow, cancel
+    /// Cancelled, and with it the app's own load.
+    case fail
+    /// Cancelled here, and followed in the browser.
+    case open
+    /// Cancelled as a window, and asked again in the main frame.
+    case load
 }
 
-extension WebEffect: Equatable where Request: Equatable {}
+/// What the view has to do after a reported event.
+package enum WebEffect: Equatable {
+    case none, fail, stop, own, page, ended, error, held, unavailable
+    case load(URL)
+}
 
 /// The navigation state of one `Web`: one pending main-frame navigation and whether it is the app's
 /// own address load, one held load while paused, and nothing duplicated in the view. Trust belongs to
 /// that one navigation across its redirects, never to a period of time. It uses no WebKit types so
 /// the view's callback sequences can be replayed without a WebView.
-package final class WebNavigation<ID: Hashable, Request> {
+package final class WebNavigation<ID: Hashable> {
     private enum Trace {
         case pendingLoad
         case loaded(ID, started: Bool)
@@ -158,25 +166,45 @@ package final class WebNavigation<ID: Hashable, Request> {
         case started(ID)
     }
 
+    /// Whose navigation it is, which says what its redirects may do.
+    private enum Source {
+        /// The app's own load of its address.
+        case own
+        /// A link the user followed.
+        case link
+        /// Anything else.
+        case page
+    }
+
+    /// Where a navigation goes. Only the address is kept: what is asked again is only ever read.
     private struct Load {
-        let request: Request
+        let url: URL
         let page: WebPage
+        /// Whether asking twice changes nothing. A form that was sent is not sent again.
+        var repeats = true
     }
 
     private struct Pending {
         var load: Load
-        let own: Bool
+        let source: Source
         var trace: Trace
         var kind: WebNavigationKind = .other
-        var link: Bool = false
         var awaitingPolicy: Bool = false
         var redirects = true
         var candidate: Load?
+
+        var own: Bool { source == .own }
+
+        /// What takes its place if it is cut short: once it has committed it is a page like any other.
+        var again: Held? {
+            guard redirects else { return Held(load: Load(url: load.url, page: load.page), source: .page) }
+            return load.repeats ? Held(load: load, source: source) : nil
+        }
     }
 
     private struct Held {
         let load: Load
-        let own: Bool
+        let source: Source
     }
 
     private var rule: WebNavigationRule
@@ -204,36 +232,36 @@ package final class WebNavigation<ID: Hashable, Request> {
     }
 
     /// Drops the old navigation: nothing it reached belongs to a new address. `page` is already parsed.
-    package func setAddress(request: Request?, page: WebPage?) {
+    package func setAddress(_ url: URL?, page: WebPage?) {
         pending = nil
         held = nil
         shown = nil
         address = nil
-        if let request, let page, page.webHost != nil {
-            address = Load(request: request, page: page)
+        if let url, let page, page.webHost != nil {
+            address = Load(url: url, page: page)
         }
         rule.setAddress(page?.webHost)
     }
 
-    /// The app asked the WebView to load `request` for `page`; while paused the load is held back.
-    package func start(_ request: Request, page: WebPage, own: Bool) -> WebEffect<Request> {
+    /// The app loads `url`, whose page is `page`; while paused the load is held back.
+    package func start(_ url: URL, page: WebPage, own: Bool) -> WebEffect {
+        issue(Held(load: Load(url: url, page: page), source: own ? .own : .page))
+    }
+
+    /// The one way a load leaves this machine.
+    private func issue(_ next: Held) -> WebEffect {
         pending = nil
         guard !paused else {
-            held = Held(load: Load(request: request, page: page), own: own)
-            return .none
+            held = next
+            return .held
         }
         held = nil
-        pending = Pending(
-            load: Load(request: request, page: page),
-            own: own,
-            trace: .pendingLoad,
-            awaitingPolicy: true
-        )
-        return .load(request)
+        pending = Pending(load: next.load, source: next.source, trace: .pendingLoad, awaitingPolicy: true)
+        return .load(next.load.url)
     }
 
     /// Binds the identity `load` returned. Only that identity may be the app's own load.
-    package func loaded(id: ID?) -> WebEffect<Request> {
+    package func loaded(id: ID?) -> WebEffect {
         guard let current = pending, case .pendingLoad = current.trace else { return .none }
         guard let id else {
             pending = nil
@@ -260,97 +288,67 @@ package final class WebNavigation<ID: Hashable, Request> {
     /// A main-frame navigation request, with its effect. WebKit has no redirect flag, so a redirect
     /// is recognised by the still-pending provisional navigation whose policy decision arrives before
     /// the server redirect callback; a new navigation cancels that provisional first.
-    package func request(
-        _ request: Request,
-        url: URL?,
-        frame: WebFrame,
-        kind: WebNavigationKind
-    ) -> WebEffect<Request> {
+    ///
+    /// `repeats` says that asking twice changes nothing: a `GET`.
+    package func request(_ url: URL?, frame: WebFrame, kind: WebNavigationKind, repeats: Bool) -> WebPolicy {
         if frame == .subframe { return .allow }
-        if paused { return .cancel }
-        let isLink = kind == .link
+        guard !paused, let url else { return .cancel }
+        let load = Load(url: url, page: WebPage(url), repeats: repeats)
+        let source: Source = kind == .link ? .link : .page
         if frame == .newWindow {
-            guard let url else { return .cancel }
-            let page = WebPage(url)
-            let decision = rule.decide(page, frame: .newWindow, isLink: isLink)
-            guard decision == .loadInMainFrame else {
-                return decision == .openInBrowser ? .open(request) : .cancel
+            let policy = judge(load, frame: frame, source)
+            if policy == .load {
+                pending = Pending(load: load, source: source, trace: .pendingLoad, awaitingPolicy: true)
             }
-            pending = Pending(
-                load: Load(request: request, page: page),
-                own: false,
-                trace: .pendingLoad,
-                link: isLink,
-                awaitingPolicy: true
-            )
-            return .load(request)
+            return policy
         }
-        guard let url else { return .cancel }
-        let page = WebPage(url)
         if var current = pending {
-            if current.awaitingPolicy, kind == .other, current.load.page.same(page),
+            if current.awaitingPolicy, kind == .other, current.load.page.same(load.page),
                case .loaded = current.trace {
-                if current.own {
-                    current.awaitingPolicy = false
-                    current.kind = kind
-                    pending = current
-                    return .allow
-                }
-                let decision = rule.decide(page, frame: .main, isLink: current.link)
-                guard decision == .allow else {
-                    pending = nil
-                    return decision == .openInBrowser ? .open(request) : .cancel
-                }
+                let policy = current.own ? .allow : judge(load, frame: frame, current.source)
                 current.awaitingPolicy = false
-                current.kind = kind
-                pending = current
-                return .allow
+                pending = policy == .allow ? current : nil
+                return policy
             }
             if current.redirects, current.candidate == nil,
                startedIdentity(of: current) != nil, kind == current.kind {
-                if current.own {
-                    guard page.webHost != nil else {
-                        pending = nil
-                        return .fail
-                    }
-                    current.candidate = Load(request: request, page: page)
-                    pending = current
-                    return .allow
+                let policy: WebPolicy = if current.own {
+                    load.page.webHost == nil ? .fail : .allow
+                } else {
+                    judge(load, frame: frame, current.source)
                 }
-                let decision = rule.decide(page, frame: .main, isLink: current.link)
-                guard decision == .allow else {
-                    pending = nil
-                    return decision == .openInBrowser ? .open(request) : .cancel
-                }
-                current.candidate = Load(request: request, page: page)
-                pending = current
-                return .allow
+                current.candidate = load
+                pending = policy == .allow ? current : nil
+                return policy
             }
         }
         // A main request that does not continue the pending navigation is someone else's navigation.
-        let ownEnded = pending.map { $0.own && $0.redirects } ?? false
-        let decision = rule.decide(page, frame: .main, isLink: isLink)
-        if decision == .allow {
-            pending = Pending(
-                load: Load(request: request, page: page),
-                own: false,
-                trace: .waitingStart,
-                kind: kind,
-                link: isLink
-            )
+        let ownEnded = isLoadingAddress
+        let policy = judge(load, frame: frame, source)
+        if policy == .allow {
+            pending = Pending(load: load, source: source, trace: .waitingStart, kind: kind)
         } else if !keepsCommittedOwn() {
             pending = nil
         }
-        if decision == .openInBrowser { return .open(request) }
-        return decision == .allow ? .allow : (ownEnded ? .fail : .cancel)
+        return policy == .cancel && ownEnded ? .fail : policy
+    }
+
+    private func judge(_ load: Load, frame: WebFrame, _ source: Source) -> WebPolicy {
+        switch rule.decide(load.page, frame: frame, isLink: source == .link) {
+        case .allow: .allow
+        case .cancel: .cancel
+        case .openInBrowser: .open
+        case .loadInMainFrame: .load
+        }
     }
 
     /// A provisional main-frame navigation starts. A start without a matching override is a form
     /// POST, a history step or a reload (or an old page's late callback): none is a link, and none
     /// keeps another navigation's trust. Another identity on the same page is ignored only before
     /// the own load starts; after that it is someone else's navigation.
-    package func started(id: ID, _ page: WebPage, request: Request) -> WebEffect<Request> {
+    package func started(id: ID, _ url: URL) -> WebEffect {
         if paused { return .none }
+        let page = WebPage(url)
         if var current = pending {
             switch current.trace {
             case .pendingLoad:
@@ -376,11 +374,8 @@ package final class WebNavigation<ID: Hashable, Request> {
         }
         let decision = rule.decide(page, frame: .main, isLink: false)
         if decision == .allow {
-            pending = Pending(
-                load: Load(request: request, page: page),
-                own: false,
-                trace: .started(id)
-            )
+            // Nobody said how it was asked, so it is not asked again.
+            pending = Pending(load: Load(url: url, page: page, repeats: false), source: .page, trace: .started(id))
         } else if !keepsCommittedOwn() {
             pending = nil
         }
@@ -391,7 +386,7 @@ package final class WebNavigation<ID: Hashable, Request> {
     /// confirmed host joins the inside ones only here. An unreadable or mismatched destination
     /// abandons the navigation without joining or reporting.
     @discardableResult
-    package func commit(id: ID, _ page: WebPage?) -> WebEffect<Request> {
+    package func commit(id: ID, _ page: WebPage?) -> WebEffect {
         guard var current = pending, activeIdentity(of: current) == id else { return .none }
         current.redirects = false
         let matched = page.map { current.candidate == nil && current.load.page.same($0) } ?? false
@@ -401,66 +396,53 @@ package final class WebNavigation<ID: Hashable, Request> {
         }
         if current.own { rule.join(current.load.page) }
         pending = current
-        shown = current.load
+        shown = Load(url: current.load.url, page: current.load.page)
         return current.own ? .own : .none
     }
 
     /// A main-frame navigation finishes: always ends the pending navigation for its identity. Only
     /// a readable destination that matches the confirmed page joins, reports, or ends an own load.
-    package func finished(id: ID, _ page: WebPage?) -> WebEffect<Request> {
+    package func finished(id: ID, _ page: WebPage?) -> WebEffect {
         guard let current = pending, activeIdentity(of: current) == id else { return .none }
         pending = nil
         let matched = page.map { current.candidate == nil && current.load.page.same($0) } ?? false
         guard matched else { return .ended }
         if current.own, current.redirects { rule.join(current.load.page) }
-        shown = current.load
+        shown = Load(url: current.load.url, page: current.load.page)
         return current.own ? .own : .page
     }
 
     /// A main-frame load error. A stale error is ignored; a pre-commit failure of the address load
     /// leaves nothing joined, while a committed one keeps what already committed.
-    package func failed(id: ID) -> WebEffect<Request> {
+    package func failed(id: ID) -> WebEffect {
         guard let current = pending, activeIdentity(of: current) == id else { return .none }
         pending = nil
         return .error
     }
 
-    /// Holds the navigation in flight while off screen and tells the view to stop loading.
-    package func pause() -> WebEffect<Request> {
+    /// Holds the navigation in flight while off screen and tells the view to stop loading. A form in
+    /// flight is let go: the page it was sent from is still there.
+    package func pause() -> WebEffect {
         guard !paused else { return .none }
         paused = true
         guard let current = pending else { return .none }
-        held = Held(load: current.load, own: current.own && current.redirects)
+        held = current.again
         pending = nil
         return .stop
     }
 
     /// Comes back on screen and returns the held load to issue, if any.
-    package func resume() -> WebEffect<Request> {
+    package func resume() -> WebEffect {
         guard paused else { return .none }
         paused = false
-        guard let held else { return .none }
-        self.held = nil
-        return start(held.load.request, page: held.load.page, own: held.own)
+        return held.map(issue) ?? .none
     }
 
-    /// The web process ended: reload what was in flight, held, shown, or the address, as machine state.
-    package func terminated() -> WebEffect<Request> {
-        if paused {
-            if held != nil { return .held }
-            guard let reloadable = reloadable() else { return .unavailable }
-            held = Held(load: reloadable.load, own: reloadable.own)
-            return .held
-        }
-        guard let reloadable = reloadable() else { return .unavailable }
-        pending = Pending(
-            load: reloadable.load,
-            own: reloadable.own,
-            trace: .pendingLoad,
-            awaitingPolicy: true
-        )
-        held = nil
-        return .load(reloadable.load.request)
+    /// The web process ended: what was in flight is loaded again, or what was held, or the page that
+    /// was shown, or the address.
+    package func terminated() -> WebEffect {
+        let page = (shown ?? address).map { Held(load: $0, source: .page) }
+        return (pending?.again ?? held ?? page).map(issue) ?? .unavailable
     }
 
     /// The WebView is gone (replacement, release): no navigation survives in it.
@@ -469,15 +451,6 @@ package final class WebNavigation<ID: Hashable, Request> {
         held = nil
         shown = nil
         rule.forgetJoined()
-    }
-
-    private func reloadable() -> (load: Load, own: Bool)? {
-        if let current = pending {
-            return (current.load, current.own && current.redirects)
-        }
-        if let shown { return (shown, false) }
-        if let address { return (address, false) }
-        return nil
     }
 
     /// A committed own navigation stays pending until its finish so a cancelled foreign action does not
