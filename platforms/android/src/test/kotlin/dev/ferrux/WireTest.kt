@@ -50,6 +50,23 @@ class WireTest {
     /** A flag, a text, packed numbers and a list, as crates/protocol writes them. */
     private val one = intArrayOf(0, 0, 0, 0, 0, 0, 0xf0, 0x3f)
     private val packed = intArrayOf(4, 4, 0, 1, 2, 1, 0x61, 3, 1) + one + intArrayOf(4, 1, 1) + one
+    private val blank = Props()
+
+    /** Every field holds a value other than the one [blank] has. */
+    private val full = Props(
+        title = "Title", detail = "Detail", symbol = Symbol.Favorite, role = Role.Destructive,
+        enabled = false, opens = true, purpose = Purpose.Email, on = true,
+        options = listOf("One", "Two"), selected = 1L, moment = Moment.Day(LocalDate.of(2028, 2, 29)),
+        range = -1.0..2.0, step = 0.5, amount = 0.5, source = Source.Url("https://example.com/a.png"),
+        badge = 7L, refreshing = true, tip = "Tip", span = -0.5..0.5,
+        period = Period(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
+        marked = listOf(LocalDate.of(2026, 12, 31)), color = Rgb(0, 128, 255), font = "Georgia",
+        chosen = listOf(0L, 2L), tokens = listOf("draft", "è"), address = "https://example.com/notes",
+        hosts = listOf("example.com"), persistent = true, playing = true, coordinate = Coordinate(45.0703, 7.6869),
+        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7uL), request = AskRequest.CurrentLocation,
+        component = "SeatingPlan", data = WireValue.Many(listOf(WireValue.Flag(true), WireValue.Text("a"))),
+    )
+
     private val value = WireValue.Many(
         listOf(
             WireValue.Flag(true),
@@ -78,19 +95,18 @@ class WireTest {
 
     @Test
     fun aClearGivesBackWhatANodeThatNeverHadItSays() {
-        val full = fullProps()
         for (key in PropKey.entries.filter { it.clearable }) {
             val message = bytes(1, 1, 1, 2, 1, key.tag)
             val clear = Batch.read(message).ops.single() as Op.Clear
             assertEquals(key, clear.key)
-            assertEquals(reset(full, key), key.cleared(full))
+            assertEquals(full.with(key, blank), key.cleared(full))
         }
     }
 
     @Test
     fun aClearInsideTheBatchThatCreatesTheNodeLeavesItAsNew() {
         val node = Batch.read(hexBytes("01010300010701010e00016102010e")).ops.single() as Op.Create
-        assertEquals(Props(), node.props)
+        assertEquals(blank, node.props)
     }
 
     @Test
@@ -412,18 +428,17 @@ class WireTest {
         is Prop.Data -> PropKey.Data
     }
 
-    /** Applies [prop] to both a blank and a full state, checks the rest is untouched and prints the field from there. */
+    /**
+     * What [prop] says once it is on a node: the property it names, and nothing else. A node that says nothing
+     * yet and one that says something else everywhere: a value that was there before cannot pass for the one read.
+     */
     private fun showSet(prop: Prop): String {
         val key = keyOf(prop)
-        val starts = listOf(Props(), fullProps())
-        val applied = starts.map(prop::applyTo)
-        check(applied[0] != starts[0] || applied[1] != starts[1]) { "$key changed nothing" }
-        for (index in starts.indices) {
-            assertEquals("$key changed another field", reset(starts[index], key), reset(applied[index], key))
-        }
-        val printed = applied.map { showProp(key, it) }
-        assertEquals(printed[0], printed[1])
-        return printed[0]
+        val onBlank = prop.applyTo(blank)
+        val onFull = prop.applyTo(full)
+        check(onBlank.with(key, blank) == blank) { "$key and more" }
+        check(full.with(key, onBlank) == onFull) { "$key depends on what was there, or changes more" }
+        return showProp(key, onFull)
     }
 
     private fun showOp(op: Op): String = when (op) {
@@ -525,60 +540,42 @@ class WireTest {
     private fun numbers(vararg values: Double): Numbers =
         Numbers(values.size).also { numbers -> values.forEachIndexed { index, value -> numbers[index] = value } }
 
-    /** Every field of [Props] holds a value other than the one [Props] starts with. */
-    private fun fullProps() = Props(
-        title = "Title", detail = "Detail", symbol = Symbol.Favorite, role = Role.Destructive,
-        enabled = false, opens = true, purpose = Purpose.Email, on = true,
-        options = listOf("One", "Two"), selected = 1L, moment = Moment.Day(LocalDate.of(2028, 2, 29)),
-        range = -1.0..2.0, step = 0.5, amount = 0.5, source = Source.Url("https://example.com/a.png"),
-        badge = 7L, refreshing = true, tip = "Tip", span = -0.5..0.5,
-        period = Period(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)),
-        marked = listOf(LocalDate.of(2026, 12, 31)), color = Rgb(0, 128, 255), font = "Georgia",
-        chosen = listOf(0L, 2L), tokens = listOf("draft", "è"), address = "https://example.com/notes",
-        hosts = listOf("example.com"), persistent = true, playing = true, coordinate = Coordinate(45.0703, 7.6869),
-        drawing = DrawingData(byteArrayOf(0, 1, 2, 3), 7uL), request = AskRequest.CurrentLocation,
-        component = "SeatingPlan", data = WireValue.Many(listOf(WireValue.Flag(true), WireValue.Text("a"))),
-    )
-
-    /** [props] with the one field [key] names returned to what a fresh [Props] says. */
-    private fun reset(props: Props, key: PropKey): Props {
-        val blank = Props()
-        return when (key) {
-            PropKey.Title -> props.copy(title = blank.title)
-            PropKey.Detail -> props.copy(detail = blank.detail)
-            PropKey.Symbol -> props.copy(symbol = blank.symbol)
-            PropKey.Role -> props.copy(role = blank.role)
-            PropKey.Enabled -> props.copy(enabled = blank.enabled)
-            PropKey.Opens -> props.copy(opens = blank.opens)
-            PropKey.Purpose -> props.copy(purpose = blank.purpose)
-            PropKey.Text -> error("a field's text is not in Props")
-            PropKey.On -> props.copy(on = blank.on)
-            PropKey.Options -> props.copy(options = blank.options)
-            PropKey.Selected -> props.copy(selected = blank.selected)
-            PropKey.Moment -> props.copy(moment = blank.moment)
-            PropKey.Range -> props.copy(range = blank.range, step = blank.step)
-            PropKey.Amount -> props.copy(amount = blank.amount)
-            PropKey.Source -> props.copy(source = blank.source)
-            PropKey.Badge -> props.copy(badge = blank.badge)
-            PropKey.Refreshing -> props.copy(refreshing = blank.refreshing)
-            PropKey.Tip -> props.copy(tip = blank.tip)
-            PropKey.Span -> props.copy(span = blank.span)
-            PropKey.Period -> props.copy(period = blank.period)
-            PropKey.Marked -> props.copy(marked = blank.marked)
-            PropKey.Color -> props.copy(color = blank.color)
-            PropKey.Font -> props.copy(font = blank.font)
-            PropKey.Chosen -> props.copy(chosen = blank.chosen)
-            PropKey.Tokens -> props.copy(tokens = blank.tokens)
-            PropKey.Request -> props.copy(request = blank.request)
-            PropKey.Address -> props.copy(address = blank.address)
-            PropKey.Hosts -> props.copy(hosts = blank.hosts)
-            PropKey.Persistent -> props.copy(persistent = blank.persistent)
-            PropKey.Playing -> props.copy(playing = blank.playing)
-            PropKey.Coordinate -> props.copy(coordinate = blank.coordinate)
-            PropKey.Drawing -> props.copy(drawing = blank.drawing)
-            PropKey.Component -> props.copy(component = blank.component)
-            PropKey.Data -> props.copy(data = blank.data)
-        }
+    /** These, with the one field that [key] names taken from [other]. Written out, so that it cannot be wrong as the reader is. */
+    private fun Props.with(key: PropKey, other: Props): Props = when (key) {
+        PropKey.Title -> copy(title = other.title)
+        PropKey.Detail -> copy(detail = other.detail)
+        PropKey.Symbol -> copy(symbol = other.symbol)
+        PropKey.Role -> copy(role = other.role)
+        PropKey.Enabled -> copy(enabled = other.enabled)
+        PropKey.Opens -> copy(opens = other.opens)
+        PropKey.Purpose -> copy(purpose = other.purpose)
+        PropKey.Text -> error("a field's text is not in Props")
+        PropKey.On -> copy(on = other.on)
+        PropKey.Options -> copy(options = other.options)
+        PropKey.Selected -> copy(selected = other.selected)
+        PropKey.Moment -> copy(moment = other.moment)
+        PropKey.Range -> copy(range = other.range, step = other.step)
+        PropKey.Amount -> copy(amount = other.amount)
+        PropKey.Source -> copy(source = other.source)
+        PropKey.Badge -> copy(badge = other.badge)
+        PropKey.Refreshing -> copy(refreshing = other.refreshing)
+        PropKey.Tip -> copy(tip = other.tip)
+        PropKey.Span -> copy(span = other.span)
+        PropKey.Period -> copy(period = other.period)
+        PropKey.Marked -> copy(marked = other.marked)
+        PropKey.Color -> copy(color = other.color)
+        PropKey.Font -> copy(font = other.font)
+        PropKey.Chosen -> copy(chosen = other.chosen)
+        PropKey.Tokens -> copy(tokens = other.tokens)
+        PropKey.Request -> copy(request = other.request)
+        PropKey.Address -> copy(address = other.address)
+        PropKey.Hosts -> copy(hosts = other.hosts)
+        PropKey.Persistent -> copy(persistent = other.persistent)
+        PropKey.Playing -> copy(playing = other.playing)
+        PropKey.Coordinate -> copy(coordinate = other.coordinate)
+        PropKey.Drawing -> copy(drawing = other.drawing)
+        PropKey.Component -> copy(component = other.component)
+        PropKey.Data -> copy(data = other.data)
     }
 
     private fun refuses(batch: ByteArray) {

@@ -1051,6 +1051,16 @@ fn tag_refusals() -> Vec<(&'static str, Vec<u8>)> {
         ("UnknownTag", vec![WIRE_VERSION, 30, 7, 200]),
         ("UnknownTag", vec![WIRE_VERSION, 30, 7, 6, 200]),
         ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 91, 200]),
+        // Whole but for a flag that is neither no nor yes. A share is written twice, whole whichever the flag is taken for.
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 91, 0, 2]),
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 50, 4, 2]),
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 1, 1, 50, 0, 2, 0, 0]),
+        (
+            "UnknownTag",
+            vec![WIRE_VERSION, 1, 1, 1, 1, 50, 0, 2, 0, 0, 0],
+        ),
+        // Both bytes of a drawing, and not its revision.
+        ("Truncated", vec![WIRE_VERSION, 1, 1, 1, 1, 75, 2, 0, 1]),
     ];
     let mut zero_limit = Raw::new();
     zero_limit
@@ -1170,6 +1180,10 @@ fn edge_refusals() -> Vec<(&'static str, Vec<u8>)> {
     ] {
         cases.push(("UnknownTag", set(key, &[2])));
     }
+    // The ends of a range are as wrong as the flag: the flag is read first.
+    let mut range = [0; 17];
+    range[16] = 2;
+    cases.push(("UnknownTag", set(PropKey::Range, &range)));
     for (year, month, day) in [
         (2100, 2, 29),
         (2026, 0, 1),
