@@ -1,0 +1,239 @@
+import XCTest
+@testable import Ferrux
+
+final class WireTests: XCTestCase {
+    private let neverCleared: Set<PropKey> = [
+        .title, .role, .enabled, .purpose, .text, .on, .options, .moment, .range, .component, .data,
+    ]
+
+    func testEveryPropertyKeySetsItsField() throws {
+        let expected = fullProps()
+        for key in PropKey.allCases {
+            let batch = try decode(batchBytes([setOp(key, payload(for: key))]))
+            XCTAssertEqual(batch.ops.count, 1, "\(key)")
+            var props = Props()
+            apply(try XCTUnwrap(batch.ops.first), to: &props)
+            XCTAssertEqual(props, expected, "\(key)")
+        }
+    }
+
+    func testEveryPropertyKeyClearsItsFieldOrSaysTheCoreNeverDoes() throws {
+        let full = fullProps()
+        for key in PropKey.allCases {
+            let bytes = batchBytes([clearOp(key)])
+            if neverCleared.contains(key) {
+                XCTAssertThrowsError(try decode(bytes), "\(key)")
+                continue
+            }
+            let batch = try decode(bytes)
+            var props = full
+            apply(try XCTUnwrap(batch.ops.first), to: &props)
+            XCTAssertEqual(props, cleared(full, key), "\(key)")
+        }
+    }
+
+    func testSourceClearsBackToNone() throws {
+        var props = Props()
+        props.source = .asset("cover")
+        let batch = try decode(batchBytes([clearOp(.source)]))
+        apply(try XCTUnwrap(batch.ops.first), to: &props)
+        XCTAssertNil(props.source)
+    }
+
+    func testUnknownPropertyKeyIsRefused() {
+        XCTAssertThrowsError(try decode(batchBytes([[2, 1, 99]])))
+        XCTAssertThrowsError(try decode(batchBytes([[1, 1, 99]])))
+    }
+
+    private func batchBytes(_ ops: [[UInt8]]) -> [UInt8] {
+        [1] + varint(1) + varint(UInt64(ops.count)) + ops.flatMap { $0 }
+    }
+
+    private func setOp(_ key: PropKey, _ payload: [UInt8]) -> [UInt8] {
+        [1] + varint(1) + [key.rawValue] + payload
+    }
+
+    private func clearOp(_ key: PropKey) -> [UInt8] {
+        [2] + varint(1) + [key.rawValue]
+    }
+
+    private func decode(_ bytes: [UInt8]) throws -> Batch {
+        try bytes.withUnsafeBufferPointer { try Batch($0) }
+    }
+
+    private func apply(_ op: Op, to props: inout Props) {
+        switch op {
+        case .set(_, let change):
+            change(&props)
+        case .write(_, let text, _):
+            props.text = text
+        case .drawing(_, let data, _):
+            props.drawing = data
+        case .create, .place, .remove:
+            XCTFail("not a property op")
+        }
+    }
+
+    private func varint(_ value: UInt64) -> [UInt8] {
+        var value = value
+        var out: [UInt8] = []
+        while value >= 0x80 {
+            out.append(UInt8(value & 0x7f) | 0x80)
+            value >>= 7
+        }
+        out.append(UInt8(value))
+        return out
+    }
+
+    private func text(_ value: String) -> [UInt8] {
+        varint(UInt64(value.utf8.count)) + Array(value.utf8)
+    }
+
+    private func number(_ value: Double) -> [UInt8] {
+        let bits = value.bitPattern.littleEndian
+        return withUnsafeBytes(of: bits) { Array($0) }
+    }
+
+    private func flag(_ value: Bool) -> [UInt8] {
+        [value ? 1 : 0]
+    }
+
+    private func day(_ year: Int, _ month: Int, _ day: Int) -> [UInt8] {
+        varint(UInt64(year)) + [UInt8(month), UInt8(day)]
+    }
+
+    private func fullProps() -> Props {
+        var props = Props()
+        props.title = "Title"
+        props.detail = "Detail"
+        props.symbol = .favorite
+        props.role = .destructive
+        props.enabled = false
+        props.opens = true
+        props.purpose = .email
+        props.text = "typed"
+        props.on = true
+        props.options = ["One", "Two"]
+        props.selected = 1
+        props.moment = .date(year: 2028, month: 2, day: 29)
+        props.range = -1...2
+        props.step = 0.5
+        props.amount = 0.5
+        props.source = .url("https://example.com/a.png")
+        props.badge = 7
+        props.refreshing = true
+        props.tip = "Tip"
+        props.span = Span(from: -0.5, to: 0.5)
+        props.period = Period(
+            from: Day(year: 2026, month: 12, day: 31),
+            to: Day(year: 2027, month: 1, day: 1)
+        )
+        props.marked = [Day(year: 2026, month: 12, day: 31)]
+        props.color = Color(red: 0, green: 128, blue: 255)
+        props.font = "Georgia"
+        props.chosen = [0, 2]
+        props.tokens = ["draft", "è"]
+        props.request = .currentLocation
+        props.address = "https://example.com/notes"
+        props.hosts = ["example.com"]
+        props.persistent = true
+        props.playing = true
+        props.coordinate = Coordinate(latitude: 45.0703, longitude: 7.6869)!
+        props.drawing = Data([0, 1, 2, 3])
+        props.component = "SeatingPlan"
+        props.data = .list([.flag(true), .text("a")])
+        return props
+    }
+
+    private func payload(for key: PropKey) -> [UInt8] {
+        let props = fullProps()
+        switch key {
+        case .title: return text(props.title)
+        case .detail: return text(props.detail ?? "")
+        case .symbol: return [props.symbol!.rawValue]
+        case .role: return [props.role.rawValue]
+        case .enabled: return flag(props.enabled)
+        case .opens: return flag(props.opens)
+        case .purpose: return [props.purpose.rawValue]
+        case .text: return text(props.text) + varint(0)
+        case .on: return flag(props.on!)
+        case .options:
+            return varint(UInt64(props.options.count)) + props.options.flatMap(text)
+        case .selected: return varint(UInt64(props.selected!))
+        case .moment:
+            return [0] + day(2028, 2, 29)
+        case .range:
+            return number(props.range.lowerBound) + number(props.range.upperBound)
+                + flag(true) + number(props.step!)
+        case .amount: return number(props.amount)
+        case .source: return flag(true) + text("https://example.com/a.png")
+        case .badge: return varint(UInt64(props.badge!))
+        case .refreshing: return flag(props.refreshing!)
+        case .tip: return text(props.tip ?? "")
+        case .span:
+            return number(props.span!.from) + number(props.span!.to)
+        case .period:
+            let period = props.period!
+            return day(period.from.year, period.from.month, period.from.day)
+                + day(period.to.year, period.to.month, period.to.day)
+        case .marked:
+            return varint(UInt64(props.marked.count))
+                + props.marked.flatMap { day($0.year, $0.month, $0.day) }
+        case .color:
+            let color = props.color!
+            return [color.red, color.green, color.blue]
+        case .font: return text(props.font)
+        case .chosen:
+            return varint(UInt64(props.chosen.count))
+                + props.chosen.flatMap { varint(UInt64($0)) }
+        case .tokens:
+            return varint(UInt64(props.tokens.count)) + props.tokens.flatMap(text)
+        case .request: return [15]
+        case .address: return text(props.address ?? "")
+        case .hosts:
+            return varint(UInt64(props.hosts.count)) + props.hosts.flatMap(text)
+        case .persistent: return flag(props.persistent)
+        case .playing: return flag(props.playing)
+        case .coordinate:
+            let coordinate = props.coordinate!
+            return number(coordinate.latitude) + number(coordinate.longitude)
+        case .drawing:
+            return varint(UInt64(props.drawing!.count)) + Array(props.drawing!) + varint(0)
+        case .component: return text(props.component)
+        case .data:
+            return [4] + varint(2) + [0, 1, 2] + text("a")
+        }
+    }
+
+    private func cleared(_ full: Props, _ key: PropKey) -> Props {
+        var props = full
+        switch key {
+        case .detail: props.detail = nil
+        case .symbol: props.symbol = nil
+        case .opens: props.opens = Props().opens
+        case .selected: props.selected = nil
+        case .amount: props.amount = Props().amount
+        case .source: props.source = nil
+        case .badge: props.badge = nil
+        case .refreshing: props.refreshing = nil
+        case .tip: props.tip = nil
+        case .span: props.span = nil
+        case .period: props.period = nil
+        case .marked: props.marked = []
+        case .color: props.color = nil
+        case .font: props.font = ""
+        case .chosen: props.chosen = []
+        case .tokens: props.tokens = []
+        case .request: props.request = nil
+        case .address: props.address = nil
+        case .hosts: props.hosts = []
+        case .persistent: props.persistent = false
+        case .playing: props.playing = false
+        case .coordinate: props.coordinate = nil
+        case .drawing: props.drawing = nil
+        case .title, .role, .enabled, .purpose, .text, .on, .options, .moment, .range, .component, .data:
+            XCTFail("\(key) cannot be cleared")
+        }
+        return props
+    }
+}

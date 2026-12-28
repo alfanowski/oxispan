@@ -205,75 +205,80 @@ private struct Reader {
         }
     }
 
+    private mutating func propertyKey() throws(WireError) -> PropKey {
+        let tag = try byte()
+        guard let key = PropKey(rawValue: tag) else { throw .unknown("property", tag) }
+        return key
+    }
+
     private mutating func set(_ id: NodeId) throws(WireError) -> Op {
-        let key = try byte()
+        let key = try propertyKey()
         switch key {
-        case 0: let title = try text(); return .set(id) { $0.title = title }
-        case 1: let detail = try text(); return .set(id) { $0.detail = detail }
-        case 2: let symbol: Symbol = try tagged(); return .set(id) { $0.symbol = symbol }
-        case 3: let role: Role = try tagged(); return .set(id) { $0.role = role }
-        case 4: let enabled = try flag(); return .set(id) { $0.enabled = enabled }
-        case 5: let opens = try flag(); return .set(id) { $0.opens = opens }
-        case 6: let purpose: Purpose = try tagged(); return .set(id) { $0.purpose = purpose }
-        case 7: return .write(id, text: try text(), revision: try varint())
-        case 8: let on = try flag(); return .set(id) { $0.on = on }
-        case 9:
+        case .title: let title = try text(); return .set(id) { $0.title = title }
+        case .detail: let detail = try text(); return .set(id) { $0.detail = detail }
+        case .symbol: let symbol: Symbol = try tagged(); return .set(id) { $0.symbol = symbol }
+        case .role: let role: Role = try tagged(); return .set(id) { $0.role = role }
+        case .enabled: let enabled = try flag(); return .set(id) { $0.enabled = enabled }
+        case .opens: let opens = try flag(); return .set(id) { $0.opens = opens }
+        case .purpose: let purpose: Purpose = try tagged(); return .set(id) { $0.purpose = purpose }
+        case .text: return .write(id, text: try text(), revision: try varint())
+        case .on: let on = try flag(); return .set(id) { $0.on = on }
+        case .options:
             var names: [String] = []
             for _ in 0..<(try integer()) { names.append(try text()) }
             return .set(id) { [names] in $0.options = names }
-        case 10: let index = try integer(); return .set(id) { $0.selected = index }
-        case 11: let moment = try moment(); return .set(id) { $0.moment = moment }
-        case 12:
+        case .selected: let index = try integer(); return .set(id) { $0.selected = index }
+        case .moment: let moment = try moment(); return .set(id) { $0.moment = moment }
+        case .range:
             let (min, max) = (try number(), try number())
             guard min < max else { throw .overflow }
             let step = try flag() ? try number() : nil
             return .set(id) { $0.range = min...max; $0.step = step }
-        case 13: let amount = try number(); return .set(id) { $0.amount = amount }
-        case 14:
+        case .amount: let amount = try number(); return .set(id) { $0.amount = amount }
+        case .source:
             let isUrl = try flag()
             let name = try text()
             return .set(id) { $0.source = isUrl ? .url(name) : .asset(name) }
-        case 15: let badge = try integer(); return .set(id) { $0.badge = badge }
-        case 16: let refreshing = try flag(); return .set(id) { $0.refreshing = refreshing }
-        case 17: let tip = try text(); return .set(id) { $0.tip = tip }
-        case 18:
+        case .badge: let badge = try integer(); return .set(id) { $0.badge = badge }
+        case .refreshing: let refreshing = try flag(); return .set(id) { $0.refreshing = refreshing }
+        case .tip: let tip = try text(); return .set(id) { $0.tip = tip }
+        case .span:
             let (from, to) = (try number(), try number())
             return .set(id) { $0.span = Span(from: from, to: to) }
-        case 19:
+        case .period:
             let (from, to) = (try day(), try day())
             return .set(id) { $0.period = Period(from: from, to: to) }
-        case 20:
+        case .marked:
             var marked: [Day] = []
             for _ in 0..<(try integer()) { marked.append(try day()) }
             return .set(id) { [marked] in $0.marked = marked }
-        case 21:
+        case .color:
             let color = try color()
             return .set(id) { $0.color = color }
-        case 22:
+        case .font:
             let font = try text()
             return .set(id) { $0.font = font }
-        case 23:
+        case .chosen:
             var chosen: [Int] = []
             for _ in 0..<(try integer()) { chosen.append(try integer()) }
             return .set(id) { [chosen] in $0.chosen = chosen }
-        case 40:
+        case .tokens:
             var tokens: [String] = []
             for _ in 0..<(try integer()) { tokens.append(try text()) }
             return .set(id) { [tokens] in $0.tokens = tokens }
-        case 50:
+        case .request:
             let request = try askRequest()
             return .set(id) { $0.request = request }
-        case 70: let address = try text(); return .set(id) { $0.address = address }
-        case 71: let hosts = try texts(); return .set(id) { $0.hosts = hosts }
-        case 72: let persistent = try flag(); return .set(id) { $0.persistent = persistent }
-        case 73: let playing = try flag(); return .set(id) { $0.playing = playing }
-        case 74: let coordinate = try coordinate(); return .set(id) { $0.coordinate = coordinate }
-        case 75:
+        case .address: let address = try text(); return .set(id) { $0.address = address }
+        case .hosts: let hosts = try texts(); return .set(id) { $0.hosts = hosts }
+        case .persistent: let persistent = try flag(); return .set(id) { $0.persistent = persistent }
+        case .playing: let playing = try flag(); return .set(id) { $0.playing = playing }
+        case .coordinate: let coordinate = try coordinate(); return .set(id) { $0.coordinate = coordinate }
+        case .drawing:
             let data = try data()
             return .drawing(id, data: data, revision: try varint())
-        case 90: let name = try text(); return .set(id) { $0.component = name }
-        case 91: let data = try value(); return .set(id) { $0.data = data }
-        default: throw .unknown("property", key)
+        case .component: let name = try text(); return .set(id) { $0.component = name }
+        case .data: let data = try value(); return .set(id) { $0.data = data }
         }
     }
 
@@ -359,31 +364,35 @@ private struct Reader {
 
     /// Back to what the property says before it is set.
     private mutating func clear() throws(WireError) -> @Sendable (inout Props) -> Void {
-        let (key, blank) = (try byte(), Props())
+        let (key, blank) = (try propertyKey(), Props())
         switch key {
-        case 1: return { $0.detail = nil }
-        case 2: return { $0.symbol = nil }
-        case 5: return { $0.opens = blank.opens }
-        case 10: return { $0.selected = nil }
-        case 13: return { $0.amount = blank.amount }
-        case 15: return { $0.badge = nil }
-        case 16: return { $0.refreshing = nil }
-        case 17: return { $0.tip = nil }
-        case 18: return { $0.span = nil }
-        case 19: return { $0.period = nil }
-        case 20: return { $0.marked = [] }
-        case 21: return { $0.color = nil }
-        case 22: return { $0.font = "" }
-        case 23: return { $0.chosen = [] }
-        case 40: return { $0.tokens = [] }
-        case 50: return { $0.request = nil }
-        case 70: return { $0.address = nil }
-        case 71: return { $0.hosts = [] }
-        case 72: return { $0.persistent = false }
-        case 73: return { $0.playing = false }
-        case 74: return { $0.coordinate = nil }
-        case 75: return { $0.drawing = nil }
-        default: throw .unknown("property to clear", key)
+        case .detail: return { $0.detail = nil }
+        case .symbol: return { $0.symbol = nil }
+        case .opens: return { $0.opens = blank.opens }
+        case .selected: return { $0.selected = nil }
+        case .amount: return { $0.amount = blank.amount }
+        case .source: return { $0.source = nil }
+        case .badge: return { $0.badge = nil }
+        case .refreshing: return { $0.refreshing = nil }
+        case .tip: return { $0.tip = nil }
+        case .span: return { $0.span = nil }
+        case .period: return { $0.period = nil }
+        case .marked: return { $0.marked = [] }
+        case .color: return { $0.color = nil }
+        case .font: return { $0.font = "" }
+        case .chosen: return { $0.chosen = [] }
+        case .tokens: return { $0.tokens = [] }
+        case .request: return { $0.request = nil }
+        case .address: return { $0.address = nil }
+        case .hosts: return { $0.hosts = [] }
+        case .persistent: return { $0.persistent = false }
+        case .playing: return { $0.playing = false }
+        case .coordinate: return { $0.coordinate = nil }
+        case .drawing: return { $0.drawing = nil }
+        // The core only clears a property that a row, pin or mirror can stop
+        // saying; it never clears these.
+        case .title, .role, .enabled, .purpose, .text, .on, .options, .moment, .range, .component, .data:
+            throw .unknown("property to clear", key.rawValue)
         }
     }
 }
