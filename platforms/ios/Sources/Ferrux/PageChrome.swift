@@ -68,7 +68,9 @@ final class PageChrome: NSObject {
             self.renderer.perform(node, from: host, source: item)
         }) {
             item.customView = control
+            item.isEnabled = props.enabled
             item.accessibilityLabel = props.title
+            item.accessibilityHint = props.tip
             return item
         }
         item.title = props.title

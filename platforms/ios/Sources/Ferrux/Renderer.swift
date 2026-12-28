@@ -71,6 +71,7 @@ final class Renderer: Owner {
         source: (any UIPopoverPresentationControllerSourceItem)?,
         completion: ((Bool) -> Void)? = nil
     ) {
+        guard action.props.enabled else { return completion?(false) ?? () }
         let ask = action.child(.ask)
         // Its screen is open already.
         if let ask, asks[ask.id] != nil { return completion?(false) ?? () }
@@ -123,8 +124,13 @@ final class Renderer: Owner {
     /// The system control for an asking action, when its handler requires
     /// one of its own, such as the Apple sign-in button.
     func askControl(for action: Node, run: @escaping @MainActor () -> Void) -> UIControl? {
-        guard let ask = action.child(.ask), let request = ask.props.request else { return nil }
-        return registry.control(for: request, run: run)
+        guard let ask = action.child(.ask), let request = ask.props.request,
+              let control = registry.control(for: request, run: run)
+        else { return nil }
+        control.isEnabled = action.props.enabled
+        control.accessibilityHint = action.props.tip
+        control.toolTip = action.props.tip
+        return control
     }
 
     /// Flips a toggle action and tells the core.
