@@ -47,6 +47,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -178,10 +180,11 @@ private fun PageBar(
 private fun SearchField(typing: Typing) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalFocusManager.current
+    val name = stringResource(android.R.string.search_go)
     Track(typing)
     BasicTextField(
         state = typing.state,
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = name },
         // A basic field takes nothing from the bar: left alone, it is black on black in the dark.
         textStyle = MaterialTheme.typography.titleLarge.copy(color = LocalContentColor.current),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

@@ -19,24 +19,13 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var webView: WKWebView
     private var persistent: Bool
     private var unavailable: UIContentUnavailableView?
-    private var rule = WebNavigationRule(address: nil, hosts: [])
+    /// Whether a page is on its way behind `unavailable`, to take its place.
+    private var recovering = false
+    private var navigation = WebNavigation<ObjectIdentifier>(addressHost: nil, hosts: [])
     private var address: String?
     private var reported: URL?
     private var hosts: [String] = []
-    /// The newest main-frame navigation whose callbacks matter.
-    private var activeNavigation: WKNavigation?
-    /// The app's own address navigation, until it commits or fails.
-    private var ownNavigation: WKNavigation?
-    /// The latest allowed main-frame request while it is still in flight.
-    private var inFlight: URLRequest?
-    /// Whether the main-frame navigation in flight came from a followed link.
-    private var mainLink = false
-    /// Whether the view is off screen and its page must stay quiet.
-    private var paused = true
     private var mediaSuspended = false
-    /// The main-frame request to resume after a pause stopped it, or the one deferred during it.
-    private var stopped: URLRequest?
-    private var stoppedOwn = false
 
     init(node: Node) {
         self.node = node
@@ -44,6 +33,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         self.persistent = persistent
         webView = Self.makeWebView(persistent: persistent)
         super.init(frame: .zero)
+        _ = navigation.pause()
         installWebView()
     }
 
@@ -66,12 +56,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     private func replaceWebView() {
         webView.navigationDelegate = nil
-        activeNavigation = nil
-        ownNavigation = nil
-        inFlight = nil
-        mainLink = false
-        stopped = nil
-        stoppedOwn = false
+        navigation.detach()
         webView.stopLoading()
         webView.removeFromSuperview()
         webView = Self.makeWebView(persistent: persistent)
@@ -86,23 +71,12 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         webView.setAllMediaPlaybackSuspended(suspended, completionHandler: nil)
     }
 
-    /// Starts a main-frame load now, or holds it until the view is on screen again.
-    private func start(_ request: URLRequest, own: Bool = false) {
-        if paused {
-            stopped = request
-            stoppedOwn = own
-            inFlight = nil
-            activeNavigation = nil
-            ownNavigation = nil
-        } else {
-            inFlight = request
-            let navigation = webView.load(request)
-            activeNavigation = navigation
-            ownNavigation = own ? navigation : nil
+    private func issue(_ request: URLRequest) {
+        let loaded = webView.load(request)
+        if case .fail = navigation.loaded(id: loaded.map(ObjectIdentifier.init)) {
+            showFailure(badAddress)
         }
     }
-
-    private var target: URL? { address.flatMap(URL.init(string:)) }
 
     func show() {
         guard let node else { return }
@@ -114,11 +88,10 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         }
         if props.hosts != hosts {
             hosts = props.hosts
-            rule.setHosts(hosts)
+            navigation.setHosts(hosts)
         }
         if props.address != address {
             address = props.address
-            rule.setAddress(target)
             hideFailure()
             loadTarget()
         } else if replaced {
@@ -129,51 +102,33 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var badAddress: String { URLError(.badURL).localizedDescription }
 
     private func loadTarget() {
-        guard let target, WebNavigationRule.isWebAddress(target) else {
-            activeNavigation = nil
-            ownNavigation = nil
-            inFlight = nil
-            mainLink = false
-            stopped = nil
-            stoppedOwn = false
+        let target = address.flatMap(URL.init(string:))
+        let page = target.map(WebPage.init)
+        guard let target, let page, page.webHost != nil else {
+            navigation.setAddress(nil, page: nil)
             webView.stopLoading()
-            rule.abandon()
             showFailure(badAddress)
             return
         }
         hideFailure()
         reported = target
-        mainLink = false
-        rule.loadAddress()
-        start(URLRequest(url: target), own: true)
+        navigation.setAddress(target, page: page)
+        if case .load(let url) = navigation.start(target, page: page, own: true) { issue(URLRequest(url: url)) }
     }
 
     func pause() {
-        guard !paused else { return }
-        paused = true
         setMediaSuspended(true)
-        guard let request = inFlight else { return }
-        stopped = request
-        stoppedOwn = ownNavigation != nil
-        inFlight = nil
-        activeNavigation = nil
-        ownNavigation = nil
-        webView.stopLoading()
+        if case .stop = navigation.pause() { webView.stopLoading() }
     }
 
     func resume() {
-        guard paused else { return }
-        paused = false
         setMediaSuspended(false)
-        guard let request = stopped else { return }
-        let own = stoppedOwn
-        stopped = nil
-        stoppedOwn = false
-        start(request, own: own)
+        if case .load(let url) = navigation.resume() { issue(URLRequest(url: url)) }
     }
 
     private func showFailure(_ message: String) {
         webView.isHidden = true
+        recovering = false
         unavailable?.removeFromSuperview()
         var configuration = UIContentUnavailableConfiguration.empty()
         configuration.image = UIImage(systemName: "exclamationmark.triangle")
@@ -192,33 +147,18 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         webView.isHidden = false
     }
 
-    private func failed(_ navigation: WKNavigation?, _ error: Error) {
-        guard let navigation, navigation === activeNavigation else { return }
-        let own = navigation === ownNavigation
-        activeNavigation = nil
-        ownNavigation = nil
-        inFlight = nil
-        mainLink = false
+    private func failed(_ nav: WKNavigation?, _ error: any Error) {
+        guard let nav, case .error = navigation.failed(id: ObjectIdentifier(nav)) else { return }
         let error = error as NSError
         let cancelled = (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
             // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
             || (error.domain == "WebKitErrorDomain" && error.code == 102)
-        if cancelled {
-            guard own else { return }
-            rule.settle()
-            showFailure(badAddress)
-            return
-        }
-        if own {
-            rule.settle()
-        } else if rule.isLoadingAddress {
-            rule.abandon()
-        }
+        if cancelled { return }
         showFailure(error.localizedDescription)
     }
 
     func webView(
-        _ webView: WKWebView,
+        _: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
@@ -227,148 +167,82 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         case _?: .subframe
         case nil: .newWindow
         }
-        let type = navigationAction.navigationType
-        let isLink = type == .linkActivated
-            || (frame == .main && type == .other && inFlight != nil && mainLink)
-        let main = frame != .subframe
-        let continues = type == .other && (inFlight != nil || rule.isLoadingAddress)
-        let decision = rule.decide(
-            url: navigationAction.request.url,
-            frame: frame,
-            isLink: isLink
-        )
-        switch decision {
-        case .allow:
-            if main {
-                if !continues {
-                    activeNavigation = nil
-                    ownNavigation = nil
-                    if rule.isLoadingAddress { rule.abandon() }
-                }
-                inFlight = navigationAction.request
-                mainLink = isLink
-            }
-            decisionHandler(.allow)
-        case .cancel:
-            let loadingAddress = frame == .main && rule.isLoadingAddress && !isLink
-            if main {
-                activeNavigation = nil
-                ownNavigation = nil
-                inFlight = nil
-                mainLink = false
-                if rule.isLoadingAddress && !loadingAddress { rule.abandon() }
-            }
-            decisionHandler(.cancel)
-            if loadingAddress {
-                rule.settle()
-                showFailure(badAddress)
-            }
-        case .openInBrowser:
-            if main {
-                activeNavigation = nil
-                ownNavigation = nil
-                inFlight = nil
-                mainLink = false
-                if rule.isLoadingAddress { rule.abandon() }
-            }
-            decisionHandler(.cancel)
-            if let url = navigationAction.request.url { UIApplication.shared.open(url) }
-        case .loadInMainFrame:
-            decisionHandler(.cancel)
-            if rule.isLoadingAddress { rule.abandon() }
-            ownNavigation = nil
-            mainLink = isLink
-            inFlight = navigationAction.request
-            start(navigationAction.request)
+        let kind: WebNavigationKind = switch navigationAction.navigationType {
+        case .linkActivated: .link
+        case .formSubmitted: .form
+        case .formResubmitted: .formResubmitted
+        case .backForward: .backForward
+        case .reload: .reload
+        case .other: .other
+        @unknown default: .other
+        }
+        let request = navigationAction.request
+        let policy = navigation.request(request.url, frame: frame, kind: kind, repeats: request.httpMethod == "GET")
+        decisionHandler(policy == .allow ? .allow : .cancel)
+        switch policy {
+        case .allow, .cancel: break
+        case .fail: showFailure(badAddress)
+        case .open: if let url = request.url { UIApplication.shared.open(url) }
+        case .load: issue(request)
         }
     }
 
-    func webView(_: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        guard let navigation, !paused, unavailable == nil else { return }
-        activeNavigation = navigation
-    }
-
-    func webView(_: WKWebView, didCommit navigation: WKNavigation!) {
-        guard let navigation, navigation === activeNavigation else { return }
-        mainLink = false
-        if navigation === ownNavigation {
-            rule.settle()
-            ownNavigation = nil
-            if let url = webView.url { reported = url }
-        } else {
-            if rule.isLoadingAddress { rule.abandon() }
-            ownNavigation = nil
-        }
-    }
-
-    func webView(_: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let navigation, navigation === activeNavigation else { return }
-        activeNavigation = nil
-        ownNavigation = nil
-        inFlight = nil
-        mainLink = false
-        hideFailure()
+    func webView(_: WKWebView, didStartProvisionalNavigation nav: WKNavigation!) {
+        guard let nav, unavailable == nil || recovering else { return }
         guard let url = webView.url else { return }
-        if rule.isLoadingAddress {
-            rule.settle()
+        if case .stop = navigation.started(id: ObjectIdentifier(nav), url) { webView.stopLoading() }
+    }
+
+    func webView(_: WKWebView, didCommit nav: WKNavigation!) {
+        guard let nav else { return }
+        let url = webView.url
+        if case .own = navigation.commit(id: ObjectIdentifier(nav), url.map(WebPage.init)), let url {
             reported = url
-            return
         }
-        guard url != reported, let node else { return }
-        reported = url
-        node.send(.navigated(node.id, url.absoluteString))
+    }
+
+    func webView(_: WKWebView, didReceiveServerRedirectForProvisionalNavigation nav: WKNavigation!) {
+        guard let nav else { return }
+        navigation.redirected(id: ObjectIdentifier(nav))
+    }
+
+    func webView(_: WKWebView, didFinish nav: WKNavigation!) {
+        guard let nav else { return }
+        let url = webView.url
+        switch navigation.finished(id: ObjectIdentifier(nav), url.map(WebPage.init)) {
+        case .own:
+            hideFailure()
+            if let url { reported = url }
+        case .page:
+            hideFailure()
+            guard let url, url != reported, let node else { return }
+            reported = url
+            node.send(.navigated(node.id, url.absoluteString))
+        case .ended:
+            hideFailure()
+        default:
+            break
+        }
     }
 
     func webView(
         _: WKWebView,
-        didFailProvisionalNavigation navigation: WKNavigation!,
+        didFailProvisionalNavigation nav: WKNavigation!,
         withError error: any Error
     ) {
-        failed(navigation, error)
+        failed(nav, error)
     }
 
-    func webView(_: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        failed(navigation, error)
+    func webView(_: WKWebView, didFail nav: WKNavigation!, withError error: any Error) {
+        failed(nav, error)
     }
 
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        let pending: URLRequest?
-        let pendingOwn: Bool
-        if paused, let stopped {
-            (pending, pendingOwn) = (stopped, stoppedOwn)
-        } else if let inFlight {
-            (pending, pendingOwn) = (inFlight, ownNavigation != nil || rule.isLoadingAddress)
-        } else {
-            (pending, pendingOwn) = (nil, false)
-        }
-        let desired = target.flatMap { WebNavigationRule.isWebAddress($0) ? URLRequest(url: $0) : nil }
-        let request = pending ?? webView.url.map { URLRequest(url: $0) } ?? desired
-        mainLink = false
-        activeNavigation = nil
-        ownNavigation = nil
-        if let request {
-            hideFailure()
-            if paused {
-                stopped = request
-                stoppedOwn = pendingOwn
-                inFlight = nil
-                return
-            }
-            stopped = nil
-            stoppedOwn = false
-            if pendingOwn {
-                rule.loadAddress()
-                start(request, own: true)
-            } else {
-                if rule.isLoadingAddress { rule.abandon() }
-                start(request)
-            }
-        } else {
-            inFlight = nil
-            stopped = nil
-            stoppedOwn = false
-            showFailure(URLError(.cannotLoadFromNetwork).localizedDescription)
-        }
+    func webViewWebContentProcessDidTerminate(_: WKWebView) {
+        // Nothing is on the screen until a page is back, and it may never come.
+        showFailure(URLError(.cannotLoadFromNetwork).localizedDescription)
+        let effect = navigation.terminated()
+        recovering = effect != .unavailable
+        if case .load(let url) = effect { issue(URLRequest(url: url)) }
     }
 
     isolated deinit {

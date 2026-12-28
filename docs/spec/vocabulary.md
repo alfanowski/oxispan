@@ -38,7 +38,7 @@ is built.
 | `List` | A keyed collection of rows | A diffable data source | `LazyColumn`, `LazyVerticalGrid` | |
 | `Grid` | Keyed items side by side; a cell is a picture with a title, and may open | A compositional grid section | `LazyVerticalGrid` | |
 | `Carousel` | The same cells along one line | An orthogonal compositional section | `HorizontalUncontainedCarousel` | |
-| `Row` | One item | `UICollectionViewListCell` | `ListItem`, `anchoredDraggable` | |
+| `Row` | One item | `UICollectionViewListCell` | `ListItem`, `DropdownMenu` | |
 | `Text` | A paragraph | `UILabel` | `Text` | |
 | `Image` | A picture | `UIImageView` | `AsyncImage` | |
 
