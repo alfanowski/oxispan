@@ -262,6 +262,28 @@ class WordsTest {
     }
 
     @Test
+    fun anElsewhereRowWithActionsStandsAloneInAPage() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Drawing),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Elsewhere),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Row, Props(title = "Preview")),
+            Op.Place(4, 5, null),
+            Op.Create(6, Kind.Action, Props(title = "Edit")),
+            Op.Place(5, 6, null),
+        )
+        rule.onNode(hasText("Preview")).assertExists()
+        val labels = rule.onNode(hasText("Preview")).fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Edit"), labels)
+    }
+
+    @Test
     fun aCellThatDoesNotOpenReachesItsActionsOnClick() {
         launch(
             Op.Create(1, Kind.Stack),
