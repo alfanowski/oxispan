@@ -7,7 +7,6 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
-use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
 
 use crate::App;
@@ -114,9 +113,6 @@ fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
                 }
                 Message::Lost(number) => drop(take_waiting(number)),
             }
-            // Effects settle between messages, so a node removed by one is gone
-            // before the next is dispatched. The ops wait for the turn's batch.
-            flush();
         }
     }
 }
