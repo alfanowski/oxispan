@@ -5,12 +5,10 @@ cd "$(dirname "$0")/.."
 
 # Decision 10: Ferrux draws nothing. A drawing surface of the system's own
 # (PencilKit, a custom component's stage) is not one of these names.
-# Pending: brief 41 removes anchoredDraggable from this file and has not landed here.
-pending='platforms/android/src/main/kotlin/dev/ferrux/Rows.kt'
 names='Canvas\(|drawBehind|drawWithCache|pointerInput|anchoredDraggable|CAShapeLayer|UIPanGestureRecognizer'
 drawn=0
 git grep --untracked -nE "$names" -- 'platforms/*.swift' 'platforms/*.kt' \
-    ':!*/Tests/*' ':!*/test/*' ':!*/androidTest/*' ":!$pending" >&2 || drawn=$?
+    ':!*/Tests/*' ':!*/test/*' ':!*/androidTest/*' >&2 || drawn=$?
 case $drawn in
 0)
     echo "Ferrux draws nothing: drawing and touch belong to the system or to a custom component" >&2
