@@ -260,6 +260,20 @@ mod tests {
     }
 
     #[test]
+    fn long_spans_are_marked_at_round_years() {
+        for years in [
+            1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000,
+        ] {
+            let marks = [1, 2, 3, 4].map(|count| (count * years, 1, 1));
+            assert_eq!(
+                round_dates(marks[0], marks[3], 4),
+                marks.map(date),
+                "every {years} years"
+            );
+        }
+    }
+
+    #[test]
     fn zero_has_no_sign() {
         assert!(round(-0.4, 1.0, 3)[0].is_sign_positive());
     }

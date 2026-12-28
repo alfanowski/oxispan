@@ -35,6 +35,20 @@ fn a_removed_id_is_never_created_again() {
 }
 
 #[test]
+fn a_screen_is_empty_until_something_is_created() {
+    let mut screen = Headless::new();
+    assert!(screen.is_empty());
+    let created = Op::Create {
+        id: NodeId(1),
+        kind: Kind::Page,
+    };
+    screen
+        .apply(&batch(1, vec![created]))
+        .expect("a created node");
+    assert!(!screen.is_empty());
+}
+
+#[test]
 fn the_root_cannot_be_removed() {
     let mut screen = Headless::new();
     assert_eq!(
