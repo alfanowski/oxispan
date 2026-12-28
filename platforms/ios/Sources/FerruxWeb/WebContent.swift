@@ -25,6 +25,8 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var hosts: [String] = []
     /// The latest allowed main-frame request while it is still in flight.
     private var inFlight: URLRequest?
+    /// A redirect destination requested at policy, waiting for WebKit to confirm it by identity.
+    private var redirectRequest: URLRequest?
     /// Whether the view is off screen and its page must stay quiet.
     private var paused = true
     private var mediaSuspended = false
@@ -38,6 +40,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         self.persistent = persistent
         webView = Self.makeWebView(persistent: persistent)
         super.init(frame: .zero)
+        navigation.setPaused(true)
         installWebView()
     }
 
@@ -62,6 +65,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         webView.navigationDelegate = nil
         navigation.detach()
         inFlight = nil
+        redirectRequest = nil
         stopped = nil
         stoppedOwn = false
         webView.stopLoading()
@@ -91,7 +95,13 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         stopped = nil
         stoppedOwn = false
         inFlight = request
-        webView.load(request)
+        redirectRequest = nil
+        let loaded = webView.load(request)
+        let result = navigation.loaded(id: loaded.map(ObjectIdentifier.init))
+        if loaded == nil {
+            inFlight = nil
+            if result.ownEnded { showFailure(badAddress) }
+        }
     }
 
     private var target: URL? { address.flatMap(URL.init(string:)) }
@@ -118,12 +128,17 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         }
     }
 
+    private func clearNavigationRequest() {
+        inFlight = nil
+        redirectRequest = nil
+    }
+
     private var badAddress: String { URLError(.badURL).localizedDescription }
 
     private func loadTarget() {
         guard let target, WebNavigationRule.isWebAddress(target) else {
             navigation.detach()
-            inFlight = nil
+            clearNavigationRequest()
             stopped = nil
             stoppedOwn = false
             webView.stopLoading()
@@ -138,11 +153,12 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     func pause() {
         guard !paused else { return }
         paused = true
+        navigation.setPaused(true)
         setMediaSuspended(true)
         guard let request = inFlight else { return }
         stopped = request
         stoppedOwn = navigation.isLoadingAddress
-        inFlight = nil
+        clearNavigationRequest()
         navigation.detach()
         webView.stopLoading()
     }
@@ -150,6 +166,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     func resume() {
         guard paused else { return }
         paused = false
+        navigation.setPaused(false)
         setMediaSuspended(false)
         guard let request = stopped else { return }
         let own = stoppedOwn
@@ -180,7 +197,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     private func failed(_ nav: WKNavigation?, _ error: Error) {
         guard let nav, navigation.failed(id: ObjectIdentifier(nav)) != nil else { return }
-        inFlight = nil
+        clearNavigationRequest()
         let error = error as NSError
         let cancelled = (error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled)
             // WebKit's frame load interrupted by a policy decision, e.g. our cancel.
@@ -208,22 +225,24 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         case .other: .other
         @unknown default: .other
         }
-        guard let url = navigationAction.request.url else {
-            decisionHandler(.cancel)
-            return
-        }
-        let result = navigation.request(WebPage(url), frame: frame, kind: kind)
-        let main = frame != .subframe
+        let result = navigation.request(navigationAction.request.url, frame: frame, kind: kind)
         switch result.decision {
         case .allow:
-            if main { inFlight = navigationAction.request }
+            if result.affectsMain {
+                if navigation.hasUnconfirmedRedirect {
+                    redirectRequest = navigationAction.request
+                } else {
+                    redirectRequest = nil
+                    inFlight = navigationAction.request
+                }
+            }
             decisionHandler(.allow)
         case .cancel:
-            if main { inFlight = nil }
+            if result.affectsMain { clearNavigationRequest() }
             decisionHandler(.cancel)
             if result.ownEnded { showFailure(badAddress) }
         case .openInBrowser:
-            if main { inFlight = nil }
+            if result.affectsMain { clearNavigationRequest() }
             decisionHandler(.cancel)
             if let url = navigationAction.request.url { UIApplication.shared.open(url) }
         case .loadInMainFrame:
@@ -233,7 +252,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     }
 
     func webView(_: WKWebView, didStartProvisionalNavigation nav: WKNavigation!) {
-        guard let nav, !paused, unavailable == nil else { return }
+        guard let nav, unavailable == nil else { return }
         guard let url = webView.url else { return }
         let result = navigation.started(id: ObjectIdentifier(nav), WebPage(url))
         if result.decision != .allow {
@@ -243,14 +262,23 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     func webView(_: WKWebView, didCommit nav: WKNavigation!) {
         guard let nav else { return }
-        if navigation.commit(id: ObjectIdentifier(nav), webView.url.map(WebPage.init)),
-           let url = webView.url {
+        let result = navigation.commit(
+            id: ObjectIdentifier(nav),
+            webView.url.map(WebPage.init)
+        )
+        if result.abandoned { clearNavigationRequest() }
+        if result.own, let url = webView.url {
             reported = url
         }
     }
 
-    func webView(_: WKWebView, didReceiveServerRedirectForProvisionalNavigation _: WKNavigation!) {
-        // The redirect's policy decision arrives first and already updated the pending navigation.
+    func webView(_: WKWebView, didReceiveServerRedirectForProvisionalNavigation nav: WKNavigation!) {
+        guard let nav else { return }
+        guard navigation.redirected(id: ObjectIdentifier(nav)) else { return }
+        if let redirectRequest {
+            inFlight = redirectRequest
+            self.redirectRequest = nil
+        }
     }
 
     func webView(_: WKWebView, didFinish nav: WKNavigation!) {
@@ -260,9 +288,9 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             webView.url.map(WebPage.init)
         )
         guard result.ended else { return }
-        inFlight = nil
+        clearNavigationRequest()
         hideFailure()
-        guard let url = webView.url else { return }
+        guard result.matched, let url = webView.url else { return }
         if result.own {
             reported = url
             return
@@ -297,7 +325,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         let desired = target.flatMap { WebNavigationRule.isWebAddress($0) ? URLRequest(url: $0) : nil }
         let request = pending ?? webView.url.map { URLRequest(url: $0) } ?? desired
         navigation.detach()
-        inFlight = nil
+        clearNavigationRequest()
         if let request {
             hideFailure()
             if paused {

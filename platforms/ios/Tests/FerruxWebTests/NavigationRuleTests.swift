@@ -6,18 +6,23 @@ final class NavigationRuleTests: XCTestCase {
         WebPage(URL(string: url)!)
     }
 
+    private func url(_ string: String) -> URL {
+        URL(string: string)!
+    }
+
     private func beginOwn(_ nav: WebNavigation<Int>, _ address: String, id: Int = 1) -> WebStart {
         nav.start(page(address), own: true)
-        _ = nav.request(page(address), frame: .main, kind: .other)
+        _ = nav.loaded(id: id)
+        _ = nav.request(url(address), frame: .main, kind: .other)
         return nav.started(id: id, page(address))
     }
 
     private func follow(
         _ nav: WebNavigation<Int>,
-        _ url: String,
+        _ address: String,
         kind: WebNavigationKind = .link
     ) -> WebDecision {
-        nav.request(page(url), frame: .main, kind: kind).decision
+        nav.request(url(address), frame: .main, kind: kind).decision
     }
 
     private func shown(
@@ -214,63 +219,46 @@ final class NavigationRuleTests: XCTestCase {
     }
 
     func testAddressTrustEndsAtCommit() {
-        var rule = WebNavigationRule(addressHost: "example.com", hosts: [])
-        rule.loadAddress("example.com")
+        let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
+        _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
-            rule.ownRedirect(scheme: "https", host: "redirect.example"),
-            .allow
+            nav.request(url("https://redirect.example/next"), frame: .main, kind: .other),
+            WebRequest(decision: .allow, ownEnded: false)
         )
         // Before the address load commits, a redirect host is not trusted to anyone else.
-        XCTAssertEqual(
-            rule.decide(
-                page("https://redirect.example/next"),
-                frame: .main,
-                isLink: true
-            ),
-            .openInBrowser
-        )
-        rule.settle()
-        XCTAssertFalse(rule.isLoadingAddress)
-        XCTAssertEqual(
-            rule.decide(
-                page("https://redirect.example/next"),
-                frame: .main,
-                isLink: true
-            ),
-            .allow
-        )
-        XCTAssertEqual(
-            rule.decide(page("https://other.example/"), frame: .main, isLink: false),
-            .cancel
-        )
+        let loading = WebNavigation<Int>(addressHost: "example.com", hosts: [])
+        _ = beginOwn(loading, "https://example.com/", id: 1)
+        _ = loading.request(url("https://redirect.example/next"), frame: .main, kind: .other)
+        XCTAssertEqual(follow(loading, "https://redirect.example/next"), .openInBrowser)
+        nav.redirected(id: 1)
+        let commit = nav.commit(id: 1, page("https://redirect.example/next"))
+        XCTAssertEqual(commit, WebCommit(own: true, abandoned: false))
+        XCTAssertFalse(nav.isLoadingAddress)
+        XCTAssertEqual(follow(nav, "https://redirect.example/next"), .allow)
+        XCTAssertEqual(follow(nav, "https://other.example/", kind: .other), .cancel)
     }
 
     func testAddressLoadLeftBeforeCommitDoesNotJoinItsHost() {
-        var rule = WebNavigationRule(addressHost: "example.com", hosts: [])
-        rule.loadAddress("example.com")
+        let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
+        _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
-            rule.ownRedirect(scheme: "https", host: "redirect.example"),
-            .allow
+            nav.request(url("https://redirect.example/next"), frame: .main, kind: .other),
+            WebRequest(decision: .allow, ownEnded: false)
         )
-        rule.abandon()
-        rule.settle()
-        XCTAssertFalse(rule.isLoadingAddress)
-        XCTAssertEqual(
-            rule.decide(
-                page("https://redirect.example/next"),
-                frame: .main,
-                isLink: true
-            ),
-            .openInBrowser
-        )
+        // Even a confirmed redirect does not join until the address load commits.
+        nav.redirected(id: 1)
+        nav.detach()
+        XCTAssertFalse(nav.isLoadingAddress)
+        XCTAssertEqual(follow(nav, "https://redirect.example/next"), .openInBrowser)
     }
 
     func testAddressWithTwoRedirects() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         nav.start(page("https://example.com/"), own: true)
         XCTAssertTrue(nav.isLoadingAddress)
+        _ = nav.loaded(id: 1)
         XCTAssertEqual(
-            nav.request(page("https://example.com/"), frame: .main, kind: .other),
+            nav.request(url("https://example.com/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
         XCTAssertEqual(
@@ -278,16 +266,21 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: true, ownEnded: false)
         )
         XCTAssertEqual(
-            nav.request(page("https://first.example/"), frame: .main, kind: .other),
+            nav.request(url("https://first.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
         // WebKit reports a server redirect with didReceiveServerRedirect, not didStartProvisional.
+        nav.redirected(id: 1)
         XCTAssertEqual(
-            nav.request(page("https://final.example/"), frame: .main, kind: .other),
+            nav.request(url("https://final.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
+        nav.redirected(id: 1)
         XCTAssertTrue(nav.isLoadingAddress)
-        XCTAssertTrue(nav.commit(id: 1, page("https://final.example/")))
+        XCTAssertEqual(
+            nav.commit(id: 1, page("https://final.example/")),
+            WebCommit(own: true, abandoned: false)
+        )
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(
             nav.finished(id: 1, page("https://final.example/")),
@@ -308,7 +301,7 @@ final class NavigationRuleTests: XCTestCase {
         XCTAssertFalse(nav.isLoadingAddress)
         // The address load already ended at the cancellation, unlike Android where the request reports it.
         let script = nav.request(
-            page("https://example.com/scripted"),
+            url("https://example.com/scripted"),
             frame: .main,
             kind: .other
         )
@@ -318,7 +311,7 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: false, ownEnded: false)
         )
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -330,7 +323,7 @@ final class NavigationRuleTests: XCTestCase {
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         let script = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -343,14 +336,14 @@ final class NavigationRuleTests: XCTestCase {
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         let script = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
         XCTAssertEqual(script, WebRequest(decision: .cancel, ownEnded: false))
         XCTAssertFalse(nav.isLoadingAddress)
         let redirect = nav.request(
-            page("https://elsewhere.example/"),
+            url("https://elsewhere.example/"),
             frame: .main,
             kind: .other
         )
@@ -362,7 +355,7 @@ final class NavigationRuleTests: XCTestCase {
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         let script = nav.request(
-            page("https://example.com/scripted"),
+            url("https://example.com/scripted"),
             frame: .main,
             kind: .other
         )
@@ -373,7 +366,7 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: false, ownEnded: false)
         )
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -393,7 +386,7 @@ final class NavigationRuleTests: XCTestCase {
         _ = beginOwn(nav, "https://example.com/", id: 1)
         // WebKit asks the policy delegate for a form POST; its kind is not the pending address load.
         let form = nav.request(
-            page("https://outside.example/form"),
+            url("https://outside.example/form"),
             frame: .main,
             kind: .form
         )
@@ -408,7 +401,7 @@ final class NavigationRuleTests: XCTestCase {
         XCTAssertEqual(form, WebStart(decision: .allow, own: false, ownEnded: true))
         XCTAssertFalse(nav.isLoadingAddress)
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -419,7 +412,7 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
         let tapped = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .link
         )
@@ -433,7 +426,7 @@ final class NavigationRuleTests: XCTestCase {
         // WebKit reports the cancelled provisional address load before this policy callback.
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         let tapped = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .link
         )
@@ -445,7 +438,7 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
         let tapped = nav.request(
-            page("https://example.com/next"),
+            url("https://example.com/next"),
             frame: .main,
             kind: .link
         )
@@ -457,7 +450,7 @@ final class NavigationRuleTests: XCTestCase {
         )
         // WebKit keeps the navigation type of a redirect.
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .link
         )
@@ -473,7 +466,7 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: false, ownEnded: false)
         )
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .link
         )
@@ -484,7 +477,7 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         shown(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
-            nav.request(page("https://example.com/form"), frame: .main, kind: .form),
+            nav.request(url("https://example.com/form"), frame: .main, kind: .form),
             WebRequest(decision: .allow, ownEnded: false)
         )
         XCTAssertEqual(
@@ -492,7 +485,7 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: false, ownEnded: false)
         )
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .form
         )
@@ -513,7 +506,7 @@ final class NavigationRuleTests: XCTestCase {
             WebFinish(ended: true, own: false)
         )
         let back = nav.request(
-            page("https://example.com/"),
+            url("https://example.com/"),
             frame: .main,
             kind: .backForward
         )
@@ -523,7 +516,7 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: false, ownEnded: false)
         )
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -542,17 +535,18 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
-            nav.request(page("https://hop.example/"), frame: .main, kind: .other),
+            nav.request(url("https://hop.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
         nav.detach()
         XCTAssertEqual(
-            nav.request(page("https://stray.example/"), frame: .main, kind: .other),
+            nav.request(url("https://stray.example/"), frame: .main, kind: .other),
             WebRequest(decision: .cancel, ownEnded: false)
         )
         nav.start(page("https://example.com/"), own: true)
+        _ = nav.loaded(id: 2)
         XCTAssertEqual(
-            nav.request(page("https://example.com/"), frame: .main, kind: .other),
+            nav.request(url("https://example.com/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
         XCTAssertEqual(
@@ -560,10 +554,14 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: true, ownEnded: false)
         )
         XCTAssertEqual(
-            nav.request(page("https://hop.example/"), frame: .main, kind: .other),
+            nav.request(url("https://hop.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
-        nav.commit(id: 2, page("https://hop.example/"))
+        nav.redirected(id: 2)
+        XCTAssertEqual(
+            nav.commit(id: 2, page("https://hop.example/")),
+            WebCommit(own: true, abandoned: false)
+        )
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(
             nav.finished(id: 2, page("https://hop.example/")),
@@ -576,13 +574,17 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
-            nav.request(page("https://hop.example/"), frame: .main, kind: .other),
+            nav.request(url("https://hop.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
-        nav.commit(id: 1, page("https://hop.example/"))
+        nav.redirected(id: 1)
+        XCTAssertEqual(
+            nav.commit(id: 1, page("https://hop.example/")),
+            WebCommit(own: true, abandoned: false)
+        )
         XCTAssertFalse(nav.isLoadingAddress)
         let late = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -596,11 +598,11 @@ final class NavigationRuleTests: XCTestCase {
     func testRedirectWithoutAPendingNavigationIsJudgedOrdinary() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         XCTAssertEqual(
-            nav.request(page("https://outside.example/"), frame: .main, kind: .other),
+            nav.request(url("https://outside.example/"), frame: .main, kind: .other),
             WebRequest(decision: .cancel, ownEnded: false)
         )
         XCTAssertEqual(
-            nav.request(page("https://example.com/"), frame: .main, kind: .other),
+            nav.request(url("https://example.com/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
     }
@@ -609,7 +611,7 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
         let ftp = nav.request(
-            page("ftp://example.com/file"),
+            url("ftp://example.com/file"),
             frame: .main,
             kind: .other
         )
@@ -622,19 +624,20 @@ final class NavigationRuleTests: XCTestCase {
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
             nav.started(id: 2, page("https://example.com/")),
-            WebStart(decision: .allow, own: false, ownEnded: true)
+            WebStart(decision: .allow, own: false, ownEnded: false)
         )
-        XCTAssertFalse(nav.isLoadingAddress)
+        XCTAssertTrue(nav.isLoadingAddress)
         XCTAssertEqual(
-            nav.request(page("https://outside.example/"), frame: .main, kind: .other),
-            WebRequest(decision: .cancel, ownEnded: false)
+            nav.commit(id: 1, page("https://example.com/")),
+            WebCommit(own: true, abandoned: false)
         )
     }
 
     func testAHostReachedBeforeARotationIsForgotten() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
-        _ = nav.request(page("https://hop.example/"), frame: .main, kind: .other)
+        _ = nav.request(url("https://hop.example/"), frame: .main, kind: .other)
+        nav.redirected(id: 1)
         nav.detach()
         XCTAssertFalse(nav.isLoadingAddress)
         _ = beginOwn(nav, "https://example.com/", id: 2)
@@ -683,7 +686,7 @@ final class NavigationRuleTests: XCTestCase {
     func testAnErrorOnTheAddressKeepsTheHostItEndedOn() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
-        _ = nav.request(page("https://hop.example/"), frame: .main, kind: .other)
+        _ = nav.request(url("https://hop.example/"), frame: .main, kind: .other)
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         // iOS abandons a pre-commit failure, so the reached host does not join; Android still joins it.
         XCTAssertEqual(follow(nav, "https://hop.example/"), .openInBrowser)
@@ -700,15 +703,26 @@ final class NavigationRuleTests: XCTestCase {
     func testALateCommitOfAnotherPageEndsNothing() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
-        nav.commit(id: 1, page("https://old.example/"))
-        XCTAssertTrue(nav.isLoadingAddress)
+        // A foreign identity is ignored.
         XCTAssertEqual(
-            nav.finished(id: 1, page("https://old.example/")),
-            WebFinish(ended: false, own: false)
+            nav.commit(id: 2, page("https://example.com/")),
+            WebCommit(own: false, abandoned: false)
         )
         XCTAssertTrue(nav.isLoadingAddress)
-        nav.commit(id: 2, page("https://example.com/"))
-        XCTAssertTrue(nav.isLoadingAddress)
+        // The active identity with a mismatched destination abandons the load.
+        XCTAssertEqual(
+            nav.commit(id: 1, page("https://old.example/")),
+            WebCommit(own: false, abandoned: true)
+        )
+        XCTAssertFalse(nav.isLoadingAddress)
+        XCTAssertEqual(
+            nav.finished(id: 1, page("https://old.example/")),
+            WebFinish(ended: false, own: false, matched: false)
+        )
+        XCTAssertEqual(
+            nav.request(url("https://outside.example/"), frame: .main, kind: .other),
+            WebRequest(decision: .cancel, ownEnded: false)
+        )
     }
 
     func testAReloadIsNotTheAddress() {
@@ -717,7 +731,7 @@ final class NavigationRuleTests: XCTestCase {
         nav.start(page("https://example.com/other"), own: false)
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(
-            nav.request(page("https://example.com/other"), frame: .main, kind: .reload),
+            nav.request(url("https://example.com/other"), frame: .main, kind: .reload),
             WebRequest(decision: .allow, ownEnded: false)
         )
         XCTAssertEqual(
@@ -734,9 +748,10 @@ final class NavigationRuleTests: XCTestCase {
         nav.setHosts(["docs.example.com"])
         XCTAssertTrue(nav.isLoadingAddress)
         XCTAssertEqual(
-            nav.request(page("https://redirect.example/"), frame: .main, kind: .other),
+            nav.request(url("https://redirect.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
+        nav.redirected(id: 1)
         nav.commit(id: 1, page("https://redirect.example/"))
         XCTAssertFalse(nav.isLoadingAddress)
         XCTAssertEqual(follow(nav, "https://redirect.example/"), .allow)
@@ -748,9 +763,10 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(
-            nav.request(page("https://redirect.example/"), frame: .main, kind: .other),
+            nav.request(url("https://redirect.example/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
+        nav.redirected(id: 1)
         nav.commit(id: 1, page("https://redirect.example/"))
         XCTAssertEqual(
             nav.finished(id: 1, page("https://redirect.example/")),
@@ -759,7 +775,7 @@ final class NavigationRuleTests: XCTestCase {
         nav.setAddress("example.org")
         XCTAssertEqual(follow(nav, "https://redirect.example/"), .openInBrowser)
         XCTAssertEqual(
-            nav.request(page("https://example.org/"), frame: .main, kind: .other),
+            nav.request(url("https://example.org/"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
         nav.start(page("https://example.org/"), own: true)
@@ -773,7 +789,7 @@ final class NavigationRuleTests: XCTestCase {
         nav.commit(id: 2, page("https://example.com/"))
         XCTAssertEqual(
             nav.finished(id: 2, page("https://example.com/")),
-            WebFinish(ended: false, own: false)
+            WebFinish(ended: false, own: false, matched: false)
         )
         XCTAssertNil(nav.failed(id: 2))
         XCTAssertTrue(nav.isLoadingAddress)
@@ -790,13 +806,13 @@ final class NavigationRuleTests: XCTestCase {
         _ = beginOwn(nav, "https://example.com/", id: 1)
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         XCTAssertEqual(
-            nav.request(page("https://evil.example/"), frame: .main, kind: .other),
+            nav.request(url("https://evil.example/"), frame: .main, kind: .other),
             WebRequest(decision: .cancel, ownEnded: false)
         )
         nav.commit(id: 2, page("https://evil.example/"))
         XCTAssertEqual(
             nav.finished(id: 2, page("https://evil.example/")),
-            WebFinish(ended: false, own: false)
+            WebFinish(ended: false, own: false, matched: false)
         )
         XCTAssertFalse(nav.isLoadingAddress)
     }
@@ -804,7 +820,8 @@ final class NavigationRuleTests: XCTestCase {
     func testAFinishedAddressLoadJoinsTheHostItEndedOn() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
-        _ = nav.request(page("https://hop.example/"), frame: .main, kind: .other)
+        _ = nav.request(url("https://hop.example/"), frame: .main, kind: .other)
+        nav.redirected(id: 1)
         XCTAssertEqual(
             nav.finished(id: 1, page("https://hop.example/")),
             WebFinish(ended: true, own: true)
@@ -815,7 +832,8 @@ final class NavigationRuleTests: XCTestCase {
     func testAnErrorAfterTheAddressCommittedKeepsTheHost() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         _ = beginOwn(nav, "https://example.com/", id: 1)
-        _ = nav.request(page("https://hop.example/"), frame: .main, kind: .other)
+        _ = nav.request(url("https://hop.example/"), frame: .main, kind: .other)
+        nav.redirected(id: 1)
         nav.commit(id: 1, page("https://hop.example/"))
         XCTAssertEqual(nav.failed(id: 1), WebError(own: true))
         XCTAssertEqual(follow(nav, "https://hop.example/"), .allow)
@@ -825,15 +843,16 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         shown(nav, "https://example.com/", id: 1)
         let opened = nav.request(
-            page("https://example.com/next"),
+            url("https://example.com/next"),
             frame: .newWindow,
             kind: .link
         )
-        XCTAssertEqual(opened, WebRequest(decision: .loadInMainFrame, ownEnded: false))
+        XCTAssertEqual(opened, WebRequest(decision: .loadInMainFrame, ownEnded: false, affectsMain: false))
         // The replacement main-frame load is started by the app and asked again with WebKit's .other type.
         nav.start(page("https://example.com/next"), own: false)
+        _ = nav.loaded(id: 2)
         XCTAssertEqual(
-            nav.request(page("https://example.com/next"), frame: .main, kind: .other),
+            nav.request(url("https://example.com/next"), frame: .main, kind: .other),
             WebRequest(decision: .allow, ownEnded: false)
         )
         XCTAssertEqual(
@@ -841,7 +860,7 @@ final class NavigationRuleTests: XCTestCase {
             WebStart(decision: .allow, own: false, ownEnded: false)
         )
         let redirect = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .main,
             kind: .other
         )
@@ -852,21 +871,21 @@ final class NavigationRuleTests: XCTestCase {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         shown(nav, "https://example.com/", id: 1)
         let opened = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .newWindow,
             kind: .link
         )
-        XCTAssertEqual(opened, WebRequest(decision: .openInBrowser, ownEnded: false))
+        XCTAssertEqual(opened, WebRequest(decision: .openInBrowser, ownEnded: false, affectsMain: false))
     }
 
     func testAScriptedOutsideNewWindowIsCancelled() {
         let nav = WebNavigation<Int>(addressHost: "example.com", hosts: [])
         shown(nav, "https://example.com/", id: 1)
         let opened = nav.request(
-            page("https://outside.example/"),
+            url("https://outside.example/"),
             frame: .newWindow,
             kind: .other
         )
-        XCTAssertEqual(opened, WebRequest(decision: .cancel, ownEnded: false))
+        XCTAssertEqual(opened, WebRequest(decision: .cancel, ownEnded: false, affectsMain: false))
     }
 }
