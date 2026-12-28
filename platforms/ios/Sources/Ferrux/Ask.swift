@@ -132,13 +132,23 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
 
     /// Shows `screen` over `host`, or refuses when `host` already presents.
     package func present(_ screen: UIViewController, from host: UIViewController) {
+        guard !isFinished else { return }
         guard host.presentedViewController == nil else {
             send(.refused(.unavailable))
+            return
+        }
+        guard host.hasWindow, !host.isBeingDismissed else {
+            send(.cancelled)
             return
         }
         presented = screen
         host.present(screen, animated: true)
         screen.presentationController?.delegate = self
+    }
+
+    /// Whether `host` can still show a screen: the session is open and its page is on screen.
+    package func canPresent(from host: UIViewController) -> Bool {
+        !isFinished && host.hasWindow && !host.isBeingDismissed
     }
 
     /// Closes this ask when its node goes away: its screen is dismissed and it answers once.
@@ -225,4 +235,9 @@ package enum AskUsage {
         )
         return false
     }
+}
+
+private extension UIViewController {
+    /// Whether this controller's view is in a window without loading it.
+    var hasWindow: Bool { viewIfLoaded?.window != nil }
 }

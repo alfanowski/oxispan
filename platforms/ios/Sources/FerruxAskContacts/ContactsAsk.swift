@@ -34,6 +34,10 @@ public enum AskContacts: Module {
                             granted = false
                         }
                         guard !session.isFinished else { return }
+                        guard session.canPresent(from: controller) else {
+                            session.send(.cancelled)
+                            return
+                        }
                         guard granted else {
                             session.send(.refused(.denied))
                             return
