@@ -46,6 +46,9 @@ import java.util.UUID
 
 private const val PROFILE_PREFIX = "ferrux-web-"
 
+/** Profiles whose WebViews are gone but that the store has not released yet. */
+private val pendingProfiles = mutableSetOf<String>()
+
 /** WebView profiles keep one page's cookies and data apart from the default store, where supported. */
 private val supportsProfiles: Boolean by lazy {
     val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -58,6 +61,7 @@ private val supportsProfiles: Boolean by lazy {
             try {
                 store.deleteProfile(name)
             } catch (_: IllegalStateException) {
+                pendingProfiles += name
                 Log.w("Ferrux", "a stale web profile was still in memory and could not be deleted")
             } catch (_: UnsupportedOperationException) {
                 Log.w("Ferrux", "web profiles went away while a stale profile was being deleted")
@@ -65,6 +69,23 @@ private val supportsProfiles: Boolean by lazy {
         }
     }
     supported
+}
+
+private fun retryPendingProfiles() {
+    if (pendingProfiles.isEmpty()) return
+    val store = ProfileStore.getInstance()
+    for (name in pendingProfiles.toList()) {
+        try {
+            store.deleteProfile(name)
+            pendingProfiles -= name
+        } catch (_: IllegalStateException) {
+            // The store still holds it; the next release or creation tries again.
+        } catch (_: UnsupportedOperationException) {
+            pendingProfiles.clear()
+            Log.w("Ferrux", "web profiles went away while a stale profile was being deleted")
+            return
+        }
+    }
 }
 
 private fun newProfile() = "$PROFILE_PREFIX${UUID.randomUUID()}"
@@ -216,7 +237,9 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
     private fun createWebView(context: Context): WebView {
         val created = WebView(context)
-        if (!asked.persistent && supportsProfiles) WebViewCompat.setProfile(created, profile)
+        val profiles = supportsProfiles
+        if (profiles) retryPendingProfiles()
+        if (!asked.persistent && profiles) WebViewCompat.setProfile(created, profile)
         created.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -295,12 +318,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         if (!supportsProfiles) return
         val name = profile
         profile = newProfile()
-        try {
-            ProfileStore.getInstance().deleteProfile(name)
-        } catch (_: IllegalStateException) {
-            Log.w("Ferrux", "a web profile was still in memory and could not be deleted")
-        } catch (_: UnsupportedOperationException) {
-            Log.w("Ferrux", "web profiles went away while a profile was being deleted")
+        pendingProfiles += name
+        retryPendingProfiles()
+        if (name in pendingProfiles) {
+            Log.w("Ferrux", "a web profile was still in memory and will be deleted later")
         }
     }
 

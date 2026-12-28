@@ -110,8 +110,11 @@ object AskFiles {
         }
     }
 
+    /** The files to show, and the new copies made for them, which belong to the answer until it is shown. */
+    internal class Adopted(val files: List<AskFile>, val copies: List<AskFile>)
+
     /** Copies every file outside the directory into it, deleting the new copies on failure. */
-    internal fun adoptAll(files: List<AskFile>): List<AskFile> {
+    internal fun adoptAll(files: List<AskFile>): Adopted {
         val copied = mutableListOf<AskFile>()
         val adopted = mutableListOf<AskFile>()
         discardingOnFailure(copied) {
@@ -121,7 +124,7 @@ object AskFiles {
                 adopted += copy
             }
         }
-        return adopted
+        return Adopted(adopted, copied)
     }
 
     /** Removes the files of an answer that will not reach its app. */
@@ -141,7 +144,7 @@ object AskFiles {
     internal fun uri(context: Context, file: AskFile): Uri {
         val target = inside(file.path) ?: throw IOException("a file is outside the ask directory")
         if (!target.isFile) throw IOException("there is no such file")
-        val displayName = file.name.ifBlank { target.name }
+        val displayName = file.name.ifBlank { "file" }
         return FileProvider.getUriForFile(context, authority(context), target, displayName)
     }
 
