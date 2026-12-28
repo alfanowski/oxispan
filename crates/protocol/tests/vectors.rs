@@ -926,6 +926,21 @@ fn header_refusals() -> Vec<(&'static str, Vec<u8>)> {
         .batch_op(PropKey::Coordinate)
         .number(91.0)
         .number(0.0);
+    let mut bad_time = Raw::new();
+    bad_time
+        .batch_op(PropKey::Moment)
+        .flag(true)
+        .byte(24)
+        .byte(0);
+    let mut bad_date = Raw::new();
+    bad_date
+        .batch_op(PropKey::Period)
+        .varint(2027)
+        .byte(2)
+        .byte(29)
+        .varint(2028)
+        .byte(2)
+        .byte(29);
     let mut overflow = Raw::new();
     overflow
         .varint(1)
@@ -952,6 +967,8 @@ fn header_refusals() -> Vec<(&'static str, Vec<u8>)> {
         ("Number", nan_batch.done()),
         ("Moment", vec![WIRE_VERSION, 5, 7, 1, 24, 0]),
         ("Moment", bad_day.done()),
+        ("Moment", bad_time.done()),
+        ("Moment", bad_date.done()),
         ("Coordinate", coordinate.done()),
         ("Truncated", drawing.done()),
     ]
@@ -1031,6 +1048,12 @@ fn value_refusals() -> Vec<(&'static str, Vec<u8>)> {
         depth.byte(4).varint(1);
     }
     depth.byte(0).flag(true);
+    let mut batch_depth = Raw::new();
+    batch_depth.batch_op(PropKey::Data);
+    for _ in 0..17 {
+        batch_depth.byte(4).varint(1);
+    }
+    batch_depth.byte(0).flag(true);
     vec![
         range(2.5, 2.5, None),
         range(3.5, 1.5, None),
@@ -1040,6 +1063,7 @@ fn value_refusals() -> Vec<(&'static str, Vec<u8>)> {
         ("Value", add_event.done()),
         ("Value", bad_place.done()),
         ("Depth", depth.done()),
+        ("Depth", batch_depth.done()),
     ]
 }
 
