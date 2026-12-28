@@ -113,6 +113,7 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
     package let source: (any UIPopoverPresentationControllerSourceItem)?
     private var finish: (@MainActor (AskAnswer) -> Void)?
     private var held: [AnyObject] = []
+    private weak var presented: UIViewController?
 
     package init(
         _ request: AskRequest,
@@ -135,8 +136,19 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
             send(.refused(.unavailable))
             return
         }
+        presented = screen
         host.present(screen, animated: true)
         screen.presentationController?.delegate = self
+    }
+
+    /// Closes this ask when its node goes away: its screen is dismissed and it answers once.
+    package func cancel() {
+        guard finish != nil else { return }
+        if let presented, presented.presentingViewController != nil {
+            presented.presentationController?.delegate = nil
+            presented.dismiss(animated: false)
+        }
+        send(.cancelled)
     }
 
     package func send(_ answer: AskAnswer) {
@@ -145,6 +157,7 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
             return
         }
         self.finish = nil
+        presented = nil
         finish(answer)
         held.removeAll()
     }

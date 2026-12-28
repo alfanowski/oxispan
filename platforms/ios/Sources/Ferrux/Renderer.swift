@@ -24,6 +24,11 @@ final class Renderer: Owner {
 
     func node(_ id: NodeId) -> Node? { tree[id] }
 
+    /// Closes any ask whose node was removed, so its screen goes and it answers once.
+    func forgotten(_ id: NodeId) {
+        asks[id]?.cancel()
+    }
+
     /// The view content of a word an optional module draws.
     func content(for node: Node) -> any ViewContent {
         registry.content(for: node)

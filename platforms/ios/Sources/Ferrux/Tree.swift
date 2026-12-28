@@ -148,6 +148,7 @@ final class Tree {
         (node.parent, node.first, node.previous, node.next) = (nil, nil, nil, nil)
         node.owner = nil
         nodes[node.id] = nil
+        renderer?.forgotten(node.id)
         for child in children { forget(child) }
     }
 
