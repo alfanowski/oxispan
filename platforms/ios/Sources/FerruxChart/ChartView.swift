@@ -271,23 +271,35 @@ public final class ChartView: UIView, ChartDrawing {
         )
     }
 
+    /// The two value descriptions, apart so they can be called off the main thread.
+    nonisolated static func valueDescriptions(
+        days: Bool, unit: String?
+    ) -> (x: @Sendable (Double) -> String, y: @Sendable (Double) -> String) {
+        (
+            { @Sendable value in
+                days ? Self.date(value, .dateTime.day().month(.wide).year()) : Self.number(value)
+            },
+            { @Sendable value in
+                [Self.number(value), unit].compactMap(\.self).joined(separator: " ")
+            }
+        )
+    }
+
     /// All the data, whatever part of it is on the screen.
     public var audioGraph: AXChartDescriptor? {
         guard let chart, !chart.xs.isEmpty else { return nil }
         let all = ChartGeometry.whole(xs: chart.xs)
-        let isDays = chart.days
         let unit = chart.unit
+        let descriptions = Self.valueDescriptions(days: chart.days, unit: unit)
         // Accessibility may ask for these descriptions off the main thread.
         let xAxis = AXNumericDataAxisDescriptor(
-            title: chart.across ?? "", range: all.low...all.high, gridlinePositions: across.values
-        ) { @Sendable value in
-            isDays ? Self.date(value, .dateTime.day().month(.wide).year()) : Self.number(value)
-        }
+            title: chart.across ?? "", range: all.low...all.high, gridlinePositions: across.values,
+            valueDescriptionProvider: descriptions.x
+        )
         let yAxis = AXNumericDataAxisDescriptor(
-            title: unit ?? "", range: chart.bottom...chart.top, gridlinePositions: up.values
-        ) { @Sendable value in
-            [Self.number(value), unit].compactMap(\.self).joined(separator: " ")
-        }
+            title: unit ?? "", range: chart.bottom...chart.top, gridlinePositions: up.values,
+            valueDescriptionProvider: descriptions.y
+        )
         let series = AXDataSeriesDescriptor(
             name: unit ?? "", isContinuous: true,
             dataPoints: zip(chart.xs, chart.ys).map { AXDataPoint(x: $0, y: $1) }

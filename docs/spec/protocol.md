@@ -206,13 +206,14 @@ list of files, and names its copies in Ferrux's temporary directory; its bytes n
 wire. Messages carry no artificial length or count limits: the reader checks every length
 against the bytes that are left, so a message is bounded by its own size.
 
-A decode error is never guessed: an unknown tag, a place off the earth, a media limit of zero,
-an event whose end is not after its start, a range that is empty or reversed or has a step
-that is not positive, a span or two days in the wrong order, a number that is not finite, a day
-or time that does not exist, a list more than 16 deep, a message cut short, a message with bytes
-after it, another version byte, an integer larger than its type, or one written in more bytes
-than it needs (an overlong varint, `81 00` for `1`) are all refused. `Event::decode` and `Batch::decode` are total over arbitrary
-bytes, and whatever they accept encodes back to the same bytes.
+A decode error is never guessed: an unknown tag, a clear of a property that always has a value,
+a place off the earth, a media limit of zero, an event whose end is not after its start, a
+range that is empty or reversed or has a step that is not positive, a span or two days in the
+wrong order, a number that is not finite, a day or time that does not exist, a list more than
+16 deep, a message cut short, a message with bytes after it, another version byte, an integer
+larger than its type, or one written in more bytes than it needs (an overlong varint, `81 00`
+for `1`) are all refused. `Event::decode` and `Batch::decode` are total over arbitrary bytes,
+and whatever they accept encodes back to the same bytes.
 
 The full request and answer model is in
 [`crates/protocol/src/ask.rs`](../../crates/protocol/src/ask.rs).
