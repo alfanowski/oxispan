@@ -236,6 +236,7 @@ fn a_value_nested_past_the_limit_is_left_out() {
     restored!(&bytes, assert_eq!(kept("deep-tree", Tree::Leaf(0)).get(), allowed););
     let refused = (0..129).fold(Tree::Leaf(1), |child, _| branch(vec![child], None));
     let bytes = saved!(kept("deep-tree", Tree::Leaf(0)).set(refused););
+    assert_eq!(bytes, saved!());
     restored!(&bytes, assert_eq!(kept("deep-tree", Tree::Leaf(0)).get(), Tree::Leaf(0)););
 }
 
@@ -266,7 +267,7 @@ fn kept_before_the_app_is_refused_at_launch() {
 
 #[test]
 fn forgetting_drops_outside_the_borrow() {
-    app!(kept("noisy", Noisy(0)).set(Noisy(1)); kept("noise-other", 0_u8););
+    let _app = app!(kept("noisy", Noisy(1)); kept("noise-other", 0_u8););
     ferrux::forget("noisy");
     assert_eq!(kept("noise-other", 0_u8).get(), 1);
 }
