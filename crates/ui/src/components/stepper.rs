@@ -54,8 +54,8 @@ impl OnlyOn<Stepper> {
     }
 }
 
-/// The integer `amount` holds, when it is a whole number inside the stepper's
-/// range.
+/// The integer that `amount`, already inside an `i32` range, holds when it is a
+/// whole number.
 fn integer(amount: f64) -> Option<i32> {
     if amount.fract() != 0.0 {
         return None;

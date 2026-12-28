@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
+use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
 
 use crate::App;
@@ -108,6 +109,8 @@ fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
                 Message::Event(event) => app.dispatch(&event),
                 Message::Done(number, result) => {
                     if let Some(then) = take_waiting(number) {
+                        // As in `App::dispatch`: what came before has settled.
+                        flush();
                         then(result);
                     }
                 }
