@@ -125,11 +125,11 @@ impl Runtime {
         }
     }
 
-    /// The bytes of every kept value, after effects have settled, or `None`
-    /// when the core thread is gone.
+    /// The bytes of every kept value, or `None` when the core thread is gone.
     ///
-    /// Ask from outside: the request goes through the queue and is answered
-    /// between turns.
+    /// Ask from outside: the request goes through the queue. A save ends the
+    /// turn it meets: what came before is settled and shown, then the snapshot
+    /// is taken, then the queue goes on.
     ///
     /// # Panics
     ///
@@ -171,7 +171,8 @@ fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Ba
         }
         let Ok(first) = inbox.recv() else { return };
         // What has piled up meanwhile belongs to the same turn.
-        for message in std::iter::once(first).chain(inbox.try_iter()) {
+        let mut queued = Some(first);
+        while let Some(message) = queued.take().or_else(|| inbox.try_iter().next()) {
             match message {
                 Message::Stop => return,
                 Message::Event(event) => app.dispatch(&event),
@@ -184,6 +185,10 @@ fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Ba
                 }
                 Message::Lost(number) => drop(take_waiting(number)),
                 Message::Save(answer) => {
+                    // Save ends the turn: what came before is shown, then taken.
+                    if let Some(batch) = app.turn() {
+                        show(batch);
+                    }
                     let _ = answer.send(Some(app.save()));
                 }
             }
@@ -255,4 +260,79 @@ pub fn spawn<T: Send + 'static>(
             },
         )
         .expect("the system can start a thread");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use ferrux_protocol::Kind;
+
+    use super::*;
+    use crate::{Signal, action, kept, page, stack};
+
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    fn saved_app() -> App {
+        App::launch(|| {
+            let a = kept("save-a", 0_u32);
+            let b = kept("save-b", 0_u32);
+            let title = {
+                let (a, b) = (a.clone(), b.clone());
+                move || format!("{}:{}", a.get(), b.get())
+            };
+            let bump_a = {
+                let a = a.clone();
+                move || a.update(|value| *value += 1)
+            };
+            let bump_b = {
+                let b = b.clone();
+                move || b.update(|value| *value += 1)
+            };
+            let body = page(title)
+                .action(action("A", bump_a))
+                .action(action("B", bump_b));
+            stack(body, &Signal::new(Vec::<()>::new()), |()| page(""))
+        })
+    }
+
+    #[test]
+    fn a_save_ends_the_turn_before_the_next_event() {
+        let (outbox, inbox) = channel();
+        let (shown_tx, shown) = channel();
+        let worker = thread::spawn(move || {
+            run(saved_app, &inbox, move |batch| drop(shown_tx.send(batch)));
+        });
+        let initial = shown.recv_timeout(PATIENCE).expect("the first turn");
+        let mut screen = ferrux_headless::Headless::new();
+        screen.apply(&initial).expect("a valid batch");
+        let a = screen.find(Kind::Action, "A").expect("A");
+        let b = screen.find(Kind::Action, "B").expect("B");
+        outbox
+            .send(Message::Event(Event::Activated { id: a }))
+            .expect("the queue");
+        let (answer, saved) = channel();
+        outbox.send(Message::Save(answer)).expect("the queue");
+        outbox
+            .send(Message::Event(Event::Activated { id: b }))
+            .expect("the queue");
+        let after_a = shown.recv_timeout(PATIENCE).expect("A's turn");
+        screen.apply(&after_a).expect("a valid batch");
+        assert!(screen.find(Kind::Page, "1:0").is_some());
+        let bytes = saved
+            .recv_timeout(PATIENCE)
+            .expect("the save answered")
+            .expect("the app is alive");
+        let after_b = shown.recv_timeout(PATIENCE).expect("B's turn");
+        screen.apply(&after_b).expect("a valid batch");
+        assert!(screen.find(Kind::Page, "1:1").is_some());
+        let _ = outbox.send(Message::Stop);
+        worker.join().expect("the loop ends");
+        let restored = App::launch_from(&bytes, || {
+            assert_eq!(kept("save-a", 0_u32).get(), 1);
+            assert_eq!(kept("save-b", 0_u32).get(), 0);
+            stack(page("R"), &Signal::new(Vec::<()>::new()), |()| page(""))
+        });
+        drop(restored);
+    }
 }
