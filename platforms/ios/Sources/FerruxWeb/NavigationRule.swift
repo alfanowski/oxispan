@@ -58,10 +58,16 @@ package struct WebNavigationRule: Equatable {
         reached = nil
     }
 
-    /// The address load has finished or failed; only the host where it ended joins.
+    /// The address load has committed or failed; only the host where it ended joins.
     package mutating func settle() {
         loadingAddress = false
         if let reached { joined.insert(reached) }
+        reached = nil
+    }
+
+    /// The address load was left before it committed: what it reached does not join.
+    package mutating func abandon() {
+        loadingAddress = false
         reached = nil
     }
 

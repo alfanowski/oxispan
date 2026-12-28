@@ -20,6 +20,8 @@ internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
     private var hosts: Set<String> = hosts.map(::normalize).filterNotNull().toSet()
     private var addressHost: String? = normalize(addressHost)
     private val joined = mutableSetOf<String>()
+    /** The host the address load reached most recently, joined when it settles. */
+    private var reached: String? = null
 
     /** Whether the app's own address is loading now. */
     var isLoadingAddress: Boolean = false
@@ -34,27 +36,43 @@ internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
     fun setAddress(host: String?) {
         addressHost = normalize(host)
         joined.clear()
+        reached = null
     }
 
     /** The app's own address starts loading: its main frame may follow any http(s) redirect. */
     fun loadAddress() {
         isLoadingAddress = true
+        reached = null
     }
 
-    /** The address load has finished or failed. */
+    /** The address load has committed or failed; only the host where it ended joins. */
     fun settle() {
         isLoadingAddress = false
+        reached?.let { joined += it }
+        reached = null
+    }
+
+    /** The address load was left before it committed: what it reached does not join. */
+    fun abandon() {
+        isLoadingAddress = false
+        reached = null
     }
 
     private fun contains(host: String): Boolean = host in hosts || host in joined || addressHost == host
 
-    fun decide(scheme: String?, host: String?, frame: WebFrame, isLink: Boolean): WebDecision {
+    fun decide(
+        scheme: String?,
+        host: String?,
+        frame: WebFrame,
+        isLink: Boolean,
+        redirect: Boolean = false,
+    ): WebDecision {
         if (frame == WebFrame.Subframe) return WebDecision.Allow
         val lowerScheme = scheme?.lowercase(Locale.ROOT)
         if (lowerScheme != "http" && lowerScheme != "https") return WebDecision.Cancel
         val lowerHost = normalize(host) ?: return WebDecision.Cancel
-        if (isLoadingAddress && !isLink) {
-            joined += lowerHost
+        if (isLoadingAddress && !isLink && redirect) {
+            reached = lowerHost
             return WebDecision.Allow
         }
         if (contains(lowerHost)) return WebDecision.Allow

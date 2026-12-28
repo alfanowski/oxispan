@@ -93,6 +93,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private var asked = Asked(null, emptyList(), node.props.persistent)
     private var reported: String? = null
     private var mainLink = false
+    private var allowedMain = false
+    private var allowedOwn = false
     private var paused = true
     private var released = false
 
@@ -145,9 +147,11 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             saved = null
             reported = null
             mainLink = false
+            allowedMain = false
+            allowedOwn = false
             destroyWebView(deleteProfile = !previous.persistent)
             generation++
-            rule.settle()
+            rule.abandon()
             rule.setAddress(hostOf(next.address))
             requestAddress(context)
             return
@@ -155,7 +159,9 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         if (previous.address != next.address) {
             reported = null
             mainLink = false
-            rule.settle()
+            allowedMain = false
+            allowedOwn = false
+            rule.abandon()
             rule.setAddress(hostOf(next.address))
         }
         if (previous.address != next.address || state == PageState.Nothing) requestAddress(context)
@@ -173,6 +179,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             return move(PageState.Failed(context.getString(R.string.ferrux_bad_address), PageState.Loading(url, own)))
         }
         mainLink = false
+        allowedMain = false
+        allowedOwn = false
         move(PageState.Loading(url, own))
         if (!paused) view?.loadUrl(url)
     }
@@ -186,7 +194,11 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         state = next
         when (next) {
             PageState.Nothing -> {}
-            is PageState.Loading -> if (next.own) rule.loadAddress() else rule.settle()
+            is PageState.Loading -> when {
+                !next.own -> if (rule.isLoadingAddress) rule.abandon()
+                rule.isLoadingAddress -> {}
+                else -> rule.loadAddress()
+            }
             is PageState.Shown, is PageState.Failed -> rule.settle()
         }
         view?.visibility = if (next is PageState.Failed) View.INVISIBLE else View.VISIBLE
@@ -271,6 +283,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         val current = view
         view = null
         canGoBack = false
+        allowedMain = false
+        allowedOwn = false
         if (current != null) {
             current.stopLoading()
             (current.parent as? ViewGroup)?.removeView(current)
@@ -336,8 +350,20 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             val frame = if (main) WebFrame.Main else WebFrame.Subframe
             val isLink = if (request.isRedirect && main) mainLink else request.hasGesture()
             if (main && !request.isRedirect) mainLink = isLink
-            val decision = rule.decide(uri.scheme, uri.host, frame, isLink)
-            if (main && decision != WebDecision.Allow) mainLink = false
+            val decision = rule.decide(uri.scheme, uri.host, frame, isLink, request.isRedirect)
+            if (main) {
+                if (decision == WebDecision.Allow) {
+                    val loading = state as? PageState.Loading
+                    val own = request.isRedirect && loading?.own == true && rule.isLoadingAddress
+                    if (rule.isLoadingAddress && !own) rule.abandon()
+                    allowedMain = true
+                    allowedOwn = own
+                } else {
+                    mainLink = false
+                    allowedMain = false
+                    allowedOwn = false
+                }
+            }
             return when (decision) {
                 WebDecision.Allow -> false
                 WebDecision.Cancel -> true
@@ -351,14 +377,29 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val target = view?.takeIf { it === this@WebContent.view } ?: return
             val uri = url?.let(Uri::parse) ?: return
-            // A form POST never reaches shouldOverrideUrlLoading: judge its main frame here too,
-            // without a gesture, so only inside hosts and an address load may proceed.
-            if (rule.decide(uri.scheme, uri.host, WebFrame.Main, isLink = false) != WebDecision.Allow) {
-                return leave(target)
+            val own: Boolean
+            if (allowedMain) {
+                own = allowedOwn
+                allowedMain = false
+                allowedOwn = false
+            } else {
+                val loading = state as? PageState.Loading
+                // A form POST never reaches shouldOverrideUrlLoading: judge its main frame here too,
+                // without a gesture, so only inside hosts may proceed.
+                if (rule.decide(uri.scheme, uri.host, WebFrame.Main, isLink = false, redirect = false) != WebDecision.Allow) {
+                    return leave(target)
+                }
+                own = loading?.own == true && rule.isLoadingAddress && samePage(uri.toString(), loading.url)
+                if (rule.isLoadingAddress && !own) rule.abandon()
             }
-            val own = (state as? PageState.Loading)?.own == true
             move(PageState.Loading(uri.toString(), own))
             refreshBack()
+        }
+
+        override fun onPageCommitVisible(view: WebView?, url: String?) {
+            if (view == null || view !== this@WebContent.view) return
+            if (paused || state is PageState.Failed) return
+            if (rule.isLoadingAddress) rule.settle()
         }
 
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
@@ -370,6 +411,8 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             refreshBack()
             if (state is PageState.Failed || paused) return
             mainLink = false
+            allowedMain = false
+            allowedOwn = false
             val ended = target.url ?: url ?: return
             if ((state as? PageState.Loading)?.own != true && ended != reported) {
                 renderer.send(Event.Navigated(node.id, ended))

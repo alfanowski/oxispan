@@ -179,25 +179,46 @@ class WebNavigationRuleTest {
 
     @Test
     fun addressRedirects() {
-        class Step(val begin: Boolean = false, val settle: Boolean = false, val scheme: String? = "https", val host: String? = "example.com", val isLink: Boolean = false, val expected: WebDecision? = null)
+        class Step(
+            val begin: Boolean = false,
+            val settle: Boolean = false,
+            val abandon: Boolean = false,
+            val scheme: String? = "https",
+            val host: String? = "example.com",
+            val isLink: Boolean = false,
+            val redirect: Boolean = false,
+            val expected: WebDecision? = null,
+        )
 
         val cases = listOf(
             Triple("a redirect of the address joins the host it ends on", "example.com", emptyList<String>()) to listOf(
                 Step(begin = true),
-                Step(host = "www.example.com", expected = WebDecision.Allow),
+                Step(host = "www.example.com", redirect = true, expected = WebDecision.Allow),
                 Step(settle = true),
                 Step(host = "www.example.com", isLink = true, expected = WebDecision.Allow),
             ),
             Triple("a redirect chain stays inside", "example.com", emptyList<String>()) to listOf(
                 Step(begin = true),
-                Step(host = "example.net", expected = WebDecision.Allow),
-                Step(host = "www.example.com", expected = WebDecision.Allow),
+                Step(host = "example.net", redirect = true, expected = WebDecision.Allow),
+                Step(host = "www.example.com", redirect = true, expected = WebDecision.Allow),
                 Step(settle = true),
                 Step(host = "www.example.com", isLink = true, expected = WebDecision.Allow),
             ),
             Triple("a redirect to another scheme is cancelled", "example.com", emptyList<String>()) to listOf(
                 Step(begin = true),
-                Step(scheme = "ftp", host = "example.com", expected = WebDecision.Cancel),
+                Step(scheme = "ftp", host = "example.com", redirect = true, expected = WebDecision.Cancel),
+            ),
+            Triple("an intermediate redirect host does not stay inside", "example.com", emptyList<String>()) to listOf(
+                Step(begin = true),
+                Step(host = "hop.example", redirect = true, expected = WebDecision.Allow),
+                Step(host = "final.example", redirect = true, expected = WebDecision.Allow),
+                Step(settle = true),
+                Step(host = "hop.example", isLink = true, expected = WebDecision.OpenInBrowser),
+                Step(host = "final.example", isLink = true, expected = WebDecision.Allow),
+            ),
+            Triple("a scripted navigation during the address load is not trusted", "example.com", emptyList<String>()) to listOf(
+                Step(begin = true),
+                Step(host = "other.example", expected = WebDecision.Cancel),
             ),
             Triple("an outside link followed during the address load opens in the browser", "example.com", emptyList<String>()) to listOf(
                 Step(begin = true),
@@ -208,6 +229,12 @@ class WebNavigationRuleTest {
                 Step(settle = true),
                 Step(host = "other.example", expected = WebDecision.Cancel),
             ),
+            Triple("host reached before the address commits must be reached again", "example.com", emptyList<String>()) to listOf(
+                Step(begin = true),
+                Step(host = "redirect.example", redirect = true, expected = WebDecision.Allow),
+                Step(abandon = true),
+                Step(host = "redirect.example", isLink = true, expected = WebDecision.OpenInBrowser),
+            ),
         )
         for ((setup, steps) in cases) {
             val (name, addressHost, hosts) = setup
@@ -216,7 +243,12 @@ class WebNavigationRuleTest {
                 when {
                     step.begin -> rule.loadAddress()
                     step.settle -> rule.settle()
-                    else -> assertEquals(name, step.expected, rule.decide(step.scheme, step.host, WebFrame.Main, step.isLink))
+                    step.abandon -> rule.abandon()
+                    else -> assertEquals(
+                        name,
+                        step.expected,
+                        rule.decide(step.scheme, step.host, WebFrame.Main, step.isLink, step.redirect),
+                    )
                 }
             }
         }
@@ -230,7 +262,7 @@ class WebNavigationRuleTest {
         assertTrue(rule.isLoadingAddress)
         rule.setHosts(listOf("docs.example.com"))
         assertTrue(rule.isLoadingAddress)
-        assertEquals(WebDecision.Allow, rule.decide("https", "redirect.example", WebFrame.Main, false))
+        assertEquals(WebDecision.Allow, rule.decide("https", "redirect.example", WebFrame.Main, false, true))
         rule.settle()
         assertFalse(rule.isLoadingAddress)
         assertEquals(WebDecision.Allow, rule.decide("https", "redirect.example", WebFrame.Main, true))
@@ -242,7 +274,7 @@ class WebNavigationRuleTest {
     fun newAddressForgetsTheHostTheOldOneReached() {
         val rule = WebNavigationRule("example.com", emptyList())
         rule.loadAddress()
-        assertEquals(WebDecision.Allow, rule.decide("https", "redirect.example", WebFrame.Main, false))
+        assertEquals(WebDecision.Allow, rule.decide("https", "redirect.example", WebFrame.Main, false, true))
         rule.settle()
         rule.setAddress("example.org")
         assertEquals(WebDecision.OpenInBrowser, rule.decide("https", "redirect.example", WebFrame.Main, true))

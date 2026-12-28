@@ -299,6 +299,40 @@ final class NavigationRuleTests: XCTestCase {
         )
     }
 
+    func testAddressTrustEndsAtCommit() {
+        var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
+        rule.loadAddress()
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: false),
+            .allow
+        )
+        rule.settle()
+        XCTAssertFalse(rule.isLoadingAddress)
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://other.example/"), frame: .main, isLink: false),
+            .cancel
+        )
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/next"), frame: .main, isLink: false),
+            .allow
+        )
+    }
+
+    func testAddressLoadLeftBeforeCommitDoesNotJoinItsHost() {
+        var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
+        rule.loadAddress()
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/"), frame: .main, isLink: false),
+            .allow
+        )
+        rule.abandon()
+        XCTAssertFalse(rule.isLoadingAddress)
+        XCTAssertEqual(
+            rule.decide(url: URL(string: "https://redirect.example/next"), frame: .main, isLink: true),
+            .openInBrowser
+        )
+    }
+
     func testNewAddressForgetsTheHostTheOldOneReached() {
         var rule = WebNavigationRule(address: URL(string: "https://example.com"), hosts: [])
         rule.loadAddress()
