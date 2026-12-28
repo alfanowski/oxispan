@@ -121,12 +121,17 @@ impl Runtime {
         }
     }
 
-    /// The bytes of every kept value, asked of the core thread after its
-    /// effects have settled. Returns empty bytes if the core thread is gone.
+    /// The bytes of every kept value, after effects have settled. Returns
+    /// empty bytes if the core thread is gone.
     ///
-    /// Run from a thread other than the core one; the core thread does the
-    /// work and this call waits for its answer.
+    /// On the core thread — inside `show` or the continuation of [`spawn`] —
+    /// this flushes effects and answers at once, without waiting on itself.
+    /// From any other thread it asks the core thread and waits.
     pub fn save(&self) -> Vec<u8> {
+        if LOCAL.with_borrow(Option::is_some) {
+            flush();
+            return ferrux_core::save_kept();
+        }
         let (answer, bytes) = channel();
         if self.0.0.send(Message::Save(answer)).is_err() {
             return Vec::new();

@@ -81,11 +81,11 @@ State that must outlive the core and the process asks the store instead:
 let draft = kept("draft", String::new());
 ```
 
-The store owns the value from the first call, so dismissing the page does not lose it, and the
-same bytes bring it back after a reload or after the system kills the app. Damaged bytes, a
-changed type or a name nobody asks for leave the initial value for that name only. The bytes are
-versioned and checked; they sit on disk in the clear, so passwords and tokens belong in the
-credential store, never in `kept`.
+The store owns the value from the first call, so dismissing the page does not lose it. The core
+writes and restores versioned, checked bytes; no renderer or tool asks for them yet. Damaged
+bytes, a changed shape or a name nobody asks for leave the initial value for that name only. The
+bytes sit on disk in the clear, so passwords and tokens belong in the credential store, never in
+`kept`.
 
 ### 2. A turn becomes bytes
 
@@ -247,7 +247,7 @@ and which one is under a finger. If one of the two files is missing, the app doe
 | Android renderer, in Jetpack Compose | Written, its tests not run yet |
 | Custom components, and a line chart made of one | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
-| Kept state across reloads and killed apps | Written and tested in the core |
+| Kept state across reloads and killed apps | Core writes and restores checked bytes, tested; no renderer, tool or ffi asks yet |
 | Hot reload | Designed; the tool does not save the old core yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 

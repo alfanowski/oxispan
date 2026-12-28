@@ -40,8 +40,6 @@ macro_rules! kept {
         }
 
         impl $crate::Kept for $name {
-            const MIN_BYTES: usize = 0 $(+ <$type as $crate::Kept>::MIN_BYTES)*;
-
             fn write(&self, out: &mut ::std::vec::Vec<u8>) {
                 $( $crate::Kept::write(&self.$field, out); )*
             }
@@ -52,6 +50,13 @@ macro_rules! kept {
                 ::core::option::Option::Some(Self {
                     $($field: <$type as $crate::Kept>::read(input)?,)*
                 })
+            }
+
+            fn shape(shape: &mut $crate::Shape) {
+                shape.user(::core::any::type_name::<Self>(), |shape| {
+                    $( shape.field(::core::stringify!($field));
+                       <$type as $crate::Kept>::shape(shape); )*
+                });
             }
         }
     };
@@ -87,26 +92,21 @@ macro_rules! kept {
         }
 
         impl $crate::Kept for $name {
-            const MIN_BYTES: usize = 1;
-
             fn write(&self, out: &mut ::std::vec::Vec<u8>) {
-                let __kept_this = self;
-                let __kept_out = out;
-                $crate::__kept_enum_write!(
-                    __kept_this, __kept_out, $name;
-                    $($descriptor)*
-                );
+                $crate::__kept_write!(self, out, $name; $($descriptor)*);
             }
 
             fn read(
                 input: &mut $crate::CodecInput<'_>,
             ) -> ::core::option::Option<Self> {
-                let __kept_input = input;
-                let tag = $crate::__kept_read_tag!(&mut *__kept_input)?;
-                $crate::__kept_enum_read!(
-                    &mut *__kept_input, tag, $name;
-                    $($descriptor)*
-                )
+                let tag = $crate::CodecInput::read_str(input)?;
+                $crate::__kept_read!(input, tag, $name; $($descriptor)*)
+            }
+
+            fn shape(shape: &mut $crate::Shape) {
+                shape.user(::core::any::type_name::<Self>(), |shape| {
+                    $crate::__kept_shape!(shape; $($descriptor)*);
+                });
             }
         }
     };
@@ -203,98 +203,37 @@ macro_rules! kept {
     };
 }
 
-/// Writes every variant of an enum.
+/// Writes the matching enum variant as a string tag and its fields.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __kept_enum_write {
+macro_rules! __kept_write {
     ($this:expr, $out:expr, $name:ident;) => {};
     ($this:expr, $out:expr, $name:ident; [$variant:ident] $($rest:tt)*) => {
-        $crate::__kept_variant_write!($this, $out, $name, $variant);
-        $crate::__kept_enum_write!($this, $out, $name; $($rest)*);
+        if let $name::$variant = $this {
+            $crate::write_str($out, ::core::stringify!($variant));
+        }
+        $crate::__kept_write!($this, $out, $name; $($rest)*);
     };
     ($this:expr, $out:expr, $name:ident; [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
-        $crate::__kept_variant_write!($this, $out, $name, $variant ($($type),*));
-        $crate::__kept_enum_write!($this, $out, $name; $($rest)*);
-    };
-    ($this:expr, $out:expr, $name:ident; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
-        $crate::__kept_variant_write!($this, $out, $name, $variant { $($field: $type),* });
-        $crate::__kept_enum_write!($this, $out, $name; $($rest)*);
-    };
-}
-
-/// Reads every variant of an enum as one match expression.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __kept_enum_read {
-    ($input:expr, $tag:expr, $name:ident; $($descriptor:tt)*) => {
-        $crate::__kept_enum_read_arms!(
-            $input, $tag, $name;
-            []
-            $($descriptor)*
-        )
-    };
-}
-
-/// Collects the read arms, then emits the whole match expression.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __kept_enum_read_arms {
-    ($input:expr, $tag:expr, $name:ident; [$($arms:tt)*]) => {
-        match $tag.as_str() {
-            $($arms)*
-            _ => ::core::option::Option::None,
-        }
-    };
-    ($input:expr, $tag:expr, $name:ident; [$($arms:tt)*] [$variant:ident] $($rest:tt)*) => {
-        $crate::__kept_enum_read_arms!(
-            $input, $tag, $name;
-            [$($arms)* ::core::stringify!($variant) => $crate::__kept_variant_read!($input, $name, $variant),]
-            $($rest)*
-        );
-    };
-    ($input:expr, $tag:expr, $name:ident; [$($arms:tt)*] [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
-        $crate::__kept_enum_read_arms!(
-            $input, $tag, $name;
-            [$($arms)* ::core::stringify!($variant) => $crate::__kept_variant_read!($input, $name, $variant ($($type),*)),]
-            $($rest)*
-        );
-    };
-    ($input:expr, $tag:expr, $name:ident; [$($arms:tt)*] [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
-        $crate::__kept_enum_read_arms!(
-            $input, $tag, $name;
-            [$($arms)* ::core::stringify!($variant) => $crate::__kept_variant_read!($input, $name, $variant { $($field: $type),*}),]
-            $($rest)*
-        );
-    };
-}
-
-/// Writes one enum variant after its name.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __kept_variant_write {
-    ($this:expr, $out:expr, $name:ident, $variant:ident) => {{
-        if let $name::$variant = $this {
-            $crate::__kept_write_tag!($out, ::core::stringify!($variant));
-        }
-    }};
-    ($this:expr, $out:expr, $name:ident, $variant:ident ($($type:ty),* $(,)?)) => {{
         $crate::__kept_tuple_write!(
             $this, $out, $name, $variant;
-            [f0 f1 f2 f3 f4 f5 f6 f7];
+            [a b c d e f g h i j k l];
             [];
             [$($type),*];
             []
         );
-    }};
-    ($this:expr, $out:expr, $name:ident, $variant:ident { $($field:ident: $type:ty),* $(,)? }) => {{
+        $crate::__kept_write!($this, $out, $name; $($rest)*);
+    };
+    ($this:expr, $out:expr, $name:ident; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
         if let $name::$variant { $($field),* } = $this {
-            $crate::__kept_write_tag!($out, ::core::stringify!($variant));
+            $crate::write_str($out, ::core::stringify!($variant));
             $(<$type as $crate::Kept>::write($field, $out);)*
         }
-    }};
+        $crate::__kept_write!($this, $out, $name; $($rest)*);
+    };
 }
 
-/// Writes a tuple variant's fields with distinct binding names from a pool.
+/// Writes a tuple variant's field pattern from a pool of binding names.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __kept_tuple_write {
@@ -321,47 +260,64 @@ macro_rules! __kept_tuple_write {
         [$($write:tt)*]
     ) => {
         if let $name::$variant($($pattern),*) = $this {
-            $crate::__kept_write_tag!($out, ::core::stringify!($variant));
+            $crate::write_str($out, ::core::stringify!($variant));
             $($write)*
         }
     };
 }
 
-/// Reads one enum variant's fields after its name.
+/// Reads the matching enum variant, comparing the borrowed tag.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __kept_variant_read {
-    ($input:expr, $type_name:ident, $variant:ident) => {
-        ::core::option::Option::Some($type_name::$variant)
+macro_rules! __kept_read {
+    ($input:expr, $tag:expr, $name:ident;) => {
+        ::core::option::Option::None
     };
-    ($input:expr, $type_name:ident, $variant:ident ($($type:ty),* $(,)?)) => {
-        ::core::option::Option::Some($type_name::$variant(
-            $(<$type as $crate::Kept>::read($input)?,)*
-        ))
+    ($input:expr, $tag:expr, $name:ident; [$variant:ident] $($rest:tt)*) => {
+        if $tag == ::core::stringify!($variant) {
+            ::core::option::Option::Some($name::$variant)
+        } else {
+            $crate::__kept_read!($input, $tag, $name; $($rest)*)
+        }
     };
-    ($input:expr, $type_name:ident, $variant:ident { $($field:ident: $type:ty),* $(,)? }) => {
-        ::core::option::Option::Some($type_name::$variant {
-            $($field: <$type as $crate::Kept>::read($input)?,)*
-        })
+    ($input:expr, $tag:expr, $name:ident; [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
+        if $tag == ::core::stringify!($variant) {
+            ::core::option::Option::Some($name::$variant(
+                $(<$type as $crate::Kept>::read($input)?,)*
+            ))
+        } else {
+            $crate::__kept_read!($input, $tag, $name; $($rest)*)
+        }
+    };
+    ($input:expr, $tag:expr, $name:ident; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
+        if $tag == ::core::stringify!($variant) {
+            ::core::option::Option::Some($name::$variant {
+                $($field: <$type as $crate::Kept>::read($input)?,)*
+            })
+        } else {
+            $crate::__kept_read!($input, $tag, $name; $($rest)*)
+        }
     };
 }
 
-/// Writes a variant name with its length.
+/// Describes every enum variant and its fields.
 #[doc(hidden)]
 #[macro_export]
-macro_rules! __kept_write_tag {
-    ($out:expr, $tag:expr) => {{
-        let tag: &str = $tag;
-        $crate::__kept_write_len($out, tag.len());
-        $out.extend_from_slice(tag.as_bytes());
-    }};
-}
-
-/// Reads a variant name.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __kept_read_tag {
-    ($input:expr) => {
-        $crate::__kept_read_string($input)
+macro_rules! __kept_shape {
+    ($shape:expr;) => {};
+    ($shape:expr; [$variant:ident] $($rest:tt)*) => {
+        $shape.variant(::core::stringify!($variant));
+        $crate::__kept_shape!($shape; $($rest)*);
+    };
+    ($shape:expr; [$variant:ident ($($type:ty),*)] $($rest:tt)*) => {
+        $shape.variant(::core::stringify!($variant));
+        $(<$type as $crate::Kept>::shape($shape);)*
+        $crate::__kept_shape!($shape; $($rest)*);
+    };
+    ($shape:expr; [$variant:ident { $($field:ident: $type:ty),* }] $($rest:tt)*) => {
+        $shape.variant(::core::stringify!($variant));
+        $( $shape.field(::core::stringify!($field));
+           <$type as $crate::Kept>::shape($shape); )*
+        $crate::__kept_shape!($shape; $($rest)*);
     };
 }

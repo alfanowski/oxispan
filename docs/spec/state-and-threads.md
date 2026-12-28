@@ -58,33 +58,50 @@ let draft = kept("draft", String::new());
 - **The app lets a name go** with `forget(name)`: it is no longer saved, and the next `kept` with
   that name starts from its initial value. Signals already handed out stay usable, but are no
   longer kept.
-- **Reading and writing never panic.** A value whose type changed, a name nobody asked for, a
-  future version, and bytes cut short or damaged all fall back to the initial value for that name
-  only, where the framing allows the other names to survive. Nothing stale is written again: the
-  next save contains every name asked for in this core, and only those. `f64` keeps its bits,
-  `NaN` and infinities included.
+- **Reading and writing never panic.** A value whose shape changed, a name nobody asked for,
+  bytes cut short or damaged, and bytes from another version all fall back to the initial value.
+  A version mismatch ignores the whole message; damage inside one framed entry falls back for
+  that name only and leaves the other entries intact. Nothing stale is written again: the next
+  save contains every name asked for in this core, and only those. `f64` keeps its bits, `NaN`
+  and infinities included.
 
 `kept` is a codec of its own, not `Datum` and not part of any component fingerprint. It carries
 `bool`, every integer (`u8`–`u128`, `usize`, `i8`–`i128`, `isize`), `f64`, `String`, `()`,
-`Option`, `Vec`, tuples up to twelve, and the app's own structs and enums declared with
-`kept!` — a declarative macro, with no proc macro involved.
+`Option`, `Vec`, tuples up to twelve, and the app's own structs and enums declared with `kept!`
+— a declarative macro, with no proc macro involved. A type `kept!` cannot express can implement
+`Kept` by hand with `CodecInput` and `Shape`; the trait is not sealed, because `kept!` expands in
+the app's crate and could not be sealed without exposing the same surface.
 
-The bytes are a versioned envelope: magic `FRXK`, format version `1`, an entry count, and one
-length-framed entry per name holding the UTF-8 name, the UTF-8 Rust type name, and the encoded
-value. An entry whose type name does not match the type asking for it is ignored. The format
-belongs to the core, not to the screen, and changes only with its version byte.
+Each saved entry carries a 128-bit hash of its value's shape, not Rust's `type_name`. `Kept`
+describes its shape: the type's name, its fields' or variants' names in order, and the shape of
+each field, nested types included. A type that contains itself through `Vec` or `Option` ends
+inside its own description, where it is written as its name only. Renaming, reordering, adding
+or changing the type of a field changes the hash and gives the initial value.
+
+The bytes are a versioned envelope: magic `FRXK`, format version `1`, an entry count, and for
+each entry a marker `FRXE`, the entry body's length, and the body holding the UTF-8 name, the
+16-byte shape hash, and the encoded value. The marker lets a damaged entry be skipped without
+losing the entries after it. A collection holds at most 2^20 elements, and at most 4096 of them
+may consume no bytes at all, so a small corrupt message cannot drive a long loop. Elements are
+pushed as they are read, never preallocated from a count. Enum variant tags are compared without
+allocating. The format belongs to the core, not to the screen, and changes only with its version
+byte.
 
 `App::save` returns the bytes on the core thread after effects have settled;
 `App::launch_from(bytes, || ..)` adopts them before the app asks for its signals.
 `Runtime::save` asks the core thread for the bytes, after its effects have settled, and returns
-them to the caller; `Runtime::start_from(bytes, launch, show)` adopts them before `launch` runs.
-The bytes are rendered by the renderer, written atomically to app storage when the app goes to
-the background or on a debounced change, and passed back before the next start. The core does
-not write files itself.
+them to the caller; called on the core thread itself — inside `show` or the continuation of
+`spawn` — it flushes and answers at once, and effects it wakes are in the bytes and show on the
+next turn. `Runtime::start_from(bytes, launch, show)` adopts them before `launch` runs. The core
+does not write files itself.
 
 > [!WARNING]
 > These bytes sit on disk in the clear. Do not keep passwords, tokens or other secrets with
 > `kept`: they belong in the system credential store, not in app state.
+
+Today the core can write and restore these bytes. No renderer, tool or `ffi` function asks for
+them yet: persisting them atomically in app storage, and asking the old core before a reload
+kills it, are still to do.
 
 ## A turn
 
@@ -133,7 +150,7 @@ delay by which the example pretends to load, and without the 25 ms or so it take
 save. Nearly all of the second row is macOS checking a file it has never run. Simulators, phones
 and Android have not been tried.
 
-**Kept state:** `kept` owns the value from the first call and writes versioned, checked bytes;
-the same bytes bring the app back after a reload or after the system has killed it. Still to do:
-the tool must ask the old core for those bytes before it dies, the renderer must persist them,
-and no `ffi` function exposes saving or starting from bytes yet.
+**Kept state:** the core owns the value from the first call and writes and restores versioned,
+checked bytes. Still to do: no renderer or tool asks for those bytes yet, no `ffi` function
+exposes saving or starting from bytes, and the tool must ask the old core before a reload kills
+it.

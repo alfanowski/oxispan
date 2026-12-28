@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
-use ferrux::{App, Batch, Event, Runtime, Signal, action, kept, page, stack};
+use ferrux::{App, Batch, Event, Runtime, Signal, action, kept, page, spawn, stack};
 use ferrux_protocol::{Kind, Op, Prop};
 
 ferrux::kept! {
@@ -25,6 +25,54 @@ ferrux::kept! {
         Named { label: String, level: u8 },
         Pair(i32, String),
         Nested(u8, Option<String>),
+    }
+}
+
+ferrux::kept! {
+    #[derive(Debug)]
+    struct OldName {
+        x: u32,
+    }
+}
+
+ferrux::kept! {
+    #[derive(Debug)]
+    struct NewName {
+        x: u32,
+    }
+}
+
+// A type `kept!` cannot express, written by hand against the public surface.
+#[derive(Clone, Debug, PartialEq)]
+struct Meters(u32);
+
+impl ferrux::Kept for Meters {
+    fn write(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&self.0.to_le_bytes());
+    }
+
+    fn read(input: &mut ferrux::CodecInput<'_>) -> Option<Self> {
+        let mut bytes = [0_u8; 4];
+        bytes.copy_from_slice(input.take(4)?);
+        Some(Self(u32::from_le_bytes(bytes)))
+    }
+
+    fn shape(shape: &mut ferrux::Shape) {
+        shape.user(std::any::type_name::<Self>(), |shape| {
+            shape.field("0");
+            <u32 as ferrux::Kept>::shape(shape);
+        });
+    }
+}
+
+ferrux::kept! {
+    #[derive(Debug)]
+    enum Tree {
+        Leaf(u8),
+        Branch {
+            children: Vec<Tree>,
+            next: Option<Vec<Tree>>,
+        },
     }
 }
 
@@ -409,4 +457,168 @@ fn runtime_saves_and_starts_from_bytes() {
     assert_eq!(title(&restored), "1");
     drop(runtime);
     drop(shown);
+}
+
+fn comes_back<T: ferrux::Kept + Clone + PartialEq + std::fmt::Debug>(
+    name: &str,
+    initial: T,
+    value: T,
+) {
+    ferrux::forget(name);
+    let app = App::launch_from(&[], {
+        let (initial, value) = (initial.clone(), value.clone());
+        move || {
+            kept(name, initial).set(value);
+            root()
+        }
+    });
+    let bytes = app.save();
+    drop(app);
+    ferrux::forget(name);
+    let app = App::launch_from(&bytes, move || {
+        assert_eq!(kept(name, initial).get(), value);
+        root()
+    });
+    drop(app);
+    ferrux::forget(name);
+}
+
+#[test]
+fn every_enum_variant_survives() {
+    for value in [
+        Mode::Off,
+        Mode::On,
+        Mode::Named {
+            label: "named".into(),
+            level: 7,
+        },
+        Mode::Pair(-3, "pair".into()),
+        Mode::Nested(9, Some("nested".into())),
+        Mode::Nested(9, None),
+    ] {
+        comes_back("model-mode", Mode::Off, value);
+    }
+}
+
+#[test]
+fn a_hand_written_type_round_trips() {
+    comes_back("meters", Meters(0), Meters(42));
+}
+
+#[test]
+fn a_renamed_type_uses_the_initial_value() {
+    ferrux::forget("renamed");
+    let app = App::launch_from(&[], || {
+        kept("renamed", OldName { x: 7 });
+        root()
+    });
+    let bytes = app.save();
+    drop(app);
+    ferrux::forget("renamed");
+    let app = App::launch_from(&bytes, || {
+        assert_eq!(kept("renamed", NewName { x: 3 }).get(), NewName { x: 3 });
+        root()
+    });
+    drop(app);
+    ferrux::forget("renamed");
+}
+
+#[test]
+fn a_recursive_kept_type_round_trips() {
+    comes_back(
+        "tree",
+        Tree::Leaf(0),
+        Tree::Branch {
+            children: vec![Tree::Leaf(1), Tree::Leaf(2)],
+            next: Some(vec![Tree::Branch {
+                children: Vec::new(),
+                next: None,
+            }]),
+        },
+    );
+}
+
+fn within(work: impl FnOnce() + Send + 'static) {
+    let (done, wait) = channel();
+    std::thread::spawn(move || {
+        work();
+        let _ = done.send(());
+    });
+    assert!(
+        wait.recv_timeout(Duration::from_secs(10)).is_ok(),
+        "saving on the core thread deadlocked"
+    );
+}
+
+#[test]
+fn saving_from_show_answers_once() {
+    within(|| {
+        let (runtime_tx, runtime_rx) = channel::<Runtime>();
+        let (saved_tx, saved_rx) = channel();
+        let (show_tx, shown) = channel();
+        let runtime = Runtime::start(
+            || {
+                kept("show-save", 0_u32).set(42);
+                App::launch(&root())
+            },
+            move |batch| {
+                let _ = show_tx.send(batch);
+                let runtime = runtime_rx.recv().expect("the runtime handle");
+                let _ = saved_tx.send(runtime.save());
+            },
+        );
+        runtime_tx.send(runtime.clone()).expect("the core thread");
+        shown
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a first batch");
+        let bytes = saved_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the bytes from show");
+        ferrux::forget("show-save");
+        let app = App::launch_from(&bytes, || {
+            assert_eq!(kept("show-save", 0_u32).get(), 42);
+            root()
+        });
+        drop(app);
+        drop(runtime);
+    });
+}
+
+#[test]
+fn saving_from_a_spawn_continuation_answers_once() {
+    within(|| {
+        let (runtime_tx, runtime_rx) = channel::<Runtime>();
+        let (saved_tx, saved_rx) = channel();
+        let (show_tx, shown) = channel();
+        let runtime = Runtime::start(
+            move || {
+                kept("spawn-save", 0_u32).set(7);
+                let runtime = runtime_rx.recv().expect("the runtime handle");
+                spawn(
+                    || (),
+                    move |()| {
+                        let _ = saved_tx.send(runtime.save());
+                    },
+                );
+                App::launch(&root())
+            },
+            move |batch| {
+                let _ = show_tx.send(batch);
+            },
+        );
+        runtime_tx.send(runtime.clone()).expect("the core thread");
+        shown
+            .recv_timeout(Duration::from_secs(10))
+            .expect("a first batch");
+        let bytes = saved_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the bytes from the continuation");
+        ferrux::forget("spawn-save");
+        let app = App::launch_from(&bytes, || {
+            assert_eq!(kept("spawn-save", 0_u32).get(), 7);
+            root()
+        });
+        drop(app);
+        drop(runtime);
+    });
 }
