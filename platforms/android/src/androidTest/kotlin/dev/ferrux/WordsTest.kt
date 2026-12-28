@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -14,10 +16,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -173,7 +175,7 @@ class WordsTest {
     }
 
     @Test
-    fun rowActionsSwipeAndAreCustomActionsAndAskBeforeDestroying() {
+    fun rowActionsOpenOnALongPressAndAreCustomActionsAndAskBeforeDestroying() {
         launch(
             Op.Create(1, Kind.Stack),
             page(2, "Page"),
@@ -194,29 +196,143 @@ class WordsTest {
             .config[SemanticsActions.CustomActions].map { it.label }
         assertEquals(listOf("Edit", "Delete"), labels)
 
-        rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }
+        rule.onNode(hasText("Note")).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNode(hasText("Edit") and hasClickAction()).performClick()
         await(Event.Activated(5))
         rule.waitForIdle()
         rule.onNode(hasText("Note")).assertExists()
 
-        rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }
+        rule.onNode(hasText("Note")).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
         rule.onNode(hasText("Delete it?") and hasAnyAncestor(isDialog())).assertExists()
-        rule.waitForIdle()
         val cancel = rule.activity.getString(android.R.string.cancel)
         rule.onNode(hasText(cancel) and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         rule.waitForIdle()
         assertTrue(!sent(Event.Activated(6)))
         rule.onNode(hasText("Note")).assertExists()
 
-        rule.onNode(hasText("Note")).performTouchInput { swipeLeft() }
+        rule.onNode(hasText("Note")).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNode(hasText("Delete") and hasClickAction()).performClick()
         rule.onNode(hasText("Delete") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
         await(Event.Activated(6))
+        rule.waitForIdle()
+        assertEquals(1, events.count { it.bytes().contentEquals(Event.Activated(6).bytes()) })
+    }
+
+    @Test
+    fun aTapStillOpensARowThatOpensAndALongPressOpensItsActions() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.List),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Note", opens = true)),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Action, Props(title = "Edit", symbol = Symbol.Edit)),
+            Op.Place(4, 5, null),
+        )
+        rule.onNode(hasText("Note") and hasClickAction()).performClick()
+        await(Event.Activated(4))
+        rule.waitForIdle()
+        rule.onNode(hasText("Edit") and hasClickAction()).assertDoesNotExist()
+
+        rule.onNode(hasText("Note")).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNode(hasText("Edit") and hasClickAction()).assertExists()
+        assertEquals(1, events.size)
+    }
+
+    @Test
+    fun aCellsMenuOpensAtTheCell() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Grid),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Alpha")),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Row, Props(title = "Beta")),
+            Op.Place(3, 5, 4),
+            Op.Create(6, Kind.Action, Props(title = "Edit")),
+            Op.Place(5, 6, null),
+        )
+        fun left(matcher: SemanticsMatcher) = rule.onNode(matcher).fetchSemanticsNode().positionOnScreen.x
+        assertTrue("the cells are side by side", left(hasText("Beta")) > left(hasText("Alpha")))
+        rule.onNode(hasText("Beta")).performTouchInput { longClick() }
+        rule.waitForIdle()
+        val menu = left(hasText("Edit") and hasClickAction())
+        assertTrue("the menu is at $menu", menu > left(hasText("Alpha")))
+    }
+
+    @Test
+    fun theButtonAPageIsForGoesAwayWhenItCannotBeUsed() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Action, Props(title = "Write", role = Role.Primary)),
+            Op.Place(2, 3, null),
+        )
+        val button = hasText("Write") and hasClickAction()
+        val place = rule.onNode(button).fetchSemanticsNode().boundsInRoot.center
+        apply(Op.Set(3, Prop.Enabled(false)))
+        rule.waitForIdle()
+        rule.onNode(button).assertIsNotDisplayed()
+        rule.onRoot().performTouchInput { click(place) }
+        rule.waitForIdle()
+        assertTrue(events.isEmpty())
+
+        apply(Op.Set(3, Prop.Enabled(true)))
+        rule.waitForIdle()
+        rule.onNode(button).performClick()
+        await(Event.Activated(3))
+    }
+
+    @Test
+    fun aRowThatLeadsNowhereReachesItsActionsOnClick() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.List),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Note")),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Action, Props(title = "Edit", symbol = Symbol.Edit)),
+            Op.Place(4, 5, null),
+        )
+        rule.onNode(hasText("Note") and hasClickAction()).performClick()
+        rule.onNode(hasText("Edit") and hasClickAction()).performClick()
+        await(Event.Activated(5))
+    }
+
+    @Test
+    fun aRowWhoseActionsAreAllDisabledHasNoMenu() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.List),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Row, Props(title = "Note")),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Action, Props(title = "Edit", enabled = false)),
+            Op.Place(4, 5, null),
+        )
+        rule.onNode(hasText("Note")).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        rule.onNode(hasText("Note")).performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNode(hasText("Edit") and hasClickAction()).assertDoesNotExist()
     }
 
     @Test

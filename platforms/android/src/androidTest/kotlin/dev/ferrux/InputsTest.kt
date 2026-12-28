@@ -99,6 +99,7 @@ class InputsTest {
         val search = rule.activity.getString(android.R.string.search_go)
         rule.onNode(hasContentDescription(search) and hasClickAction()).performClick()
         rule.waitForIdle()
+        rule.onNode(hasSetTextAction()).assert(hasContentDescription(search))
         rule.onNode(hasSetTextAction()).performTextInput("notes")
         await(Event.TextEdited(4, "notes", 1uL))
         rule.waitForIdle()

@@ -1,76 +1,31 @@
 package dev.ferrux
 
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.AnchoredDraggableState
-import androidx.compose.foundation.gestures.DraggableAnchors
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.anchoredDraggable
-import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
-
-/** The two ends a row's actions can be left at. */
-internal enum class Reveal { Closed, Open }
-
-/** The row revealed on a page, if any. Opening another closes it. */
-internal class RowReveal {
-    var open: AnchoredDraggableState<Reveal>? by mutableStateOf(null)
-        private set
-
-    fun opened(state: AnchoredDraggableState<Reveal>) {
-        open = state
-    }
-
-    fun closed(state: AnchoredDraggableState<Reveal>) {
-        if (open === state) open = null
-    }
-
-    fun close() {
-        open = null
-    }
-}
-
-internal val LocalRowReveal = staticCompositionLocalOf<RowReveal> { error("a row is outside a page") }
 
 /** The row's own actions, in order, as far as they can be done now. */
 private fun Node.rowActions(): List<Node> =
@@ -78,35 +33,51 @@ private fun Node.rowActions(): List<Node> =
 
 /** The same actions for a screen reader, wherever the row is. */
 private fun List<Node>.speakActions(renderer: Renderer): Modifier =
-    if (isEmpty()) {
-        Modifier
-    } else {
-        Modifier.semantics {
-            customActions = map { action ->
-                CustomAccessibilityAction(action.props.title) {
-                    renderer.perform(action)
-                    true
-                }
+    Modifier.semantics {
+        customActions = map { action ->
+            CustomAccessibilityAction(action.props.title) {
+                renderer.perform(action)
+                true
             }
         }
     }
+
+/** What a row answers to: [tap] opens it, or its menu when it leads nowhere; [hold] opens its menu, and is called [name]. */
+private class RowTouch(val tap: (() -> Unit)?, val hold: (() -> Unit)?, val name: String?, val voice: Modifier)
+
+/** [content] with the row's own actions in Material's menu, which opens where the row is. */
+@Composable
+private fun RowMenu(row: Node, renderer: Renderer, modifier: Modifier, content: @Composable (RowTouch) -> Unit) {
+    val actions = row.rowActions()
+    val hasMenu = actions.isNotEmpty()
+    // A menu that was open when its last action went does not open by itself when one comes.
+    var expanded by remember(hasMenu) { mutableStateOf(false) }
+    val hold = if (hasMenu) ({ expanded = true }) else null
+    val name = if (hasMenu) stringResource(R.string.ferrux_actions) else null
+    val voice = if (hasMenu) actions.speakActions(renderer) else Modifier
+    Box(modifier) {
+        content(RowTouch(tap = if (row.props.opens) ({ renderer.perform(row) }) else hold, hold, name, voice))
+        if (hasMenu) {
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                MenuItems(actions, renderer, onDismiss = { expanded = false })
+            }
+        }
+    }
+}
 
 /** `Row` in a list or a section: its picture, title, detail and badge, with its own actions. */
 @Composable
 internal fun RowItem(row: Node, renderer: Renderer, modifier: Modifier) {
     val props = row.props
-    val actions = row.rowActions()
     val picture = slot(props.source ?: props.symbol) { _ ->
         RowPicture(props, Modifier.size(40.dp), ContentScale.Crop)
     }
     val badge = slot(props.badge.takeIf { it > 0 }) { CountBadge(it) }
     val detail = slot(props.detail) { Text(it) }
-    val voice = actions.speakActions(renderer)
-    val rowContent: @Composable (Modifier) -> Unit = { place ->
-        if (props.opens) {
+    RowMenu(row, renderer, modifier) { touch ->
+        if (touch.tap == null) {
             ListItem(
-                onClick = { renderer.perform(row) },
-                modifier = place,
+                touch.voice,
                 leadingContent = picture,
                 trailingContent = badge,
                 supportingContent = detail,
@@ -114,89 +85,15 @@ internal fun RowItem(row: Node, renderer: Renderer, modifier: Modifier) {
             ) { Text(props.title) }
         } else {
             ListItem(
-                place,
+                onClick = touch.tap,
+                modifier = touch.voice,
                 leadingContent = picture,
                 trailingContent = badge,
                 supportingContent = detail,
+                onLongClick = touch.hold,
+                onLongClickLabel = touch.name,
                 colors = seeThrough(),
             ) { Text(props.title) }
-        }
-    }
-    if (actions.isEmpty()) {
-        rowContent(modifier.then(voice))
-        return
-    }
-    RevealingRow(actions, renderer, modifier, voice, rowContent)
-}
-
-/**
- * A row and its actions, which wait past its end and come in with it as it is dragged. They are
- * never under the row: a row has no colour of its own, and they would be seen through it.
- */
-@Composable
-private fun RevealingRow(
-    actions: List<Node>,
-    renderer: Renderer,
-    modifier: Modifier,
-    voice: Modifier,
-    rowContent: @Composable (Modifier) -> Unit,
-) {
-    val reveal = LocalRowReveal.current
-    val state = remember { AnchoredDraggableState(Reveal.Closed, revealAnchors(width = 0)) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(state) {
-        snapshotFlow { state.settledValue }.collect { value ->
-            if (value == Reveal.Open) reveal.opened(state) else reveal.closed(state)
-        }
-    }
-    LaunchedEffect(reveal.open) {
-        if (reveal.open !== state && state.offset != 0f) state.animateTo(Reveal.Closed)
-    }
-    DisposableEffect(state, reveal) { onDispose { reveal.closed(state) } }
-
-    // Both offsets are mirrored by the layout where the text runs from right to left.
-    Box(modifier.clipToBounds().anchoredDraggable(state, Orientation.Horizontal)) {
-        rowContent(Modifier.fillMaxWidth().offset { IntOffset(state.offset.roundToInt(), 0) }.then(voice))
-        Box(Modifier.matchParentSize(), Alignment.CenterEnd) {
-            Row(
-                Modifier
-                    .onSizeChanged { state.updateAnchors(revealAnchors(it.width), state.targetValue) }
-                    .offset { IntOffset((state.offset - state.anchors.minPosition()).roundToInt(), 0) }
-                    // A screen reader has them on the row, unless they are in sight.
-                    .then(if (state.settledValue == Reveal.Open) Modifier else Modifier.clearAndSetSemantics {}),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (action in actions) {
-                    SwipeAction(action, renderer, done = { scope.launch { state.animateTo(Reveal.Closed) } })
-                }
-            }
-        }
-    }
-}
-
-/** Closed where the row is, and open as far as its actions are wide. */
-private fun revealAnchors(width: Int): DraggableAnchors<Reveal> = DraggableAnchors {
-    Reveal.Closed at 0f
-    Reveal.Open at -width.toFloat()
-}
-
-/** One action beside its row. The core removes the row, so the row always comes back if it does not. */
-@Composable
-private fun SwipeAction(action: Node, renderer: Renderer, done: () -> Unit) {
-    val props = action.props
-    Tipped(props.tip) { place ->
-        TextButton(
-            onClick = { renderer.perform(action) { _ -> done() } },
-            modifier = place,
-            enabled = props.enabled,
-            colors = props.role.textButtonColors(),
-        ) {
-            props.symbol?.let {
-                SymbolIcon(it, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-            }
-            Text(props.title)
         }
     }
 }
@@ -205,23 +102,12 @@ private fun SwipeAction(action: Node, renderer: Renderer, done: () -> Unit) {
 @Composable
 internal fun GridCell(row: Node, renderer: Renderer, modifier: Modifier) {
     val props = row.props
-    val actions = row.rowActions()
-    var menu by remember { mutableStateOf(false) }
-    val more = stringResource(R.string.ferrux_actions)
-    val voice = actions.speakActions(renderer)
-    val longClick: (() -> Unit)? = if (actions.isEmpty()) null else { { menu = true } }
-    val clickable = if (props.opens || actions.isNotEmpty()) {
-        Modifier.combinedClickable(
-            onClick = { if (props.opens) renderer.perform(row) else menu = true },
-            onLongClickLabel = more.takeIf { actions.isNotEmpty() },
-            onLongClick = longClick,
-        )
-    } else {
-        Modifier
-    }
-    Box(modifier) {
+    RowMenu(row, renderer, modifier) { touch ->
+        val clickable = touch.tap?.let {
+            Modifier.combinedClickable(onClick = it, onLongClickLabel = touch.name, onLongClick = touch.hold)
+        } ?: Modifier
         Column(
-            Modifier.fillMaxWidth().then(clickable).then(voice).padding(8.dp),
+            Modifier.fillMaxWidth().then(clickable).then(touch.voice).padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -244,11 +130,6 @@ internal fun GridCell(row: Node, renderer: Renderer, modifier: Modifier) {
                 )
             }
             CountBadge(props.badge)
-        }
-        if (actions.isNotEmpty()) {
-            DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                MenuItems(actions, renderer, onDismiss = { menu = false })
-            }
         }
     }
 }
