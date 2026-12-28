@@ -36,8 +36,7 @@ package struct Batch: Sendable {
 /// to recover from.
 package enum WireError: Error {
     case version(UInt8), truncated, trailingBytes, unknown(String, UInt8), overflow, overlong
-    case number, coordinate, depth
-    case invalidText, invalidNumber, invalidValue
+    case text, number, moment, coordinate, value, depth
 }
 
 private struct Reader {
@@ -107,7 +106,7 @@ private struct Reader {
 
     mutating func text() throws(WireError) -> String {
         let length = try integer()
-        guard let string = String(bytes: try take(length), encoding: .utf8) else { throw .invalidText }
+        guard let string = String(bytes: try take(length), encoding: .utf8) else { throw .text }
         return string
     }
 
@@ -128,7 +127,7 @@ private struct Reader {
     mutating func number() throws(WireError) -> Double {
         let bits = UnsafeRawBufferPointer(try take(8)).loadUnaligned(as: UInt64.self)
         let number = Double(bitPattern: UInt64(littleEndian: bits))
-        guard number.isFinite else { throw .invalidNumber }
+        guard number.isFinite else { throw .number }
         return number
     }
 
@@ -142,14 +141,14 @@ private struct Reader {
         guard let year = UInt16(exactly: try varint()) else { throw .overflow }
         let month = Int(try byte())
         let day = Int(try byte())
-        guard Day.exists(year: Int(year), month: month, day: day) else { throw .invalidValue }
+        guard Day.exists(year: Int(year), month: month, day: day) else { throw .moment }
         return (Int(year), month, day)
     }
 
     mutating func time() throws(WireError) -> (hour: Int, minute: Int) {
         let hour = Int(try byte())
         let minute = Int(try byte())
-        guard hour <= 23, minute <= 59 else { throw .invalidValue }
+        guard hour <= 23, minute <= 59 else { throw .moment }
         return (hour, minute)
     }
 
@@ -171,10 +170,7 @@ private struct Reader {
         let tag = try byte()
         switch tag {
         case 0: return .flag(try flag())
-        case 1:
-            let number = try number()
-            guard number.isFinite else { throw .number }
-            return .number(number)
+        case 1: return .number(try number())
         case 2: return .text(try text())
         case 3: return .numbers(try numbers())
         case 4:
@@ -255,9 +251,9 @@ private struct Reader {
         case .moment: let moment = try moment(); return .set(id, key) { $0.moment = moment }
         case .range:
             let (min, max) = (try number(), try number())
-            guard min < max else { throw .invalidValue }
+            guard min < max else { throw .value }
             let step = try flag() ? try number() : nil
-            if let step, step <= 0 { throw .invalidValue }
+            if let step, step <= 0 { throw .value }
             return .set(id, key) { $0.range = min...max; $0.step = step }
         case .amount: let amount = try number(); return .set(id, key) { $0.amount = amount }
         case .source:
@@ -269,12 +265,12 @@ private struct Reader {
         case .tip: let tip = try text(); return .set(id, key) { $0.tip = tip }
         case .span:
             let (from, to) = (try number(), try number())
-            guard from <= to else { throw .invalidValue }
+            guard from <= to else { throw .value }
             return .set(id, key) { $0.span = Span(from: from, to: to) }
         case .period:
             let (from, to) = (try day(), try day())
             guard (from.year, from.month, from.day) <= (to.year, to.month, to.day)
-            else { throw .invalidValue }
+            else { throw .value }
             return .set(id, key) { $0.period = Period(from: from, to: to) }
         case .marked:
             var marked: [Day] = []
@@ -340,7 +336,7 @@ private struct Reader {
         let latitude = try number()
         let longitude = try number()
         guard let coordinate = Coordinate(latitude: latitude, longitude: longitude)
-        else { throw .invalidValue }
+        else { throw .value }
         return AskPlace(name: name, coordinate: coordinate)
     }
 
@@ -354,7 +350,7 @@ private struct Reader {
         case 1: return .browse(address: try text())
         case 2:
             let limit = try index()
-            guard limit >= 1 else { throw .invalidValue }
+            guard limit >= 1 else { throw .value }
             return .pickMedia(limit: limit)
         case 3: return .takePhoto
         case 4: return .pickFile(multiple: try flag())
@@ -376,7 +372,7 @@ private struct Reader {
             let notes = try optionalText()
             guard (start.day.year, start.day.month, start.day.day, start.time.hour, start.time.minute)
                 < (end.day.year, end.day.month, end.day.day, end.time.hour, end.time.minute)
-            else { throw .invalidValue }
+            else { throw .value }
             return .addEvent(title: title, start: start, end: end, notes: notes)
         case 11: return .preview(files: try askFiles())
         case 12: return .signIn(nonce: try text())
@@ -545,7 +541,7 @@ private struct Writer {
     }
 
     mutating func number(_ number: Double) throws(WireError) {
-        guard number.isFinite else { throw .invalidNumber }
+        guard number.isFinite else { throw .number }
         withUnsafeBytes(of: number.bitPattern.littleEndian) { bytes += $0 }
     }
 
