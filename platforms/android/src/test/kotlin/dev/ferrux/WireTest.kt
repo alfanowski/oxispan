@@ -105,8 +105,8 @@ class WireTest {
 
     @Test
     fun readsEveryPropertyTheProtocolKnows() {
-        val ops = mutableListOf<Int>()
-        fun op(vararg values: Int) = ops.addAll(values.toList())
+        val ops = mutableListOf<IntArray>()
+        fun op(vararg values: Int) = ops.add(values)
         op(0, 1, 7) // Create node 1.
         op(1, 1, 15, 0xff, 0xff, 0xff, 0xff, 0x0f) // Badge u32::MAX.
         op(1, 1, 16, 1) // Refreshing.
@@ -124,7 +124,7 @@ class WireTest {
         op(1, 1, 73, 0) // Playing.
         op(1, 1, 74, *double(45.0703), *double(7.6869)) // Coordinate.
         op(1, 1, 75, 4, 0, 1, 2, 3, 7) // Drawing.
-        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops.toIntArray()))).ops.single() as Op.Create
+        val node = Batch.read(bytes(1, 1, ops.size, *ops.flatMap(IntArray::toList).toIntArray())).ops.single() as Op.Create
         val props = node.props
         assertEquals(4_294_967_295L, props.badge)
         assertEquals(true, props.refreshing)
@@ -146,8 +146,8 @@ class WireTest {
 
     @Test
     fun clearsEveryPropertyTheProtocolClears() {
-        val ops = mutableListOf<Int>()
-        fun op(vararg values: Int) = ops.addAll(values.toList())
+        val ops = mutableListOf<IntArray>()
+        fun op(vararg values: Int) = ops.add(values)
         op(0, 1, 7)
         op(1, 1, 15, 1)
         op(1, 1, 16, 1)
@@ -166,7 +166,7 @@ class WireTest {
         op(1, 1, 74, *double(1.0), *double(2.0))
         op(1, 1, 75, 1, 7, 1)
         for (key in listOf(15, 16, 17, 18, 19, 20, 21, 22, 23, 40, 70, 71, 72, 73, 74, 75)) op(2, 1, key)
-        val node = Batch.read(bytes(*(intArrayOf(1, 1, ops.size) + ops.toIntArray()))).ops.single() as Op.Create
+        val node = Batch.read(bytes(1, 1, ops.size, *ops.flatMap(IntArray::toList).toIntArray())).ops.single() as Op.Create
         assertEquals(Props(), node.props)
     }
 
@@ -235,7 +235,7 @@ class WireTest {
         refuses(bytes(1, 1, 1, 1, 1, 19, 0xeb, 0x0f, 1, 1, 0xea, 0x0f, 12, 31)) // A period out of order.
         refuses(bytes(1, 1, 1, 1, 1, 21, 0, 0, 0, 0)) // Too many colour bytes.
         refuses(bytes(1, 1, 1, 1, 1, 15, 0x80, 0x80, 0x80, 0x80, 0x10)) // A badge out of u32.
-        refuses(bytes(1, 1, 1, 1, 1, 74, *double(0.0), *double(91.0))) // A place off the earth.
+        refuses(bytes(1, 1, 1, 1, 1, 74, *double(91.0), *double(0.0))) // A place off the earth.
         refuses(bytes(1, 1, 1, 1, 1, 74, *double(0.0), *double(0.0), *double(0.0))) // Coordinates have two numbers.
         refuses(bytes(1, 1, 1, 1, 1, 75, 0x81, 0x80, 0x40)) // A drawing longer than the bytes left.
         refuses(bytes(1, 1, 1, 1, 1, 75, 2, 0, 1)) // A drawing without its revision.
