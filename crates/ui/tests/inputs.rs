@@ -557,5 +557,5 @@ fn a_word_one_system_lacks_keeps_its_elsewhere_child() {
     let empty =
         Device::page(page("P").content(section().item(date_range("Trip", &period).nowhere_else())));
     let elsewhere = empty.find(Kind::Elsewhere, "");
-    assert!(empty.screen.view(elsewhere).unwrap().children().is_empty());
+    assert_eq!(empty.screen.view(elsewhere).unwrap().children(), []);
 }

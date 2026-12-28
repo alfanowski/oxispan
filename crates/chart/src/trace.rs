@@ -127,9 +127,11 @@ mod tests {
         let mut points = vec![f64::NAN; room];
         let count = trace(xs, ys, low, high, 0.0, 1.0, &mut points) as usize;
         points
-            .chunks_exact(2)
+            .as_chunks()
+            .0
+            .iter()
             .take(count)
-            .map(|pair| (pair[0], pair[1]))
+            .map(|&[x, y]| (x, y))
             .collect()
     }
 
