@@ -31,7 +31,8 @@ internal fun CarouselGroup(group: Node, renderer: Renderer, modifier: Modifier) 
         contentPadding = PaddingValues(horizontal = 16.dp),
     ) { index ->
         val node = cells.getOrNull(index) ?: return@HorizontalUncontainedCarousel
-        // The item's key is its node, so cells keep their state when cells are added, moved or removed.
+        // Material's carousel is indexed: key resets this cell when another node takes the index,
+        // but a node that moves gets a new cell rather than carrying its state.
         key(node.id) {
             val place = Modifier.fillMaxWidth().maskClip(MaterialTheme.shapes.medium)
             if (node.kind == Kind.Row) GridCell(node, renderer, place) else Item(node, renderer, place)

@@ -22,6 +22,10 @@ Slow work goes elsewhere and comes back: `spawn(work, then)` runs `work` on anot
 `then` with its result on the core thread. Only `then` can touch signals, and the compiler makes
 sure of it.
 
+A panic in `work` loses that work and nothing else. A panic on the core thread ends the process:
+a crash is reported and the app starts again, while a screen without its core would stay up and
+answer nothing.
+
 ## Signals and effects
 
 A `Signal` holds a value. An `Effect` runs again when a signal it read has changed.
@@ -65,9 +69,25 @@ before choosing.
 
 ## Hot reload
 
-Designed, not started, and it decides whether anyone enjoys using this.
+Prototyped, not in the repository yet, and it decides whether anyone enjoys using this.
 
-Pages are already data, so a development build can run the core on the computer and
-speak the same protocol to the phone over the network. Changing Rust code then restarts
-only the core, and the app on the phone stays open. Keeping the state across that
-restart is an open question.
+Pages are already data, so a development build can run the core on the computer and speak the
+same protocol to the app. Changing Rust code then replaces only the core: the app stays open and
+gets one ordinary batch, which removes the old tree and creates the new one. No code is ever
+loaded on the phone, and the renderer does not know that anything happened.
+
+| 20 edits to a page's title, one after the other | Median | Worst |
+| --- | --- | --- |
+| Cargo | 373 ms | 624 ms |
+| New process, up to its first batch | 204 ms | 299 ms |
+| UIKit | 52 ms | 91 ms |
+| From the save to the screen | 634 ms | 889 ms |
+
+Measured with the notes example as a Mac Catalyst app, on a busy Mac with 10 cores, without the
+delay by which the example pretends to load, and without the 25 ms or so it takes to notice a
+save. Nearly all of the second row is macOS checking a file it has never run. Simulators, phones
+and Android have not been tried.
+
+**Missing:** the state. Today every reload starts the app again from its first page, and Flutter
+does not. Values that the app asks to keep will survive a reload, and the same bytes will bring
+them back after the system has killed the app.

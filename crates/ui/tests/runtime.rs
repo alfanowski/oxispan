@@ -226,3 +226,47 @@ fn the_thread_stops_with_its_last_handle() {
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected)
     );
 }
+
+/// Runs one test of this file again in a process of its own, where `CRASH` is
+/// set, and says how that process ended.
+fn crash(test: &str) -> std::process::Output {
+    std::process::Command::new(std::env::current_exe().expect("this program"))
+        .args([test, "--exact", "--nocapture"])
+        .env("CRASH", "yes")
+        .output()
+        .expect("this program runs")
+}
+
+#[test]
+fn a_panic_on_the_core_thread_ends_the_process() {
+    if std::env::var_os("CRASH").is_some() {
+        let (show, shown) = channel();
+        let runtime = Runtime::start(
+            || {
+                App::launch(&stack(
+                    page("Page").action(action("Break", || panic!("the app is broken"))),
+                    &Signal::new(Vec::<()>::new()),
+                    |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                ))
+            },
+            move |batch| {
+                let _ = show.send(batch);
+            },
+        );
+        let id = action_in(&shown.recv_timeout(PATIENCE).expect("a first tree"));
+        runtime.dispatch(Event::Activated { id });
+        // The core thread is gone when this ends, and the process should be too.
+        let _ = shown.recv_timeout(PATIENCE);
+        println!("the process lives on");
+        return;
+    }
+
+    let ended = crash("a_panic_on_the_core_thread_ends_the_process");
+    let (said, printed) = (
+        String::from_utf8_lossy(&ended.stderr),
+        String::from_utf8_lossy(&ended.stdout),
+    );
+    assert!(!ended.status.success());
+    assert!(said.contains("the app is broken"), "{said}");
+    assert!(!printed.contains("the process lives on"), "{printed}");
+}

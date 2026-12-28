@@ -115,6 +115,7 @@ class AskSession internal constructor(
     private var host: ComponentActivity? = null
     private var pending: Pending<*, *>? = null
     private val closing = mutableListOf<() -> Unit>()
+    private val hostWatchers = mutableListOf<(ComponentActivity?) -> Unit>()
 
     var isFinished: Boolean = false
         private set
@@ -134,6 +135,19 @@ class AskSession internal constructor(
         if (isFinished) action() else closing += action
     }
 
+    /**
+     * Calls [action] with the attached activity now, again whenever another attaches, and with
+     * null when none is attached or the session ends.
+     */
+    fun onHost(action: (ComponentActivity?) -> Unit) {
+        if (isFinished) {
+            action(null)
+            return
+        }
+        hostWatchers += action
+        action(host)
+    }
+
     internal fun abandon() = close()
 
     private fun close() {
@@ -143,6 +157,8 @@ class AskSession internal constructor(
         this.pending = null
         pending?.unregister()
         host = null
+        hostWatchers.toList().forEach { it(null) }
+        hostWatchers.clear()
         closing.toList().forEach { it() }
         closing.clear()
     }
@@ -155,11 +171,14 @@ class AskSession internal constructor(
             it.attach(activity)
             it.start()
         }
+        hostWatchers.toList().forEach { it(activity) }
     }
 
     internal fun detach() {
         pending?.unregister()
+        if (host == null) return
         host = null
+        hostWatchers.toList().forEach { it(null) }
     }
 
     /**
@@ -181,20 +200,26 @@ class AskSession internal constructor(
         launch.start()
     }
 
-    /** Starts [intent], answering `Nothing` once it is shown, or `Unavailable` when nothing handles it. */
-    fun present(intent: Intent) {
-        if (isFinished) return
+    /**
+     * Starts [intent], answering `Nothing` once it is shown, or a refusal when it cannot be.
+     * Returns whether the screen was started.
+     */
+    fun present(intent: Intent): Boolean {
+        if (isFinished) return false
         val activity = host ?: run {
             send(AskAnswer.Refused(Refusal.Unavailable))
-            return
+            return false
         }
-        try {
+        return try {
             activity.startActivity(intent)
             send(AskAnswer.Nothing)
+            true
         } catch (_: ActivityNotFoundException) {
             send(AskAnswer.Refused(Refusal.Unavailable))
+            false
         } catch (_: SecurityException) {
             send(AskAnswer.Refused(Refusal.Denied))
+            false
         }
     }
 

@@ -110,6 +110,7 @@ impl Writer {
     }
 
     pub(crate) fn number(&mut self, number: f64) {
+        assert!(number.is_finite(), "a wire number must be finite");
         self.0.extend_from_slice(&number.to_le_bytes());
     }
 

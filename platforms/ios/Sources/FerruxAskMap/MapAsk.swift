@@ -49,12 +49,12 @@ private func lookAround(_ place: AskPlace, session: AskSession, from controller:
         scene = nil
     }
     guard !session.isFinished else { return }
-    guard let scene else {
-        session.send(.refused(.unavailable))
+    guard session.canPresent(from: controller) else {
+        session.send(.cancelled)
         return
     }
-    guard controller.viewIfLoaded?.window != nil else {
-        session.send(.cancelled)
+    guard let scene else {
+        session.send(.refused(.unavailable))
         return
     }
     let look = MKLookAroundViewController(scene: scene)

@@ -42,7 +42,7 @@ class WordsTest {
             }
         },
     )
-    private var sequence = 0L
+    private var sequence = 0uL
 
     private fun launch(vararg ops: Op) {
         show(Batch(++sequence, ops.toList()))
@@ -108,7 +108,7 @@ class WordsTest {
     @Test
     fun pagesReportASettledSwipeAndNotTheCoreMovingThem() {
         launch(
-            Op.Create(1, Kind.Pages, Props(selected = 0)),
+            Op.Create(1, Kind.Pages, Props(selected = 0L)),
             page(2, "First"),
             page(3, "Second"),
             Op.Place(0, 1, null),
@@ -116,10 +116,10 @@ class WordsTest {
             Op.Place(1, 3, 2),
         )
         rule.onNode(hasText("Second") and hasClickAction()).performClick()
-        await(Event.Selected(1, 1))
-        apply(Op.Set(1) { it.copy(selected = 0) })
+        await(Event.Selected(1, 1L))
+        apply(Op.Set(1) { it.copy(selected = 0L) })
         rule.waitForIdle()
-        assertTrue(!sent(Event.Selected(1, 0)))
+        assertTrue(!sent(Event.Selected(1, 0L)))
     }
 
     @Test
@@ -224,7 +224,7 @@ class WordsTest {
     @Test
     fun aTabsBadgeFollowsTheCount() {
         launch(
-            Op.Create(1, Kind.Tabs, Props(selected = 0)),
+            Op.Create(1, Kind.Tabs, Props(selected = 0L)),
             Op.Create(2, Kind.Stack, Props(title = "Home", symbol = Symbol.Home, badge = 3)),
             page(4, "Page"),
             Op.Create(6, Kind.Stack, Props(title = "Search", symbol = Symbol.Search, badge = 0)),
@@ -259,6 +259,28 @@ class WordsTest {
         rule.onNode(hasText("Save") and hasClickAction()).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNode(hasText("Keep changes")).assertExists()
+    }
+
+    @Test
+    fun anElsewhereRowWithActionsStandsAloneInAPage() {
+        launch(
+            Op.Create(1, Kind.Stack),
+            page(2, "Page"),
+            Op.Place(0, 1, null),
+            Op.Place(1, 2, null),
+            Op.Create(3, Kind.Drawing),
+            Op.Place(2, 3, null),
+            Op.Create(4, Kind.Elsewhere),
+            Op.Place(3, 4, null),
+            Op.Create(5, Kind.Row, Props(title = "Preview")),
+            Op.Place(4, 5, null),
+            Op.Create(6, Kind.Action, Props(title = "Edit")),
+            Op.Place(5, 6, null),
+        )
+        rule.onNode(hasText("Preview")).assertExists()
+        val labels = rule.onNode(hasText("Preview")).fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Edit"), labels)
     }
 
     @Test

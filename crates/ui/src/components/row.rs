@@ -106,13 +106,15 @@ impl Row {
         );
     }
 
+    /// Listens only when the row leads somewhere: a list has thousands.
     fn listen(&self, node: &Mounted) {
-        let open = self.open.clone();
-        node.listen(move |event| {
-            if let (Event::Activated { .. }, Some(open)) = (event, &open) {
-                open();
-            }
-        });
+        if let Some(open) = self.open.clone() {
+            node.listen(move |event| {
+                if let Event::Activated { .. } = event {
+                    open();
+                }
+            });
+        }
     }
 
     /// Keeps the row's action children equal to `self.actions`, keeping and
@@ -168,6 +170,9 @@ impl Value for Row {
 
     fn update(&self, node: &mut Mounted, previous: Self) {
         self.sync_actions(node, &previous);
+        if previous.open.is_some() && self.open.is_none() {
+            node.ignore();
+        }
         self.describe(node, Some(previous));
         // Two closures cannot be compared, and swapping one costs no op.
         self.listen(node);

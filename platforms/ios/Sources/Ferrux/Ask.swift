@@ -113,6 +113,8 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
     package let source: (any UIPopoverPresentationControllerSourceItem)?
     private var finish: (@MainActor (AskAnswer) -> Void)?
     private var held: [AnyObject] = []
+    private weak var presented: UIViewController?
+    private var cancelling = false
 
     package init(
         _ request: AskRequest,
@@ -131,12 +133,35 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
 
     /// Shows `screen` over `host`, or refuses when `host` already presents.
     package func present(_ screen: UIViewController, from host: UIViewController) {
+        guard !isFinished else { return }
         guard host.presentedViewController == nil else {
             send(.refused(.unavailable))
             return
         }
+        guard host.hasWindow, !host.isBeingDismissed else {
+            send(.cancelled)
+            return
+        }
+        presented = screen
         host.present(screen, animated: true)
         screen.presentationController?.delegate = self
+    }
+
+    /// Whether `host` can still show a screen: the session is open and its page is on screen.
+    package func canPresent(from host: UIViewController) -> Bool {
+        !isFinished && host.hasWindow && !host.isBeingDismissed
+    }
+
+    /// Closes this ask when its node goes away: its screen is dismissed and it answers once.
+    package func cancel() {
+        guard finish != nil, !cancelling else { return }
+        cancelling = true
+        if let presented {
+            presented.presentationController?.delegate = nil
+            afterGone(presented, animated: false) { [self] in send(.cancelled) }
+        } else {
+            send(.cancelled)
+        }
     }
 
     package func send(_ answer: AskAnswer) {
@@ -145,24 +170,43 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
             return
         }
         self.finish = nil
+        presented = nil
         finish(answer)
         held.removeAll()
     }
 
     /// Dismisses `controller` and then answers, so the next request can present.
     package func finish(_ controller: UIViewController, _ answer: AskAnswer) {
-        if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
-            // Some system screens close by themselves: a second dismissal may never say it is over.
-            transition.animate(alongsideTransition: nil) { [self] _ in send(answer) }
-        } else if controller.presentingViewController != nil {
-            controller.dismiss(animated: true) { [self] in send(answer) }
-        } else {
-            send(answer)
-        }
+        afterGone(controller) { [self] in send(answer) }
     }
 
     package func presentationControllerDidDismiss(_: UIPresentationController) {
         send(.cancelled)
+    }
+}
+
+/// Runs `then` once `controller` has left the screen, or at once when it is already gone.
+@MainActor
+func afterGone(
+    _ controller: UIViewController?,
+    animated: Bool = true,
+    then: @escaping @MainActor () -> Void
+) {
+    guard let controller else {
+        then()
+        return
+    }
+    if controller.isBeingDismissed {
+        // Some system screens close by themselves: asking again may never say it is over.
+        if let transition = controller.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { _ in then() }
+        } else {
+            then()
+        }
+    } else if controller.presentingViewController != nil {
+        controller.dismiss(animated: animated) { then() }
+    } else {
+        then()
     }
 }
 
@@ -202,4 +246,9 @@ package enum AskUsage {
         )
         return false
     }
+}
+
+private extension UIViewController {
+    /// Whether this controller's view is in a window without loading it.
+    var hasWindow: Bool { viewIfLoaded?.window != nil }
 }

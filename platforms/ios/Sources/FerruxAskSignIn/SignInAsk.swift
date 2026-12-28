@@ -49,12 +49,17 @@ private final class AppleSignInControl: UIControl {
         rebuild()
     }
 
+    override var isEnabled: Bool {
+        didSet { button?.isEnabled = isEnabled }
+    }
+
     private func rebuild() {
         let dark = traitCollection.userInterfaceStyle == .dark
         guard button == nil || dark != self.dark else { return }
         self.dark = dark
         button?.removeFromSuperview()
         let button = ASAuthorizationAppleIDButton(type: .signIn, style: dark ? .white : .black)
+        button.isEnabled = isEnabled
         button.translatesAutoresizingMaskIntoConstraints = false
         button.addAction(UIAction { [weak self] _ in self?.run() }, for: .touchUpInside)
         addSubview(button)

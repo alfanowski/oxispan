@@ -40,6 +40,10 @@ let package = Package(
             linkerSettings: [.linkedFramework("WebKit")]
         ),
         .testTarget(
+            name: "FerruxTests",
+            dependencies: ["Ferrux"]
+        ),
+        .testTarget(
             name: "FerruxWebTests",
             dependencies: ["FerruxWeb"]
         ),

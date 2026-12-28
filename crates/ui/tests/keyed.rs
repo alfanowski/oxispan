@@ -2,10 +2,13 @@
 
 mod device;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use device::Device;
 use ferrux::{Load, Page, Row, Signal, action, empty, failed, list, page, row};
 use ferrux_headless::View;
-use ferrux_protocol::{Kind, NodeId, Op, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Note {
@@ -197,14 +200,19 @@ fn rows_leave_in_the_order_they_stood() {
 #[test]
 fn a_row_says_when_it_starts_and_stops_leading_somewhere() {
     let opens = Signal::new(Load::Ready(vec![(1, true), (2, false)]));
-    let content = list(
-        &opens,
-        |(id, _)| *id,
-        |(id, opens)| {
-            let row = row(format!("Row {id}"));
-            if *opens { row.on_open(|| {}) } else { row }
-        },
-    )
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let content = list(&opens, |(id, _)| *id, {
+        let opened = Rc::clone(&opened);
+        move |(id, opens)| {
+            let (id, row) = (*id, row(format!("Row {id}")));
+            if *opens {
+                let opened = Rc::clone(&opened);
+                row.on_open(move || opened.borrow_mut().push(id))
+            } else {
+                row
+            }
+        }
+    })
     .otherwise(
         empty("No rows"),
         failed("Couldn't load", action("Try again", || {})),
@@ -229,6 +237,11 @@ fn a_row_says_when_it_starts_and_stops_leading_somewhere() {
             },
         ]
     );
+    // A tap can still be on its way to the row that leads nowhere now.
+    for id in [first, second] {
+        device.send(&Event::Activated { id });
+    }
+    assert_eq!(*opened.borrow(), [2]);
 }
 
 #[cfg(debug_assertions)]
