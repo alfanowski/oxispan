@@ -36,13 +36,13 @@ impl Headless {
                 Prop::Moment(Moment::Time(time)) => {
                     write!(f, " {:02}:{:02}", time.hour(), time.minute())?;
                 }
-                Prop::Range { min, max, .. } => write!(f, " {min}..{max}")?,
+                Prop::Range(range) => write!(f, " {}..{}", range.min(), range.max())?,
                 Prop::Amount(amount) => write!(f, " = {amount}")?,
                 Prop::Source(Source::Asset(name) | Source::Url(name)) => write!(f, " from {name}")?,
                 Prop::Badge(count @ 1..) => write!(f, " ({count})")?,
                 Prop::Refreshing(true) => f.write_str(" refreshing")?,
                 Prop::Tip(tip) => write!(f, " ? {tip}")?,
-                Prop::Span { from, to } => write!(f, " = {from}..{to}")?,
+                Prop::Span(span) => write!(f, " = {}..{}", span.from(), span.to())?,
                 Prop::Period { from, to } => write!(f, " {}..{}", day(*from), day(*to))?,
                 Prop::Marked(days) => {
                     for marked in days {

@@ -42,7 +42,7 @@ impl Describe for DateRange {
                 })
             },
             |event| match event {
-                Event::PeriodPicked { from, to, .. } if from <= to => Some((*from, *to)),
+                Event::PeriodPicked { from, to, .. } => Some((*from, *to)),
                 _ => None,
             },
         );

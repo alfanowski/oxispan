@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Color, Coordinate, Date, Moment, Purpose, Request, Role, Symbol, Value};
+use crate::{Color, Coordinate, Date, Moment, PropKey, Purpose, Request, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -42,14 +42,7 @@ pub enum Prop {
     /// The date or the time a picker holds.
     Moment(Moment),
     /// What a slider goes between, and by how much if not freely.
-    Range {
-        /// The lowest value.
-        min: f64,
-        /// The highest value.
-        max: f64,
-        /// The distance between two values, if they are not all allowed.
-        step: Option<f64>,
-    },
+    Range(Range),
     /// Where a slider is.
     Amount(f64),
     /// Where a picture comes from.
@@ -61,12 +54,7 @@ pub enum Prop {
     /// What is worth knowing about an action, for whoever has not used it.
     Tip(String),
     /// The part of a range that was chosen.
-    Span {
-        /// Where it starts.
-        from: f64,
-        /// Where it ends.
-        to: f64,
-    },
+    Span(Span),
     /// The days that were chosen, first and last included.
     Period {
         /// The first day.
@@ -123,125 +111,110 @@ pub enum Source {
     Url(String),
 }
 
-/// Which property a [`Prop`] sets.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(u8)]
-pub enum PropKey {
-    /// [`Prop::Title`].
-    Title = 0,
-    /// [`Prop::Detail`].
-    Detail = 1,
-    /// [`Prop::Symbol`].
-    Symbol = 2,
-    /// [`Prop::Role`].
-    Role = 3,
-    /// [`Prop::Enabled`].
-    Enabled = 4,
-    /// [`Prop::Opens`].
-    Opens = 5,
-    /// [`Prop::Purpose`].
-    Purpose = 6,
-    /// [`Prop::Text`].
-    Text = 7,
-    /// [`Prop::On`].
-    On = 8,
-    /// [`Prop::Options`].
-    Options = 9,
-    /// [`Prop::Selected`].
-    Selected = 10,
-    /// [`Prop::Moment`].
-    Moment = 11,
-    /// [`Prop::Range`].
-    Range = 12,
-    /// [`Prop::Amount`].
-    Amount = 13,
-    /// [`Prop::Source`].
-    Source = 14,
-    /// [`Prop::Badge`].
-    Badge = 15,
-    /// [`Prop::Refreshing`].
-    Refreshing = 16,
-    /// [`Prop::Tip`].
-    Tip = 17,
-    /// [`Prop::Span`].
-    Span = 18,
-    /// [`Prop::Period`].
-    Period = 19,
-    /// [`Prop::Marked`].
-    Marked = 20,
-    /// [`Prop::Color`].
-    Color = 21,
-    /// [`Prop::Font`].
-    Font = 22,
-    /// [`Prop::Chosen`].
-    Chosen = 23,
-    /// [`Prop::Tokens`].
-    Tokens = 40,
-    /// [`Prop::Address`].
-    Address = 70,
-    /// [`Prop::Hosts`].
-    Hosts = 71,
-    /// [`Prop::Persistent`].
-    Persistent = 72,
-    /// [`Prop::Playing`].
-    Playing = 73,
-    /// [`Prop::Coordinate`].
-    Coordinate = 74,
-    /// [`Prop::Drawing`].
-    Drawing = 75,
-    /// [`Prop::Request`].
-    Request = 50,
-    /// [`Prop::Component`].
-    Component = 90,
-    /// [`Prop::Data`].
-    Data = 91,
+/// What a slider goes between, and by how much if not freely.
+///
+/// The range is finite, not empty and not reversed, and its step, if any, is
+/// positive.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    min: f64,
+    max: f64,
+    step: Option<f64>,
+}
+
+impl Range {
+    /// The range from `min` to `max`, stepping by `step` when allowed, or
+    /// `None` if it is empty, reversed, or has no usable step.
+    pub fn new(min: f64, max: f64, step: Option<f64>) -> Option<Self> {
+        (min.is_finite()
+            && max.is_finite()
+            && min < max
+            && step.is_none_or(|step| step.is_finite() && step > 0.0))
+        .then_some(Self { min, max, step })
+    }
+
+    /// The lowest value.
+    pub const fn min(self) -> f64 {
+        self.min
+    }
+
+    /// The highest value.
+    pub const fn max(self) -> f64 {
+        self.max
+    }
+
+    /// The distance between two values, if they are not all allowed.
+    pub const fn step(self) -> Option<f64> {
+        self.step
+    }
+}
+
+/// The part of a range that was chosen.
+///
+/// Both ends are finite and the span is not reversed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Span {
+    from: f64,
+    to: f64,
+}
+
+impl Span {
+    /// The span from `from` to `to`, or `None` if it is reversed or not
+    /// finite.
+    pub fn new(from: f64, to: f64) -> Option<Self> {
+        (from.is_finite() && to.is_finite() && from <= to).then_some(Self { from, to })
+    }
+
+    /// Where it starts.
+    pub const fn from(self) -> f64 {
+        self.from
+    }
+
+    /// Where it ends.
+    pub const fn to(self) -> f64 {
+        self.to
+    }
 }
 
 impl PropKey {
-    /// The key's stable tag on the wire.
-    pub const fn tag(self) -> u8 {
-        self as u8
-    }
-
-    /// The key with this tag, if there is one.
-    pub const fn from_tag(tag: u8) -> Option<Self> {
-        Some(match tag {
-            0 => Self::Title,
-            1 => Self::Detail,
-            2 => Self::Symbol,
-            3 => Self::Role,
-            4 => Self::Enabled,
-            5 => Self::Opens,
-            6 => Self::Purpose,
-            7 => Self::Text,
-            8 => Self::On,
-            9 => Self::Options,
-            10 => Self::Selected,
-            11 => Self::Moment,
-            12 => Self::Range,
-            13 => Self::Amount,
-            14 => Self::Source,
-            15 => Self::Badge,
-            16 => Self::Refreshing,
-            17 => Self::Tip,
-            18 => Self::Span,
-            19 => Self::Period,
-            20 => Self::Marked,
-            21 => Self::Color,
-            22 => Self::Font,
-            23 => Self::Chosen,
-            40 => Self::Tokens,
-            70 => Self::Address,
-            71 => Self::Hosts,
-            72 => Self::Persistent,
-            73 => Self::Playing,
-            74 => Self::Coordinate,
-            75 => Self::Drawing,
-            50 => Self::Request,
-            90 => Self::Component,
-            91 => Self::Data,
-            _ => return None,
-        })
+    /// Whether the core ever clears this property.
+    pub const fn clearable(self) -> bool {
+        match self {
+            Self::Detail
+            | Self::Symbol
+            | Self::Opens
+            | Self::Selected
+            | Self::Amount
+            | Self::Source
+            | Self::Badge
+            | Self::Span => true,
+            Self::Title
+            | Self::Role
+            | Self::Enabled
+            | Self::Purpose
+            | Self::Text
+            | Self::On
+            | Self::Options
+            | Self::Moment
+            | Self::Range
+            | Self::Refreshing
+            | Self::Tip
+            | Self::Period
+            | Self::Marked
+            | Self::Color
+            | Self::Font
+            | Self::Chosen
+            | Self::Tokens
+            | Self::Address
+            | Self::Hosts
+            | Self::Persistent
+            | Self::Playing
+            | Self::Coordinate
+            | Self::Drawing
+            | Self::Request
+            | Self::Component
+            | Self::Data => false,
+        }
     }
 }
 
@@ -261,13 +234,13 @@ impl Prop {
             Self::Options(_) => PropKey::Options,
             Self::Selected(_) => PropKey::Selected,
             Self::Moment(_) => PropKey::Moment,
-            Self::Range { .. } => PropKey::Range,
+            Self::Range(_) => PropKey::Range,
             Self::Amount(_) => PropKey::Amount,
             Self::Source(_) => PropKey::Source,
             Self::Badge(_) => PropKey::Badge,
             Self::Refreshing(_) => PropKey::Refreshing,
             Self::Tip(_) => PropKey::Tip,
-            Self::Span { .. } => PropKey::Span,
+            Self::Span(_) => PropKey::Span,
             Self::Period { .. } => PropKey::Period,
             Self::Marked(_) => PropKey::Marked,
             Self::Color(_) => PropKey::Color,

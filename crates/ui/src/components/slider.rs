@@ -2,7 +2,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop, PropKey};
+use ferrux_protocol::{Event, Kind, Prop, PropKey, Range as PropRange};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted, within};
@@ -64,11 +64,9 @@ impl Describe for Slider {
         let mut node = host.create(Kind::Slider);
         node.bind(&self.title, Prop::Title);
         let (min, max) = (*self.range.start(), *self.range.end());
-        node.set(Prop::Range {
-            min,
-            max,
-            step: self.step,
-        });
+        node.set(Prop::Range(
+            PropRange::new(min, max, self.step).expect("a slider's range is non-empty"),
+        ));
         node.mirror(
             &self.amount,
             PropKey::Amount,
