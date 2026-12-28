@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
+use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
 
 use crate::App;
@@ -16,6 +17,8 @@ enum Message {
     Event(Event),
     /// The work with this number is done, and this came of it.
     Done(u64, Box<dyn Any + Send>),
+    /// The work with this number panicked, so there is no result.
+    Lost(u64),
     /// Nobody holds the runtime any more.
     Stop,
 }
@@ -87,7 +90,7 @@ impl Runtime {
         if let Err(error) = self.0.0.send(Message::Event(event)) {
             match error.0 {
                 Message::Event(event) => crate::ask::discard_event(&event),
-                Message::Done(..) | Message::Stop => {}
+                Message::Done(..) | Message::Lost(_) | Message::Stop => {}
             }
         }
     }
@@ -105,15 +108,20 @@ fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
                 Message::Stop => return,
                 Message::Event(event) => app.dispatch(&event),
                 Message::Done(number, result) => {
-                    let then =
-                        LOCAL.with_borrow_mut(|local| local.as_mut()?.waiting.remove(&number));
-                    if let Some(then) = then {
+                    if let Some(then) = take_waiting(number) {
+                        // As in `App::dispatch`: what came before has settled.
+                        flush();
                         then(result);
                     }
                 }
+                Message::Lost(number) => drop(take_waiting(number)),
             }
         }
     }
+}
+
+fn take_waiting(number: u64) -> Option<Continuation> {
+    LOCAL.with_borrow_mut(|local| local.as_mut()?.waiting.remove(&number))
 }
 
 /// Runs `work` on another thread, and `then` with its result back on the core
@@ -136,7 +144,7 @@ fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
 /// }
 /// ```
 ///
-/// If `work` panics, `then` never runs.
+/// If `work` panics, `then` never runs, and the panic unwinds its own thread.
 ///
 /// # Panics
 ///
@@ -164,8 +172,16 @@ pub fn spawn<T: Send + 'static>(
     });
     thread::Builder::new()
         .name("ferrux work".into())
-        .spawn(move || {
-            let _ = outbox.send(Message::Done(number, Box::new(work())));
-        })
+        .spawn(
+            move || match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+                Ok(result) => {
+                    let _ = outbox.send(Message::Done(number, Box::new(result)));
+                }
+                Err(payload) => {
+                    let _ = outbox.send(Message::Lost(number));
+                    std::panic::resume_unwind(payload);
+                }
+            },
+        )
         .expect("the system can start a thread");
 }

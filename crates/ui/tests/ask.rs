@@ -3,7 +3,7 @@
 
 mod device;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -659,4 +659,25 @@ fn a_place_comes_back_from_the_only_ios_location_action() {
         answer: Answer::Place(place.clone()),
     });
     assert_eq!(seen.borrow().as_slice(), [Outcome::Done(place)]);
+}
+
+#[test]
+fn an_answer_is_dropped_when_its_page_left_in_the_same_turn() {
+    let path = Signal::new(vec![()]);
+    let heard = Rc::new(Cell::new(false));
+    let listener = Rc::clone(&heard);
+    let mut device = Device::launch(&stack(page("Home"), &path, move |()| {
+        let heard = Rc::clone(&listener);
+        page("Pushed").action(ask("Pick", pick_file(false), move |_| heard.set(true)))
+    }));
+    let ask = ask_node(&device, device.find(Kind::Action, "Pick"));
+
+    path.set(Vec::new());
+    device.app.dispatch(&Event::Answered {
+        id: ask,
+        answer: Answer::Cancelled,
+    });
+    device.turn();
+
+    assert!(!heard.get());
 }

@@ -6,7 +6,7 @@ use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, within};
 
 /// A span within a range, kept equal to a signal.
 #[derive(Clone)]
@@ -66,14 +66,10 @@ impl Describe for RangeSlider {
                 })
             },
             move |event| match event {
-                Event::Spanned { from, to, .. }
-                    if from.is_finite()
-                        && to.is_finite()
-                        && min <= *from
-                        && from <= to
-                        && *to <= max =>
-                {
-                    Some((*from, *to))
+                Event::Spanned { from, to, .. } => {
+                    let from = within(*from, min, max)?;
+                    let to = within(*to, min, max)?;
+                    (from <= to).then_some((from, to))
                 }
                 _ => None,
             },

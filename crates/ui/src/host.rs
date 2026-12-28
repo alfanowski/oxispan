@@ -11,6 +11,18 @@ use crate::dynamic::Dynamic;
 
 type Listener = Rc<dyn Fn(&Event)>;
 
+/// An amount the renderer reports, if it lies inside the range it was shown.
+///
+/// The bounds are finite and ordered, so a NaN or infinity falls outside.
+pub(crate) fn within(amount: f64, min: f64, max: f64) -> Option<f64> {
+    (min <= amount && amount <= max).then_some(amount)
+}
+
+/// An index the renderer reports, if it names one of `count`.
+pub(crate) fn index_of(index: u32, count: usize) -> Option<usize> {
+    usize::try_from(index).ok().filter(|index| *index < count)
+}
+
 /// The core's side of one tree: the ops not sent yet, and who listens to what.
 pub struct Host {
     next: Cell<u32>,
@@ -37,6 +49,7 @@ impl Host {
             id,
             effects: Vec::new(),
             children: Vec::new(),
+            optionals: None,
         }
     }
 
@@ -69,6 +82,8 @@ pub struct Mounted {
     pub(crate) id: NodeId,
     effects: Vec<Effect>,
     children: Vec<Mounted>,
+    /// The current node of each optional child, in declaration order.
+    optionals: Option<Rc<RefCell<Vec<Option<NodeId>>>>>,
 }
 
 impl Mounted {
@@ -251,6 +266,15 @@ impl Mounted {
     ) where
         T: Clone + PartialEq + 'static,
     {
+        let slots = Rc::clone(
+            self.optionals
+                .get_or_insert_with(|| Rc::new(RefCell::new(Vec::new()))),
+        );
+        let slot = {
+            let mut slots = slots.borrow_mut();
+            slots.push(None);
+            slots.len() - 1
+        };
         let (host, parent, signal) = (Rc::clone(&self.host), self.id, signal.clone());
         let after = self.children.last().map(|child| child.id);
         let mut shown: Option<(T, Mounted)> = None;
@@ -261,10 +285,16 @@ impl Mounted {
             }
             if let Some((_, node)) = shown.take() {
                 node.remove();
+                slots.borrow_mut()[slot] = None;
             }
             shown = wanted.map(|value| {
                 let node = untracked(|| mount(&host, &value));
-                node.place(parent, after);
+                let anchor = {
+                    let slots = slots.borrow();
+                    slots[..slot].iter().rev().find_map(|id| *id).or(after)
+                };
+                node.place(parent, anchor);
+                slots.borrow_mut()[slot] = Some(node.id);
                 (value, node)
             });
         }));

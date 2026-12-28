@@ -90,7 +90,8 @@ pub unsafe fn dispatch(runtime: *const Runtime, bytes: *const u8, length: usize)
 ///
 /// # Safety
 ///
-/// `runtime` comes from [`start`] and is not used again.
+/// `runtime` comes from [`start`], is only used on the main thread, and is
+/// not used again.
 pub unsafe fn stop(runtime: *mut Runtime) {
     // SAFETY: the caller promises that this is the only owner.
     drop(unsafe { Box::from_raw(runtime) });

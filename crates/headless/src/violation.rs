@@ -14,8 +14,10 @@ pub enum Violation {
     },
     /// An op names a node that is not in the tree.
     Unknown(NodeId),
-    /// A node was created twice.
+    /// A node id was created twice.
     Duplicate(NodeId),
+    /// The root was removed or moved.
+    Root(NodeId),
     /// A node was placed inside itself.
     Cycle(NodeId),
     /// A node was placed after one that is not under the same parent.
@@ -37,6 +39,7 @@ impl fmt::Display for Violation {
             }
             Self::Unknown(id) => write!(f, "node {} is not in the tree", id.0),
             Self::Duplicate(id) => write!(f, "node {} was created twice", id.0),
+            Self::Root(id) => write!(f, "node {} is the root, which stays", id.0),
             Self::Cycle(id) => write!(f, "node {} was placed inside itself", id.0),
             Self::NotASibling { child, sibling } => write!(
                 f,
