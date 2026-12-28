@@ -215,10 +215,12 @@ fn every_op() -> Batch {
         .map(|&kind| Op::Create { id, kind })
         .collect();
     for prop in every_prop() {
-        ops.push(Op::Clear {
-            id,
-            key: prop.key(),
-        });
+        if prop.key().clearable() {
+            ops.push(Op::Clear {
+                id,
+                key: prop.key(),
+            });
+        }
         ops.push(Op::Set { id, prop });
     }
     ops.push(Op::Place {

@@ -15,8 +15,8 @@ const HEAD: &str = r#"# Ferrux wire vectors, version 1.
 # Lines starting with # are ignored. Every other line is one of:
 #   read   <hex> <meaning>   a batch the renderer reads
 #   write  <hex> <meaning>   an event the renderer writes
-#   refuse <hex> <error>     bytes both decoders refuse; <error> is the name
-#                            of the DecodeError variant one of them returns
+#   refuse <hex> <error>     bytes that are no batch; <error> is the name of
+#                            the DecodeError variant that says why
 #
 # <hex> is lowercase, two digits a byte, without spaces.
 # A meaning is:
@@ -264,14 +264,14 @@ fn prop_specimens(key: PropKey) -> Vec<Prop> {
         PropKey::Detail => vec![Prop::Detail(text("detail"))],
         PropKey::Symbol => Symbol::ALL.iter().copied().map(Prop::Symbol).collect(),
         PropKey::Role => Role::ALL.iter().copied().map(Prop::Role).collect(),
-        PropKey::Enabled => vec![Prop::Enabled(true)],
-        PropKey::Opens => vec![Prop::Opens(true)],
+        PropKey::Enabled => vec![Prop::Enabled(true), Prop::Enabled(false)],
+        PropKey::Opens => vec![Prop::Opens(true), Prop::Opens(false)],
         PropKey::Purpose => Purpose::ALL.iter().copied().map(Prop::Purpose).collect(),
         PropKey::Text => vec![Prop::Text {
             value: text("text value"),
             revision: REVISION,
         }],
-        PropKey::On => vec![Prop::On(true)],
+        PropKey::On => vec![Prop::On(true), Prop::On(false)],
         PropKey::Options => vec![Prop::Options(vec![text("option one"), text("option two")])],
         PropKey::Selected => vec![Prop::Selected(HIGH_BIT_INDEX)],
         PropKey::Moment => vec![
@@ -288,7 +288,7 @@ fn prop_specimens(key: PropKey) -> Vec<Prop> {
             Prop::Source(Source::Url(text("url address"))),
         ],
         PropKey::Badge => vec![Prop::Badge(u32::MAX)],
-        PropKey::Refreshing => vec![Prop::Refreshing(true)],
+        PropKey::Refreshing => vec![Prop::Refreshing(true), Prop::Refreshing(false)],
         PropKey::Tip => vec![Prop::Tip(text("tip text"))],
         PropKey::Span => vec![Prop::Span(Span::new(0.25, 0.75).expect("a valid span"))],
         PropKey::Period => vec![Prop::Period {
@@ -302,8 +302,8 @@ fn prop_specimens(key: PropKey) -> Vec<Prop> {
         PropKey::Tokens => vec![Prop::Tokens(vec![text("token one"), text("token two")])],
         PropKey::Address => vec![Prop::Address(text("https://address.example"))],
         PropKey::Hosts => vec![Prop::Hosts(vec![text("host one"), text("host two")])],
-        PropKey::Persistent => vec![Prop::Persistent(true)],
-        PropKey::Playing => vec![Prop::Playing(true)],
+        PropKey::Persistent => vec![Prop::Persistent(true), Prop::Persistent(false)],
+        PropKey::Playing => vec![Prop::Playing(true), Prop::Playing(false)],
         PropKey::Coordinate => vec![Prop::Coordinate(coordinate())],
         PropKey::Drawing => vec![Prop::Drawing {
             value: vec![4, 5, 6, 8],
@@ -1091,10 +1091,59 @@ fn value_refusals() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+/// What a reader easily lets through: a flag that is neither, a day that no calendar has, a key that nothing clears.
+fn edge_refusals() -> Vec<(&'static str, Vec<u8>)> {
+    let set = |key: PropKey, value: &[u8]| {
+        let mut raw = Raw::new();
+        raw.batch_op(key).0.extend(value);
+        raw.done()
+    };
+    let mut cases = vec![
+        ("Overlong", vec![WIRE_VERSION, 0x80, 0x00, 0x00]),
+        (
+            "Overflow",
+            set(PropKey::Badge, &[0x80, 0x80, 0x80, 0x80, 0x10]),
+        ),
+        ("UnknownTag", vec![WIRE_VERSION, 1, 1, 2, 1, 200]),
+    ];
+    for key in [
+        PropKey::Opens,
+        PropKey::On,
+        PropKey::Refreshing,
+        PropKey::Persistent,
+        PropKey::Playing,
+        PropKey::Source,
+        PropKey::Moment,
+    ] {
+        cases.push(("UnknownTag", set(key, &[2])));
+    }
+    for (year, month, day) in [
+        (2100, 2, 29),
+        (2026, 0, 1),
+        (2026, 13, 1),
+        (2026, 4, 0),
+        (2026, 4, 31),
+    ] {
+        let mut raw = Raw::new();
+        raw.batch_op(PropKey::Moment)
+            .flag(false)
+            .varint(year)
+            .byte(month)
+            .byte(day);
+        cases.push(("Moment", raw.done()));
+    }
+    cases.push(("Moment", set(PropKey::Moment, &[1, 23, 60])));
+    for key in PropKey::ALL.iter().filter(|key| !key.clearable()) {
+        cases.push(("UnknownTag", vec![WIRE_VERSION, 1, 1, 2, 1, key.tag()]));
+    }
+    cases
+}
+
 fn refusal_cases() -> Vec<(&'static str, Vec<u8>)> {
     let mut cases = header_refusals();
     cases.extend(tag_refusals());
     cases.extend(value_refusals());
+    cases.extend(edge_refusals());
     cases
 }
 
@@ -1124,24 +1173,16 @@ fn push_write(out: &mut String, event: &Event) {
     writeln!(out, "write {} {}", hex_of(&bytes), show_event(event)).expect("writing to a String");
 }
 
+/// Writes the bytes a batch cannot be. An event is read by Rust alone, so what only an event cannot be is checked here
+/// and stays out of the file.
 fn push_refuse(out: &mut String, expected: &str, bytes: &[u8]) {
-    let batch = Batch::decode(bytes);
-    let event = Event::decode(bytes);
-    assert!(
-        batch.is_err() && event.is_err(),
-        "refused bytes are accepted: {}",
-        hex_of(bytes)
-    );
-    let named = batch
-        .err()
-        .as_ref()
-        .is_some_and(|error| error_name(error) == expected)
-        || event
-            .err()
-            .as_ref()
-            .is_some_and(|error| error_name(error) == expected);
-    assert!(named, "no decoder returns {expected} for {}", hex_of(bytes));
-    writeln!(out, "refuse {} {expected}", hex_of(bytes)).expect("writing to a String");
+    let hex = hex_of(bytes);
+    if Batch::decode(bytes).is_err_and(|error| error_name(&error) == expected) {
+        writeln!(out, "refuse {hex} {expected}").expect("writing to a String");
+        return;
+    }
+    let event = Event::decode(bytes).map_err(|error| error_name(&error));
+    assert_eq!(event, Err(expected), "{hex}");
 }
 
 fn one_op(op: Op) -> Batch {
@@ -1272,18 +1313,8 @@ fn wire_vectors_match_the_file() {
                 assert_eq!(show_event(&event), meaning, "line {at}");
             }
             "refuse" => {
-                let batch = Batch::decode(&bytes);
-                let event = Event::decode(&bytes);
-                assert!(batch.is_err() && event.is_err(), "line {at} is not refused");
-                let named = batch
-                    .as_ref()
-                    .err()
-                    .is_some_and(|error| error_name(error) == meaning)
-                    || event
-                        .as_ref()
-                        .err()
-                        .is_some_and(|error| error_name(error) == meaning);
-                assert!(named, "line {at} does not name {meaning}");
+                let error = Batch::decode(&bytes).expect_err("a batch that is refused");
+                assert_eq!(error_name(&error), meaning, "line {at}");
                 refused.insert(meaning.to_owned());
             }
             other => panic!("line {at}: unknown line kind {other}"),
