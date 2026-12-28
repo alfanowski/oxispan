@@ -35,6 +35,7 @@ internal fun Screen(renderer: Renderer) {
 @Composable
 private fun Tabs(tabs: Node, renderer: Renderer) {
     val stacks = tabs.children
+    if (stacks.isEmpty()) return
     val open = (tabs.props.selected ?: 0L).coerceIn(0L, stacks.lastIndex.toLong()).toInt()
     val places = rememberSaveableStateHolder()
     fun select(index: Int) {
