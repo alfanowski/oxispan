@@ -1,10 +1,14 @@
 //! The core thread, with real threads around it.
 
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferrux::{App, Batch, Event, Runtime, Signal, action, page, spawn, stack};
-use ferrux_protocol::{Kind, NodeId, Op, Prop};
+use ferrux::{App, Batch, Event, Runtime, Signal, action, ask, page, pick_media, spawn, stack};
+use ferrux_headless::Headless;
+use ferrux_protocol::{Answer, File, Kind, NodeId, Op, Prop};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -61,6 +65,139 @@ fn work_comes_back_to_the_core_thread() {
         second.ops.as_slice(),
         [Op::Set { prop: Prop::Title(title), .. }] if title == "Ready, done"
     ));
+}
+
+struct Trigger {
+    runtime: Runtime,
+    path: Signal<Vec<u8>>,
+    ask: Arc<Mutex<Option<NodeId>>>,
+    file: File,
+}
+
+/// An app whose Work action does `build`, on a page that answers an ask.
+fn trigger_app(
+    file: &File,
+    seen: &Arc<AtomicUsize>,
+    build: impl FnOnce(Trigger) -> Box<dyn Fn() + 'static> + Send + 'static,
+) -> (Runtime, Receiver<Batch>, NodeId) {
+    let (show, shown) = channel();
+    let (runtime_tx, runtime_rx) = channel::<Runtime>();
+    let ask_slot = Arc::new(Mutex::new(None));
+    let app_ask = Arc::clone(&ask_slot);
+    let app_seen = Arc::clone(seen);
+    let app_file = file.clone();
+    let runtime = Runtime::start(
+        move || {
+            let runtime = runtime_rx.recv().expect("the runtime handle");
+            let path = Signal::new(vec![1_u8]);
+            let work = build(Trigger {
+                runtime,
+                path: path.clone(),
+                ask: Arc::clone(&app_ask),
+                file: app_file,
+            });
+            let work: std::rc::Rc<dyn Fn()> = std::rc::Rc::from(work);
+            let seen = Arc::clone(&app_seen);
+            let ask_page = move |_: &u8| {
+                let work = std::rc::Rc::clone(&work);
+                let seen = Arc::clone(&seen);
+                page("Ask")
+                    .action(ask("Pick", pick_media(1), move |_| {
+                        seen.fetch_add(1, Ordering::SeqCst);
+                    }))
+                    .action(action("Work", move || work()))
+            };
+            App::launch(&stack(page("Home"), &path, ask_page))
+        },
+        move |batch| {
+            let _ = show.send(batch);
+        },
+    );
+    runtime_tx.send(runtime.clone()).expect("the core thread");
+    let first = shown.recv_timeout(PATIENCE).expect("a first batch");
+    let mut screen = Headless::new();
+    screen.apply(&first).expect("the first batch is valid");
+    let work = screen.find(Kind::Action, "Work").expect("the Work action");
+    let pick = screen.find(Kind::Action, "Pick").expect("the Pick action");
+    let ask_node = screen
+        .view(pick)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|id| screen.view(*id).unwrap().kind() == Kind::Ask)
+        .expect("an ask under Pick");
+    *ask_slot.lock().unwrap() = Some(ask_node);
+    (runtime, shown, work)
+}
+
+fn scratch(name: &str) -> File {
+    let directory = std::env::temp_dir().join(format!("ferrux-runtime-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a scratch directory");
+    let path = directory.join(name);
+    std::fs::write(&path, "hello").expect("a scratch file");
+    File {
+        path: path.to_string_lossy().into_owned(),
+        content_type: "text/plain".into(),
+        name: name.into(),
+    }
+}
+
+fn clean_up(file: &File) {
+    let _ = std::fs::remove_file(&file.path);
+    if let Some(directory) = Path::new(&file.path).parent() {
+        let _ = std::fs::remove_dir(directory);
+    }
+}
+
+#[test]
+fn an_answer_after_an_event_removed_the_page_is_discarded() {
+    let file = scratch("event.txt");
+    let seen = Arc::new(AtomicUsize::new(0));
+    let (runtime, shown, work) = trigger_app(&file, &seen, |trigger| {
+        Box::new(move || {
+            let ask = trigger.ask.lock().unwrap().expect("the ask id");
+            trigger.path.set(Vec::new());
+            trigger.runtime.dispatch(Event::Answered {
+                id: ask,
+                answer: Answer::Files(vec![trigger.file.clone()]),
+            });
+        })
+    });
+    runtime.dispatch(Event::Activated { id: work });
+    shown.recv_timeout(PATIENCE).expect("the turn after Work");
+    assert_eq!(seen.load(Ordering::SeqCst), 0, "the callback must not run");
+    assert!(!Path::new(&file.path).exists(), "the answer's file is deleted");
+    clean_up(&file);
+}
+
+#[test]
+fn an_answer_after_spawn_removed_the_page_is_discarded() {
+    let file = scratch("done.txt");
+    let seen = Arc::new(AtomicUsize::new(0));
+    let (runtime, shown, work) = trigger_app(&file, &seen, |trigger| {
+        Box::new(move || {
+            let (path, runtime, ask, file) = (
+                trigger.path.clone(),
+                trigger.runtime.clone(),
+                Arc::clone(&trigger.ask),
+                trigger.file.clone(),
+            );
+            spawn(move || (), move |()| {
+                let ask = ask.lock().unwrap().expect("the ask id");
+                path.set(Vec::new());
+                runtime.dispatch(Event::Answered {
+                    id: ask,
+                    answer: Answer::Files(vec![file.clone()]),
+                });
+            });
+        })
+    });
+    runtime.dispatch(Event::Activated { id: work });
+    shown.recv_timeout(PATIENCE).expect("the turn after the work");
+    assert_eq!(seen.load(Ordering::SeqCst), 0, "the callback must not run");
+    assert!(!Path::new(&file.path).exists(), "the answer's file is deleted");
+    clean_up(&file);
 }
 
 #[test]
