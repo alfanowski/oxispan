@@ -232,7 +232,7 @@ and which one is under a finger. If one of the two files is missing, the app doe
 | 67 of the 73 words, in the core | Written and tested |
 | Reference renderer, without a screen | Written and tested |
 | iOS renderer, in UIKit | Written, its tests not run yet |
-| Android renderer, in Jetpack Compose | Written, its tests not run yet |
+| Android renderer, in Jetpack Compose | Compiles; its plain tests pass, the ones that need a device have not run |
 | Custom components, and a line chart made of one | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Hot reload | Designed |
