@@ -12,7 +12,9 @@ final class Core {
         receiver = Receiver(show: show)
         // Balanced by the last call, the one with no bytes.
         let context = Unmanaged.passRetained(receiver).toOpaque()
-        runtime = ferrux_start(context) { context, bytes, length in
+        // Rust calls this on the core thread: without `@Sendable` it would belong to the main actor,
+        // and Swift would stop the app at the first batch.
+        runtime = ferrux_start(context) { @Sendable context, bytes, length in
             let receiver = Unmanaged<Receiver>.fromOpaque(context)
             if let bytes {
                 receiver.takeUnretainedValue().receive(UnsafeBufferPointer(start: bytes, count: length))
