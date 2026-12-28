@@ -55,6 +55,21 @@ fn pickers_hear_only_what_they_ask_for() {
 }
 
 #[test]
+fn a_slider_ignores_a_slid_amount_outside_its_range() {
+    let volume = Signal::new(0.5);
+    let mut device =
+        Device::page(page("P").content(section().item(slider("Volume", 0.0..=1.0, &volume))));
+    let id = device.find(Kind::Slider, "Volume");
+    for bad in [-0.5, 1.5, 50.0] {
+        assert_eq!(device.send(&Event::Slid { id, amount: bad }), []);
+        assert!(
+            (volume.get() - 0.5).abs() < f64::EPSILON,
+            "{bad} is not on the slider"
+        );
+    }
+}
+
+#[test]
 fn a_slider_stays_within_its_range() {
     let volume = Signal::new(0.5);
     let mut device =
@@ -130,7 +145,11 @@ fn a_sheet_lives_as_long_as_its_subject() {
 fn tabs_open_from_either_side() {
     let open = Signal::new(0);
     let empty = Signal::new(Vec::<()>::new());
-    let place = |title: &str| stack(page(title), &empty, |()| unreachable!("nothing is pushed"));
+    let place = |title: &str| {
+        stack(page(title), &empty, |()| -> ferrux::Page<ferrux::Blank> {
+            unreachable!("nothing is pushed")
+        })
+    };
     let mut device = Device::launch(
         &tabs(&open).tab("Home", Symbol::Home, place("Welcome")).tab(
             "Search",
@@ -143,6 +162,8 @@ fn tabs_open_from_either_side() {
 
     assert_eq!(device.send(&Event::Selected { id, index: 1 }), []);
     assert_eq!(open.get(), 1);
+    assert_eq!(device.send(&Event::Selected { id, index: 9 }), []);
+    assert_eq!(open.get(), 1, "there is no tenth tab");
     open.set(0);
     let prop = Prop::Selected(0);
     assert_eq!(device.turn(), [Op::Set { id, prop }]);

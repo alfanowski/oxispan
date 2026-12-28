@@ -1,6 +1,6 @@
 //! What a node says about itself.
 
-use crate::{Moment, Purpose, Role, Symbol};
+use crate::{Color, Coordinate, Date, Moment, Purpose, Request, Role, Symbol, Value};
 
 /// One property of a node: always a meaning, never an appearance.
 ///
@@ -54,6 +54,64 @@ pub enum Prop {
     Amount(f64),
     /// Where a picture comes from.
     Source(Source),
+    /// How many things wait inside. `0` shows nothing.
+    Badge(u32),
+    /// A collection can be asked for again, and whether that is under way.
+    Refreshing(bool),
+    /// What is worth knowing about an action, for whoever has not used it.
+    Tip(String),
+    /// The part of a range that was chosen.
+    Span {
+        /// Where it starts.
+        from: f64,
+        /// Where it ends.
+        to: f64,
+    },
+    /// The days that were chosen, first and last included.
+    Period {
+        /// The first day.
+        from: Date,
+        /// The last day.
+        to: Date,
+    },
+    /// The days that have something in them, sorted and without repeats.
+    Marked(Vec<Date>),
+    /// The colour a picker holds.
+    Color(Color),
+    /// The typeface a picker holds, by family name.
+    Font(String),
+    /// Which options, counting from 0 and in order.
+    Chosen(Vec<u32>),
+    /// The short texts a token field holds, in order.
+    Tokens(Vec<String>),
+    /// Where a web view or a link preview goes.
+    Address(String),
+    /// The hosts a web view keeps inside; everything else opens in the browser.
+    Hosts(Vec<String>),
+    /// Whether a web view's cookies and data outlast its page.
+    Persistent(bool),
+    /// Whether a video is playing.
+    Playing(bool),
+    /// Where a place stands on a map.
+    Coordinate(Coordinate),
+    /// A drawing, as opaque bytes, and the last edit the core had seen when
+    /// it wrote it.
+    ///
+    /// The renderer owns the canvas while a stroke is under way: it drops a
+    /// write whose `revision` is older than its own.
+    Drawing {
+        /// The new drawing.
+        value: Vec<u8>,
+        /// The revision of the last [`Drawn`](crate::Event::Drawn) the core had
+        /// received; `0` before any.
+        revision: u64,
+    },
+    /// What an [`Ask`](crate::Kind::Ask) asks the system to show.
+    Request(Request),
+    /// Which custom component this is: the name in its contract.
+    Component(String),
+    /// What a custom component shows, in the shape its contract gives.
+    Data(Value),
 }
 
 /// Where a picture comes from.
@@ -99,6 +157,44 @@ pub enum PropKey {
     Amount = 13,
     /// [`Prop::Source`].
     Source = 14,
+    /// [`Prop::Badge`].
+    Badge = 15,
+    /// [`Prop::Refreshing`].
+    Refreshing = 16,
+    /// [`Prop::Tip`].
+    Tip = 17,
+    /// [`Prop::Span`].
+    Span = 18,
+    /// [`Prop::Period`].
+    Period = 19,
+    /// [`Prop::Marked`].
+    Marked = 20,
+    /// [`Prop::Color`].
+    Color = 21,
+    /// [`Prop::Font`].
+    Font = 22,
+    /// [`Prop::Chosen`].
+    Chosen = 23,
+    /// [`Prop::Tokens`].
+    Tokens = 40,
+    /// [`Prop::Address`].
+    Address = 70,
+    /// [`Prop::Hosts`].
+    Hosts = 71,
+    /// [`Prop::Persistent`].
+    Persistent = 72,
+    /// [`Prop::Playing`].
+    Playing = 73,
+    /// [`Prop::Coordinate`].
+    Coordinate = 74,
+    /// [`Prop::Drawing`].
+    Drawing = 75,
+    /// [`Prop::Request`].
+    Request = 50,
+    /// [`Prop::Component`].
+    Component = 90,
+    /// [`Prop::Data`].
+    Data = 91,
 }
 
 impl PropKey {
@@ -125,6 +221,25 @@ impl PropKey {
             12 => Self::Range,
             13 => Self::Amount,
             14 => Self::Source,
+            15 => Self::Badge,
+            16 => Self::Refreshing,
+            17 => Self::Tip,
+            18 => Self::Span,
+            19 => Self::Period,
+            20 => Self::Marked,
+            21 => Self::Color,
+            22 => Self::Font,
+            23 => Self::Chosen,
+            40 => Self::Tokens,
+            70 => Self::Address,
+            71 => Self::Hosts,
+            72 => Self::Persistent,
+            73 => Self::Playing,
+            74 => Self::Coordinate,
+            75 => Self::Drawing,
+            50 => Self::Request,
+            90 => Self::Component,
+            91 => Self::Data,
             _ => return None,
         })
     }
@@ -149,6 +264,25 @@ impl Prop {
             Self::Range { .. } => PropKey::Range,
             Self::Amount(_) => PropKey::Amount,
             Self::Source(_) => PropKey::Source,
+            Self::Badge(_) => PropKey::Badge,
+            Self::Refreshing(_) => PropKey::Refreshing,
+            Self::Tip(_) => PropKey::Tip,
+            Self::Span { .. } => PropKey::Span,
+            Self::Period { .. } => PropKey::Period,
+            Self::Marked(_) => PropKey::Marked,
+            Self::Color(_) => PropKey::Color,
+            Self::Font(_) => PropKey::Font,
+            Self::Chosen(_) => PropKey::Chosen,
+            Self::Tokens(_) => PropKey::Tokens,
+            Self::Address(_) => PropKey::Address,
+            Self::Hosts(_) => PropKey::Hosts,
+            Self::Persistent(_) => PropKey::Persistent,
+            Self::Playing(_) => PropKey::Playing,
+            Self::Coordinate(_) => PropKey::Coordinate,
+            Self::Drawing { .. } => PropKey::Drawing,
+            Self::Request(_) => PropKey::Request,
+            Self::Component(_) => PropKey::Component,
+            Self::Data(_) => PropKey::Data,
         }
     }
 }

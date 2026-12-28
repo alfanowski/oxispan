@@ -1,0 +1,25 @@
+[package]
+name = "theatre"
+description = "A small Ferrux app with a component of its own."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+default-run = "theatre"
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+ferrux-bindings.workspace = true
+ferrux-chart.workspace = true
+ferrux-ffi.workspace = true
+ferrux-headless.workspace = true
+ferrux-protocol.workspace = true
+ferrux-ui.workspace = true

@@ -3,7 +3,8 @@
 use std::fmt;
 
 use crate::{
-    Date, Moment, NodeId, Prop, PropKey, Purpose, Role, Source, Symbol, Time, WIRE_VERSION,
+    Color, Coordinate, Date, DateTime, Moment, NodeId, Prop, PropKey, Purpose, Request, Role,
+    Source, Symbol, Time, Value, WIRE_VERSION,
 };
 
 /// Why some bytes are not a message.
@@ -30,6 +31,12 @@ pub enum DecodeError {
     Number,
     /// A day or a time that does not exist.
     Moment,
+    /// A point that is not on the Earth.
+    Coordinate,
+    /// A value outside what its meaning allows.
+    Value,
+    /// Lists inside lists, deeper than any contract goes.
+    Depth,
 }
 
 impl fmt::Display for DecodeError {
@@ -45,6 +52,9 @@ impl fmt::Display for DecodeError {
             Self::Text => f.write_str("a string is not UTF-8"),
             Self::Number => f.write_str("a number is not finite"),
             Self::Moment => f.write_str("there is no such day or time"),
+            Self::Coordinate => f.write_str("there is no such coordinate"),
+            Self::Value => f.write_str("a value is outside its meaning"),
+            Self::Depth => f.write_str("a value is nested too deep"),
         }
     }
 }
@@ -70,6 +80,11 @@ impl Writer {
         self.byte(u8::from(flag));
     }
 
+    pub(crate) fn event(&mut self, tag: u8, id: NodeId) {
+        self.byte(tag);
+        self.id(id);
+    }
+
     pub(crate) fn varint(&mut self, mut value: u64) {
         while value >= 0x80 {
             self.byte(value.to_le_bytes()[0] | 0x80);
@@ -92,16 +107,67 @@ impl Writer {
     }
 
     pub(crate) fn number(&mut self, number: f64) {
+        assert!(number.is_finite(), "a wire number must be finite");
         self.0.extend_from_slice(&number.to_le_bytes());
+    }
+
+    pub(crate) fn coordinate(&mut self, coordinate: Coordinate) {
+        self.number(coordinate.latitude());
+        self.number(coordinate.longitude());
+    }
+
+    pub(crate) fn drawing(&mut self, drawing: &[u8]) {
+        self.length(drawing.len());
+        self.0.extend_from_slice(drawing);
+    }
+
+    pub(crate) fn date(&mut self, date: Date) {
+        self.varint(u64::from(date.year()));
+        self.byte(date.month());
+        self.byte(date.day());
+    }
+
+    pub(crate) fn datetime(&mut self, datetime: DateTime) {
+        self.date(datetime.date());
+        self.time(datetime.time());
+    }
+
+    fn time(&mut self, time: Time) {
+        self.byte(time.hour());
+        self.byte(time.minute());
+    }
+
+    pub(crate) fn optional_text(&mut self, text: Option<&str>) {
+        self.flag(text.is_some());
+        if let Some(text) = text {
+            self.text(text);
+        }
+    }
+
+    pub(crate) fn color(&mut self, color: Color) {
+        self.0
+            .extend_from_slice(&[color.red, color.green, color.blue]);
+    }
+
+    pub(crate) fn texts(&mut self, texts: &[String]) {
+        self.length(texts.len());
+        for text in texts {
+            self.text(text);
+        }
+    }
+
+    pub(crate) fn indexes(&mut self, indexes: &[u32]) {
+        self.length(indexes.len());
+        for index in indexes {
+            self.varint(u64::from(*index));
+        }
     }
 
     pub(crate) fn moment(&mut self, moment: Moment) {
         match moment {
             Moment::Date(date) => {
                 self.byte(0);
-                self.varint(u64::from(date.year()));
-                self.byte(date.month());
-                self.byte(date.day());
+                self.date(date);
             }
             Moment::Time(time) => {
                 self.byte(1);
@@ -114,22 +180,30 @@ impl Writer {
     pub(crate) fn prop(&mut self, prop: &Prop) {
         self.byte(prop.key().tag());
         match prop {
-            Prop::Title(text) | Prop::Detail(text) => self.text(text),
+            Prop::Title(text)
+            | Prop::Detail(text)
+            | Prop::Tip(text)
+            | Prop::Font(text)
+            | Prop::Address(text) => {
+                self.text(text);
+            }
             Prop::Symbol(symbol) => self.byte(symbol.tag()),
             Prop::Role(role) => self.byte(role.tag()),
             Prop::Purpose(purpose) => self.byte(purpose.tag()),
-            Prop::Enabled(flag) | Prop::Opens(flag) | Prop::On(flag) => self.flag(*flag),
+            Prop::Enabled(flag)
+            | Prop::Opens(flag)
+            | Prop::On(flag)
+            | Prop::Refreshing(flag)
+            | Prop::Persistent(flag)
+            | Prop::Playing(flag) => {
+                self.flag(*flag);
+            }
             Prop::Text { value, revision } => {
                 self.text(value);
                 self.varint(*revision);
             }
-            Prop::Options(options) => {
-                self.length(options.len());
-                for option in options {
-                    self.text(option);
-                }
-            }
-            Prop::Selected(index) => self.varint(u64::from(*index)),
+            Prop::Options(options) => self.texts(options),
+            Prop::Selected(number) | Prop::Badge(number) => self.varint(u64::from(*number)),
             Prop::Moment(moment) => self.moment(*moment),
             Prop::Range { min, max, step } => {
                 self.number(*min);
@@ -148,6 +222,55 @@ impl Writer {
                 self.byte(tag);
                 self.text(name);
             }
+            Prop::Span { from, to } => {
+                self.number(*from);
+                self.number(*to);
+            }
+            Prop::Period { from, to } => {
+                self.date(*from);
+                self.date(*to);
+            }
+            Prop::Marked(days) => {
+                self.length(days.len());
+                for day in days {
+                    self.date(*day);
+                }
+            }
+            Prop::Color(color) => self.color(*color),
+            Prop::Chosen(indexes) => self.indexes(indexes),
+            Prop::Hosts(hosts) => self.texts(hosts),
+            Prop::Coordinate(coordinate) => self.coordinate(*coordinate),
+            Prop::Drawing { value, revision } => {
+                self.drawing(value);
+                self.varint(*revision);
+            }
+            Prop::Tokens(tokens) => self.texts(tokens),
+            Prop::Request(request) => request.write(self),
+            Prop::Component(name) => self.text(name),
+            Prop::Data(value) => self.value(value),
+        }
+    }
+
+    pub(crate) fn value(&mut self, value: &Value) {
+        self.byte(value.tag());
+        match value {
+            Value::Flag(flag) => self.flag(*flag),
+            Value::Number(number) => self.number(*number),
+            Value::Text(text) => self.text(text),
+            Value::Numbers(numbers) => {
+                self.length(numbers.len());
+                for number in numbers {
+                    self.number(*number);
+                }
+            }
+            Value::List(values) => self.values(values),
+        }
+    }
+
+    pub(crate) fn values(&mut self, values: &[Value]) {
+        self.length(values.len());
+        for value in values {
+            self.value(value);
         }
     }
 }
@@ -236,14 +359,62 @@ impl<'a> Reader<'a> {
             .ok_or(DecodeError::Number)
     }
 
+    pub(crate) fn coordinate(&mut self) -> Result<Coordinate, DecodeError> {
+        Coordinate::new(self.number()?, self.number()?).ok_or(DecodeError::Coordinate)
+    }
+
+    pub(crate) fn drawing(&mut self) -> Result<Vec<u8>, DecodeError> {
+        let length = self.length()?;
+        Ok(self.take(length)?.to_vec())
+    }
+
     pub(crate) fn moment(&mut self) -> Result<Moment, DecodeError> {
-        let moment = if self.flag()? {
-            Time::new(self.byte()?, self.byte()?).map(Moment::Time)
+        if self.flag()? {
+            let time = Time::new(self.byte()?, self.byte()?);
+            time.map(Moment::Time).ok_or(DecodeError::Moment)
         } else {
-            let year = u16::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)?;
-            Date::new(year, self.byte()?, self.byte()?).map(Moment::Date)
-        };
-        moment.ok_or(DecodeError::Moment)
+            self.date().map(Moment::Date)
+        }
+    }
+
+    pub(crate) fn date(&mut self) -> Result<Date, DecodeError> {
+        let year = u16::try_from(self.varint()?).map_err(|_| DecodeError::Overflow)?;
+        Date::new(year, self.byte()?, self.byte()?).ok_or(DecodeError::Moment)
+    }
+
+    pub(crate) fn datetime(&mut self) -> Result<DateTime, DecodeError> {
+        let date = self.date()?;
+        let time = Time::new(self.byte()?, self.byte()?).ok_or(DecodeError::Moment)?;
+        Ok(DateTime::new(date, time))
+    }
+
+    pub(crate) fn optional_text(&mut self) -> Result<Option<String>, DecodeError> {
+        self.flag()?.then(|| self.text()).transpose()
+    }
+
+    pub(crate) fn color(&mut self) -> Result<Color, DecodeError> {
+        Ok(Color {
+            red: self.byte()?,
+            green: self.byte()?,
+            blue: self.byte()?,
+        })
+    }
+
+    /// As many as the message says, each read by `read`.
+    fn several<T>(
+        &mut self,
+        read: impl Fn(&mut Self) -> Result<T, DecodeError>,
+    ) -> Result<Vec<T>, DecodeError> {
+        let count = self.length()?;
+        (0..count).map(|_| read(self)).collect()
+    }
+
+    pub(crate) fn texts(&mut self) -> Result<Vec<String>, DecodeError> {
+        self.several(Self::text)
+    }
+
+    pub(crate) fn indexes(&mut self) -> Result<Vec<u32>, DecodeError> {
+        self.several(Self::index)
     }
 
     pub(crate) fn text(&mut self) -> Result<String, DecodeError> {
@@ -267,10 +438,7 @@ impl<'a> Reader<'a> {
                 revision: self.varint()?,
             },
             PropKey::On => Prop::On(self.flag()?),
-            PropKey::Options => {
-                let count = self.length()?;
-                Prop::Options((0..count).map(|_| self.text()).collect::<Result<_, _>>()?)
-            }
+            PropKey::Options => Prop::Options(self.texts()?),
             PropKey::Selected => Prop::Selected(self.index()?),
             PropKey::Moment => Prop::Moment(self.moment()?),
             PropKey::Range => Prop::Range {
@@ -287,6 +455,67 @@ impl<'a> Reader<'a> {
                 };
                 Prop::Source(source(self.text()?))
             }
+            PropKey::Badge => Prop::Badge(self.index()?),
+            PropKey::Refreshing => Prop::Refreshing(self.flag()?),
+            PropKey::Tip => Prop::Tip(self.text()?),
+            PropKey::Span => Prop::Span {
+                from: self.number()?,
+                to: self.number()?,
+            },
+            PropKey::Period => Prop::Period {
+                from: self.date()?,
+                to: self.date()?,
+            },
+            PropKey::Marked => Prop::Marked(self.several(Self::date)?),
+            PropKey::Color => Prop::Color(self.color()?),
+            PropKey::Font => Prop::Font(self.text()?),
+            PropKey::Chosen => Prop::Chosen(self.indexes()?),
+            PropKey::Tokens => Prop::Tokens(self.texts()?),
+            PropKey::Address => Prop::Address(self.text()?),
+            PropKey::Hosts => Prop::Hosts(self.texts()?),
+            PropKey::Persistent => Prop::Persistent(self.flag()?),
+            PropKey::Playing => Prop::Playing(self.flag()?),
+            PropKey::Coordinate => Prop::Coordinate(self.coordinate()?),
+            PropKey::Drawing => Prop::Drawing {
+                value: self.drawing()?,
+                revision: self.varint()?,
+            },
+            PropKey::Request => Prop::Request(Request::read(self)?),
+            PropKey::Component => Prop::Component(self.text()?),
+            PropKey::Data => Prop::Data(self.value(0)?),
+        })
+    }
+
+    pub(crate) fn values(&mut self) -> Result<Vec<Value>, DecodeError> {
+        self.list(0)
+    }
+
+    fn list(&mut self, depth: u8) -> Result<Vec<Value>, DecodeError> {
+        let count = self.length()?;
+        (0..count).map(|_| self.value(depth)).collect()
+    }
+
+    fn value(&mut self, depth: u8) -> Result<Value, DecodeError> {
+        Ok(match self.byte()? {
+            Value::FLAG => Value::Flag(self.flag()?),
+            Value::NUMBER => Value::Number(self.number()?),
+            Value::TEXT => Value::Text(self.text()?),
+            Value::NUMBERS => {
+                let count = self.length()?;
+                Value::Numbers(
+                    (0..count)
+                        .map(|_| self.number())
+                        .collect::<Result<_, _>>()?,
+                )
+            }
+            Value::LIST => {
+                // The bytes choose how deep this recursion goes.
+                if depth >= Value::DEEPEST {
+                    return Err(DecodeError::Depth);
+                }
+                Value::List(self.list(depth + 1)?)
+            }
+            tag => return Err(DecodeError::UnknownTag { what: "value", tag }),
         })
     }
 }

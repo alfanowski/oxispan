@@ -1,0 +1,52 @@
+# The newest stable versions that build against SDK 37.0. Compose 1.13 and Coil 3.7 ask for 37.1.
+[versions]
+agp = "9.5.3"
+ndk = "28.2.13676358"
+kotlin = "2.4.21"
+compose-bom = "2026.09.00"
+material3 = "1.5.0"
+adaptive = "1.3.0"
+activity = "1.13.1"
+navigation3 = "1.2.2"
+coil = "3.6.3"
+core = "1.20.0"
+browser = "1.10.0"
+credentials = "1.6.0"
+googleid = "1.2.1"
+mlkit-document-scanner = "16.0.0"
+webkit = "1.18.0"
+media3 = "1.11.2"
+maps-compose = "8.0.0"
+junit = "4.13.2"
+test-runner = "1.7.0"
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+
+[libraries]
+android-gradle-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp" }
+compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
+compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
+compose-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite", version.ref = "material3" }
+compose-adaptive = { module = "androidx.compose.material3.adaptive:adaptive-layout", version.ref = "adaptive" }
+compose-test = { module = "androidx.compose.ui:ui-test-junit4" }
+compose-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
+navigation3 = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
+core = { module = "androidx.core:core", version.ref = "core" }
+browser = { module = "androidx.browser:browser", version.ref = "browser" }
+credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
+credentials-play-services-auth = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+mlkit-document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "mlkit-document-scanner" }
+webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3" }
+media3-ui-compose-material3 = { module = "androidx.media3:media3-ui-compose-material3", version.ref = "media3" }
+maps-compose = { module = "com.google.maps.android:maps-compose", version.ref = "maps-compose" }
+junit = { module = "junit:junit", version.ref = "junit" }
+test-runner = { module = "androidx.test:runner", version.ref = "test-runner" }

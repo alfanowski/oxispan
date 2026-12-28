@@ -1,6 +1,6 @@
 [package]
 name = "notes"
-description = "A small Ferrux app, run without a screen."
+description = "A small Ferrux app."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[lib]
+crate-type = ["rlib", "staticlib"]
+
 [dependencies]
+ferrux-ffi.workspace = true
 ferrux-headless.workspace = true
 ferrux-protocol.workspace = true
 ferrux-ui.workspace = true

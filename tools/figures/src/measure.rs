@@ -38,9 +38,11 @@ fn launch(count: usize) -> (App, Signal<Load<Vec<Note>>>, Batch) {
                 failed("Couldn't load your notes", action("Try again", || {})),
             ),
         );
-    let mut app = App::launch(&stack(page, &Signal::new(Vec::<()>::new()), |()| {
-        unreachable!("nothing is pushed")
-    }));
+    let mut app = App::launch(&stack(
+        page,
+        &Signal::new(Vec::<()>::new()),
+        |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+    ));
     let first = app.turn().expect("a launch describes the app");
     (app, notes, first)
 }

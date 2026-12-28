@@ -1,17 +1,138 @@
 # iOS renderer
 
-Not started. It belongs to the [first milestone](../../docs/roadmap.md).
+A Swift package that turns the [protocol](../../docs/spec/protocol.md) into UIKit. iOS 18 and
+later.
 
-A Swift package that turns the [protocol](../../docs/spec/protocol.md) into UIKit.
+An app needs two lines of Swift, and the rest is Rust:
 
-- **UIKit, not SwiftUI:** the protocol sends precise changes, and UIKit accepts them as
-  they are. A diffable data source already works by identity, as the protocol does.
-- **Lists** are `UICollectionView` with a diffable data source. A changed row is
-  reconfigured, not reloaded.
-- **A batch** is applied on the main thread, in one pass.
-- **`Left`** is sent when the navigation transition completes, never when it starts.
-- **Text** follows the revision rule. A field is never written to while it holds marked
-  text.
+```swift
+import Ferrux
 
-`ferrux-headless` defines correct behaviour: given the same batches, the two trees must be
-equal.
+@main final class NotesApp: FerruxApp {}
+```
+
+To see one, open `examples/notes/ios/Notes.xcodeproj` and run it. Xcode builds the Rust side by
+itself, once `rustup target add aarch64-apple-ios-sim` has been run.
+
+## How it is made
+
+| File | Does |
+| --- | --- |
+| `Core` | Starts the Rust side and reads its batches, on the core thread |
+| `Wire`, `Vocabulary` | The protocol, as Swift types |
+| `Tree` | The app as it is now, and who has to hear of a change |
+| `Renderer` | Gives each screen its controller, and does what an action asks |
+| `TabsController`, `StackController`, `PageController` | One controller for each kind of screen |
+| `Cells` | One cell for each kind of item |
+| `NoticeController` | A notice above the keyboard, dismissed by hand or by time |
+| `PageChrome` | What every page has around its content: title, actions, search, sheet, notices |
+| `PagesController`, `SplitController` | Pages side by side with a page control, and a split with a stand-in |
+| `Ask`, `AskFiles`, `AskUIKit` | The ask shape, its files and the system screens that need only UIKit |
+| `Registry` | The one registration optional modules use, for system screens and view content |
+| `Views` | The protocol and host of a view that an optional module draws |
+| `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
+
+`FerruxChart` is a library apart, for apps that use the `ferrux-chart` crate. To see it, and a
+component of an app's own, open `examples/theatre/ios/Theatre.xcodeproj`.
+
+- **Bytes are read on the core thread.** The main thread receives changes ready to apply.
+- **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
+  list of ten and in one of ten thousand.
+- **A changed row is reconfigured**, never reloaded, so its cell and its animations survive.
+- **`Left` is sent when a transition has ended.** A back swipe abandoned half way says nothing.
+- **A field is never written to while it holds marked text**, and a write older than the last
+  keystroke is dropped.
+
+## How a component chooses its look
+
+The page says what it means, and the place decides the rest:
+
+| Meaning | Where | Becomes |
+| --- | --- | --- |
+| `Action` | On a page | A bar button. The primary one is prominent |
+| | In a section | A row in the tint colour, or red when it destroys something |
+| `Confirm` | On an action | An action sheet that springs from the control |
+| `Row` | In a list | Title above, detail below |
+| | In a section | Title on one side, value on the other |
+| `Empty`, `Failed`, `Loading` | Alone on a page | The whole page |
+| | Beside other content | An item |
+
+## Asking the system
+
+The `Ferrux` target knows the request and answer shapes, the `Registry`, the usage check, the
+file directory and the screens that need only UIKit (`share`, `take_photo`, `pick_file`,
+`edit_video`, `define`), because UIKit is always linked. Every other system family is its own
+optional product, so an app that does not ask for photos does not link PhotosUI, PassKit,
+Contacts, EventKit and the rest:
+
+| Product | Requests | Framework |
+| --- | --- | --- |
+| `FerruxAskSafari` | `browse` | SafariServices |
+| `FerruxAskPhotos` | `pick_media` | PhotosUI |
+| `FerruxAskVision` | `scan` | VisionKit |
+| `FerruxAskMessages` | `compose_mail`, `compose_message` | MessageUI |
+| `FerruxAskSignIn` | `sign_in` | AuthenticationServices |
+| `FerruxAskPasses` | `add_pass` | PassKit |
+| `FerruxAskLocation` | `current_location` | CoreLocation |
+| `FerruxAskContacts` | `pick_contact`, `show_contact` | Contacts, ContactsUI |
+| `FerruxAskEvents` | `add_event` | EventKit, EventKitUI |
+| `FerruxAskMap` | `show_place`, `look_around` | MapKit |
+| `FerruxAskPreview` | `preview` | QuickLook |
+
+The view words draw with frameworks that are optional the same way:
+
+| Product | Words | Framework |
+| --- | --- | --- |
+| `FerruxWeb` | `web` | WebKit |
+| `FerruxVideo` | `video` | AVKit |
+| `FerruxMap` | `map`, `pin` | MapKit |
+| `FerruxLinkPreview` | `link_preview` | LinkPresentation |
+| `FerruxDrawing` | `drawing` | PencilKit |
+
+Every module conforms to `Module` and registers its screens or view content into the renderer's
+own `Registry`. An app names the modules it links on `FerruxApp`; there is no global state:
+
+```swift
+import Ferrux
+import FerruxAskPhotos
+import FerruxWeb
+
+@main final class NotesApp: FerruxApp {
+    override var modules: [any Module.Type] { [AskPhotos.self, WebViews.self] }
+}
+```
+
+The renderer asks each module in turn whether it has a screen for a request; a module answers
+`nil` when it does not. A request whose family is not linked answers `Refused(Unavailable)`
+without presenting anything. Before presenting a screen that needs a usage description, the
+handler checks `Info.plist`; when the key is missing or empty it logs the precise key,
+never the request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
+
+Run `tools/typecheck-ios` to type-check the core target, `FerruxChart` with its C header, and
+every optional target.
+
+## Custom components
+
+An app that has [components of its own](../../docs/spec/custom-components.md) adds one line, and a
+drawing that is missing does not compile:
+
+```swift
+@main final class TheatreApp: FerruxApp {
+    override var drawings: [any Drawing.Type] { Drawings.all }
+}
+```
+
+## Checked
+
+`tools/check-ios` uses the app as a person would: back swipes, abandoned ones too, typing, a
+sheet dragged away, every control in the settings.
+
+Each view word's content belongs to its node, so a reused cell only hosts its view. A kind
+whose module is not named stops with a sentence that says to link its module and add it to
+`FerruxApp.modules`.
+
+## Type-check
+
+```sh
+tools/typecheck-ios
+```

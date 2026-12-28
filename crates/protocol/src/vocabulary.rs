@@ -79,6 +79,61 @@ vocabulary! {
         Empty = 19,
         /// Content that could not be had.
         Failed = 20,
+        /// What a component shows on the system that does not have it.
+        Elsewhere = 21,
+        /// A keyed collection whose items are recognised by their look, side
+        /// by side.
+        Grid = 22,
+        /// A keyed collection to browse along one line.
+        Carousel = 23,
+        /// Pages next to each other in one place; its children are pages.
+        Pages = 24,
+        /// A page, what it opens beside it, and what stands in for nothing
+        /// open.
+        Split = 25,
+        /// Editable text of any length.
+        Editor = 26,
+        /// What the user looks for in a page.
+        Search = 27,
+        /// A value changed one step at a time.
+        Stepper = 28,
+        /// A span within a range.
+        RangeSlider = 29,
+        /// A first and a last day.
+        DateRange = 30,
+        /// A month of days, some of them marked, one chosen.
+        Calendar = 31,
+        /// A colour the user chooses.
+        ColorPicker = 32,
+        /// A typeface the user chooses.
+        FontPicker = 33,
+        /// Any number of options out of several.
+        Filters = 34,
+        /// Short texts the user adds and takes away.
+        Tokens = 35,
+        /// How much of something is done.
+        Progress = 36,
+        /// Something that just happened, said in passing.
+        Notice = 37,
+        /// What the user copied elsewhere, handed over with a tap.
+        Paste = 38,
+        /// A web page.
+        Web = 70,
+        /// A video.
+        Video = 71,
+        /// Places on a map.
+        Map = 72,
+        /// A preview of a link.
+        LinkPreview = 73,
+        /// A drawing.
+        Drawing = 74,
+        /// One place on a map.
+        Pin = 75,
+        /// An action that asks the system for something.
+        Ask = 60,
+        /// A component the vocabulary does not have, drawn by native code of its
+        /// own (`docs/spec/custom-components.md`).
+        Custom = 100,
     }
 }
 

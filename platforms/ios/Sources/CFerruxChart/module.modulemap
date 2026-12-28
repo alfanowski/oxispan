@@ -1,0 +1,4 @@
+module CFerruxChart {
+    header "Chart.h"
+    export *
+}

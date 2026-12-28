@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
+use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
 
 use crate::App;
@@ -16,6 +17,8 @@ enum Message {
     Event(Event),
     /// The work with this number is done, and this came of it.
     Done(u64, Box<dyn Any + Send>),
+    /// The work with this number panicked, so there is no result.
+    Lost(u64),
     /// Nobody holds the runtime any more.
     Stop,
 }
@@ -57,6 +60,9 @@ impl Runtime {
     /// `show` receives each batch, on the core thread: a renderer hands it
     /// over to its own and returns.
     ///
+    /// A panic on the core thread ends the process, once the panic hook has
+    /// spoken: a screen that answers nothing would be worse.
+    ///
     /// # Panics
     ///
     /// When the system cannot start a thread.
@@ -74,7 +80,7 @@ impl Runtime {
                     next: 0,
                     waiting: HashMap::new(),
                 }));
-                run(launch(), &inbox, show);
+                run(launch, &inbox, show);
             })
             .expect("the system can start a thread");
         Self(Arc::new(Handle(outbox)))
@@ -82,12 +88,34 @@ impl Runtime {
 
     /// Hands over something the user did, and returns at once.
     pub fn dispatch(&self, event: Event) {
-        // Fails only if the core thread panicked: there is nobody to tell.
-        let _ = self.0.0.send(Message::Event(event));
+        // Fails only if the core thread is gone: the answer's files, if any,
+        // have nobody to reach and are deleted here.
+        if let Err(error) = self.0.0.send(Message::Event(event)) {
+            match error.0 {
+                Message::Event(event) => crate::ask::discard_event(&event),
+                Message::Done(..) | Message::Lost(_) | Message::Stop => {}
+            }
+        }
     }
 }
 
-fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
+/// Ends the process when the core thread panics.
+///
+/// Without the core the screen stays up and answers nothing. A crash is seen,
+/// reported by the system, and starts the app again.
+struct Vital;
+
+impl Drop for Vital {
+    fn drop(&mut self) {
+        if thread::panicking() {
+            std::process::abort();
+        }
+    }
+}
+
+fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
+    let _vital = Vital;
+    let mut app = launch();
     loop {
         if let Some(batch) = app.turn() {
             show(batch);
@@ -99,15 +127,20 @@ fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
                 Message::Stop => return,
                 Message::Event(event) => app.dispatch(&event),
                 Message::Done(number, result) => {
-                    let then =
-                        LOCAL.with_borrow_mut(|local| local.as_mut()?.waiting.remove(&number));
-                    if let Some(then) = then {
+                    if let Some(then) = take_waiting(number) {
+                        // As in `App::dispatch`: what came before has settled.
+                        flush();
                         then(result);
                     }
                 }
+                Message::Lost(number) => drop(take_waiting(number)),
             }
         }
     }
+}
+
+fn take_waiting(number: u64) -> Option<Continuation> {
+    LOCAL.with_borrow_mut(|local| local.as_mut()?.waiting.remove(&number))
 }
 
 /// Runs `work` on another thread, and `then` with its result back on the core
@@ -130,7 +163,7 @@ fn run(mut app: App, inbox: &Receiver<Message>, show: impl Fn(Batch)) {
 /// }
 /// ```
 ///
-/// If `work` panics, `then` never runs.
+/// If `work` panics, `then` never runs, and the panic unwinds its own thread.
 ///
 /// # Panics
 ///
@@ -158,8 +191,16 @@ pub fn spawn<T: Send + 'static>(
     });
     thread::Builder::new()
         .name("ferrux work".into())
-        .spawn(move || {
-            let _ = outbox.send(Message::Done(number, Box::new(work())));
-        })
+        .spawn(
+            move || match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+                Ok(result) => {
+                    let _ = outbox.send(Message::Done(number, Box::new(result)));
+                }
+                Err(payload) => {
+                    let _ = outbox.send(Message::Lost(number));
+                    std::panic::resume_unwind(payload);
+                }
+            },
+        )
         .expect("the system can start a thread");
 }

@@ -5,12 +5,15 @@ use std::rc::Rc;
 use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event, NodeId};
 
-use crate::components::{Stack, Tabs};
+use crate::components::{Pages, Split, Stack, Tabs};
 use crate::host::{Describe, Host, Mounted};
 
-/// What an application can start on: a [`Stack`], or several under [`Tabs`].
+/// What an application can start on: a [`Stack`], several under [`Tabs`], or
+/// one of the screens that hold pages itself.
 pub trait Root: Describe {}
 
+impl Root for Pages {}
+impl Root for Split {}
 impl Root for Stack {}
 impl Root for Tabs {}
 
@@ -40,8 +43,10 @@ impl App {
     /// Hands the application something the user did.
     ///
     /// An event for a node already gone is dropped: the user acted on what was
-    /// still on the screen.
+    /// still on the screen. That holds within a turn too: what the events before
+    /// this one removed is gone before it is heard.
     pub fn dispatch(&self, event: &Event) {
+        flush();
         self.host.dispatch(event);
     }
 

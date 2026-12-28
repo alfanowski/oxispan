@@ -7,17 +7,25 @@
 //!
 //! The rules a renderer must follow are in `docs/spec/protocol.md`.
 
+mod ask;
+mod color;
+mod coordinate;
 mod event;
 mod moment;
 mod op;
 mod prop;
+mod value;
 mod vocabulary;
 mod wire;
 
+pub use ask::{Answer, Contact, Credential, File, Place, Refusal, Request};
+pub use color::Color;
+pub use coordinate::Coordinate;
 pub use event::Event;
-pub use moment::{Date, Moment, Time};
+pub use moment::{Date, DateTime, Moment, Time};
 pub use op::{Batch, NodeId, Op};
 pub use prop::{Prop, PropKey, Source};
+pub use value::Value;
 pub use vocabulary::{Kind, Purpose, Role, Symbol};
 pub use wire::DecodeError;
 

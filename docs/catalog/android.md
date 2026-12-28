@@ -6,42 +6,42 @@ table with the published files.
 
 | Ferrux | | Native |
 | --- | --- | --- |
-| `App` | Core | `MaterialTheme`, `MaterialExpressiveTheme`, `ProvideTextStyle`, `Surface` |
-| `Tabs` | Core | `NavigationBar`, `NavigationBarItem`, `ShortNavigationBar`, `ShortNavigationBarItem`, `FloatingNavigationBarItem`, `NavigationRail`, `NavigationRailItem`, `WideNavigationRail`, `WideNavigationRailItem`, `ModalWideNavigationRail`, `NavigationDrawerItem`, `ModalNavigationDrawer`, `DismissibleNavigationDrawer`, `PermanentNavigationDrawer`, `ModalDrawerSheet`, `DismissibleDrawerSheet`, `PermanentDrawerSheet`, `NavigationSuite`, `NavigationSuiteItem`, `NavigationSuiteScaffold`, `NavigationSuiteScaffoldLayout` |
-| `Page` | Core | `Scaffold`, `TopAppBar`, `CenterAlignedTopAppBar`, `MediumTopAppBar`, `MediumFlexibleTopAppBar`, `LargeTopAppBar`, `LargeFlexibleTopAppBar`, `TwoRowsTopAppBar`, `BottomAppBar`, `FlexibleBottomAppBar`, `AppBarColumn`, `AppBarRow`, `AppBarOverflowIndicator`, `HorizontalFloatingToolbar`, `VerticalFloatingToolbar` |
-| `Sheet` | Core | `ModalBottomSheet`, `BottomSheet`, `BottomSheetScaffold`, `DragHandle`, `Scrim` |
-| `Section` | Core | `HorizontalDivider`, `VerticalDivider`, `Divider` |
-| `List` | Core | `LazyColumn` |
-| `Row` | Core | `ListItem`, `SegmentedListItem`, `Card`, `ElevatedCard`, `OutlinedCard` |
-| `Text` | Core | `Text`, `BasicText`, `ClickableText`, `SelectionContainer`, `DisableSelection` |
-| `Image` | Core | `Image`, `Icon` |
-| `Field` | Core | `TextField`, `OutlinedTextField`, `SecureTextField`, `OutlinedSecureTextField` |
-| `Toggle` | Core | `Switch`, `Checkbox`, `TriStateCheckbox` |
-| `Choice` | Core | `RadioButton`, `SegmentedButton`, `SingleChoiceSegmentedButtonRow`, `ExposedDropdownMenu`, `ExposedDropdownMenuBox` |
-| `DatePicker` | Core | `DatePicker`, `DatePickerDialog`, `TimePicker`, `TimePickerDialog`, `VibrantTimePickerDialog`, `TimeInput`, `TimeScroll`, `ScrollField` |
-| `Slider` | Core | `Slider`, `VerticalSlider` |
-| `Action` | Core | `Button`, `ElevatedButton`, `FilledTonalButton`, `OutlinedButton`, `TextButton`, `IconButton`, `FilledIconButton`, `FilledTonalIconButton`, `OutlinedIconButton`, `FloatingActionButton`, `SmallFloatingActionButton`, `MediumFloatingActionButton`, `LargeFloatingActionButton`, `StandardFloatingActionButton`, `VibrantFloatingActionButton`, `ExtendedFloatingActionButton`, `SmallExtendedFloatingActionButton`, `MediumExtendedFloatingActionButton`, `LargeExtendedFloatingActionButton`, `AssistChip`, `ElevatedAssistChip`, `SuggestionChip`, `ElevatedSuggestionChip`, `ButtonGroup` |
-| `Menu` | Core | `DropdownMenu`, `DropdownMenuItem`, `DropdownMenuGroup`, `DropdownMenuGroupLabel`, `DropdownMenuPopup`, `DropdownMenuItemChecked`, `DropdownMenuItemSelected`, `DropdownMenuItemTrailingLabel`, `CheckableDropdownMenuItem`, `SelectableDropdownMenuItem`, `FloatingActionButtonMenu`, `FloatingActionButtonMenuItem`, `ToggleFloatingActionButton`, `SplitButtonLayout`, `LeadingButton`, `TrailingButton`, `ElevatedLeadingButton`, `ElevatedTrailingButton`, `OutlinedLeadingButton`, `OutlinedTrailingButton`, `TonalLeadingButton`, `TonalTrailingButton` |
-| `Confirm` | Core | `AlertDialog`, `BasicAlertDialog` |
-| `Loading` | Core | `LoadingIndicator`, `ContainedLoadingIndicator` |
-| Badge | To write | `Badge`, `BadgedBox` |
-| Carousel | To write | `HorizontalCenteredHeroCarousel`, `HorizontalMultiBrowseCarousel`, `HorizontalUncontainedCarousel`, `LazyRow` |
+| `App` | Written | `MaterialTheme`, `MaterialExpressiveTheme`, `ProvideTextStyle`, `Surface` |
+| `Tabs` | Written | `NavigationBar`, `NavigationBarItem`, `ShortNavigationBar`, `ShortNavigationBarItem`, `FloatingNavigationBarItem`, `NavigationRail`, `NavigationRailItem`, `WideNavigationRail`, `WideNavigationRailItem`, `ModalWideNavigationRail`, `NavigationDrawerItem`, `ModalNavigationDrawer`, `DismissibleNavigationDrawer`, `PermanentNavigationDrawer`, `ModalDrawerSheet`, `DismissibleDrawerSheet`, `PermanentDrawerSheet`, `NavigationSuite`, `NavigationSuiteItem`, `NavigationSuiteScaffold`, `NavigationSuiteScaffoldLayout` |
+| `Page` | Written | `Scaffold`, `TopAppBar`, `CenterAlignedTopAppBar`, `MediumTopAppBar`, `MediumFlexibleTopAppBar`, `LargeTopAppBar`, `LargeFlexibleTopAppBar`, `TwoRowsTopAppBar`, `BottomAppBar`, `FlexibleBottomAppBar`, `AppBarColumn`, `AppBarRow`, `AppBarOverflowIndicator`, `HorizontalFloatingToolbar`, `VerticalFloatingToolbar` |
+| `Sheet` | Written | `ModalBottomSheet`, `BottomSheet`, `BottomSheetScaffold`, `DragHandle`, `Scrim` |
+| `Section` | Written | `HorizontalDivider`, `VerticalDivider`, `Divider` |
+| `List` | Written | `LazyColumn` |
+| `Row` | Written | `ListItem`, `SegmentedListItem`, `Card`, `ElevatedCard`, `OutlinedCard` |
+| `Text` | Written | `Text`, `BasicText`, `ClickableText`, `SelectionContainer`, `DisableSelection` |
+| `Image` | Written | `Image`, `Icon` |
+| `Field` | Written | `TextField`, `OutlinedTextField`, `SecureTextField`, `OutlinedSecureTextField` |
+| `Toggle` | Written | `Switch`, `Checkbox`, `TriStateCheckbox` |
+| `Choice` | Written | `RadioButton`, `SegmentedButton`, `SingleChoiceSegmentedButtonRow`, `ExposedDropdownMenu`, `ExposedDropdownMenuBox` |
+| `DatePicker` | Written | `DatePicker`, `DatePickerDialog`, `TimePicker`, `TimePickerDialog`, `VibrantTimePickerDialog`, `TimeInput`, `TimeScroll`, `ScrollField` |
+| `Slider` | Written | `Slider`, `VerticalSlider` |
+| `Action` | Written | `Button`, `ElevatedButton`, `FilledTonalButton`, `OutlinedButton`, `TextButton`, `IconButton`, `FilledIconButton`, `FilledTonalIconButton`, `OutlinedIconButton`, `FloatingActionButton`, `SmallFloatingActionButton`, `MediumFloatingActionButton`, `LargeFloatingActionButton`, `StandardFloatingActionButton`, `VibrantFloatingActionButton`, `ExtendedFloatingActionButton`, `SmallExtendedFloatingActionButton`, `MediumExtendedFloatingActionButton`, `LargeExtendedFloatingActionButton`, `AssistChip`, `ElevatedAssistChip`, `SuggestionChip`, `ElevatedSuggestionChip`, `ButtonGroup` |
+| `Menu` | Written | `DropdownMenu`, `DropdownMenuItem`, `DropdownMenuGroup`, `DropdownMenuGroupLabel`, `DropdownMenuPopup`, `DropdownMenuItemChecked`, `DropdownMenuItemSelected`, `DropdownMenuItemTrailingLabel`, `CheckableDropdownMenuItem`, `SelectableDropdownMenuItem`, `FloatingActionButtonMenu`, `FloatingActionButtonMenuItem`, `ToggleFloatingActionButton`, `SplitButtonLayout`, `LeadingButton`, `TrailingButton`, `ElevatedLeadingButton`, `ElevatedTrailingButton`, `OutlinedLeadingButton`, `OutlinedTrailingButton`, `TonalLeadingButton`, `TonalTrailingButton` |
+| `Confirm` | Written | `AlertDialog`, `BasicAlertDialog` |
+| `Loading` | Written | `LoadingIndicator`, `ContainedLoadingIndicator` |
+| Badge | Written | `Badge`, `BadgedBox` |
+| Carousel | Written | `HorizontalCenteredHeroCarousel`, `HorizontalMultiBrowseCarousel`, `HorizontalUncontainedCarousel`, `LazyRow` |
 | Custom component | Custom | `Canvas`, `AndroidExternalSurface`, `AndroidEmbeddedExternalSurface`, `LazyLayout`, `LazyLayoutPinnableItem` |
-| Date range | To write | `DateRangePicker` |
-| Editor | To write | `BasicTextField`, `BasicSecureTextField` |
-| Filters | To write | `FilterChip`, `ElevatedFilterChip`, `MultiChoiceSegmentedButtonRow` |
-| Grid | To write | `LazyVerticalGrid`, `LazyHorizontalGrid`, `LazyVerticalStaggeredGrid`, `LazyHorizontalStaggeredGrid` |
-| Notice | To write | `Snackbar`, `SnackbarHost` |
-| Pages | To write | `HorizontalPager`, `VerticalPager`, `PrimaryTabRow`, `PrimaryScrollableTabRow`, `SecondaryTabRow`, `SecondaryScrollableTabRow`, `TabRow`, `ScrollableTabRow`, `Tab`, `LeadingIconTab`, `PrimaryIndicator`, `SecondaryIndicator` |
-| Progress | To write | `LinearProgressIndicator`, `LinearWavyProgressIndicator`, `CircularProgressIndicator`, `CircularWavyProgressIndicator` |
-| Range slider | To write | `RangeSlider` |
-| Refresh | To write | `PullToRefreshBox` |
-| Search | To write | `SearchBar`, `DockedSearchBar`, `ExpandedDockedSearchBar`, `ExpandedDockedSearchBarWithGap`, `ExpandedFullScreenContainedSearchBar`, `ExpandedFullScreenSearchBar`, `AppBarWithSearch`, `SearchTopAppBar`, `TopSearchBar`, `InputField` |
-| Split | To write | `VerticalDragHandle` |
-| Swipe actions | To write | `SwipeToDismissBox` |
-| Tip | To write | `TooltipBox`, `PlainTooltip`, `RichTooltip`, `BasicTooltipBox` |
-| Toggle action | To write | `ToggleButton`, `ElevatedToggleButton`, `FilledTonalToggleButton`, `OutlinedToggleButton`, `IconToggleButton`, `FilledIconToggleButton`, `FilledTonalIconToggleButton`, `OutlinedIconToggleButton` |
-| Tokens | To write | `InputChip` |
+| Date range | Written | `DateRangePicker` |
+| Editor | Written | `BasicTextField`, `BasicSecureTextField` |
+| Filters | Written | `FilterChip`, `ElevatedFilterChip`, `MultiChoiceSegmentedButtonRow` |
+| Grid | Written | `LazyVerticalGrid`, `LazyHorizontalGrid`, `LazyVerticalStaggeredGrid`, `LazyHorizontalStaggeredGrid` |
+| Notice | Written | `Snackbar`, `SnackbarHost` |
+| Pages | Written | `HorizontalPager`, `VerticalPager`, `PrimaryTabRow`, `PrimaryScrollableTabRow`, `SecondaryTabRow`, `SecondaryScrollableTabRow`, `TabRow`, `ScrollableTabRow`, `Tab`, `LeadingIconTab`, `PrimaryIndicator`, `SecondaryIndicator` |
+| Progress | Written | `LinearProgressIndicator`, `LinearWavyProgressIndicator`, `CircularProgressIndicator`, `CircularWavyProgressIndicator` |
+| Range slider | Written | `RangeSlider` |
+| Refresh | Written | `PullToRefreshBox` |
+| Search | Written | `SearchBar`, `DockedSearchBar`, `ExpandedDockedSearchBar`, `ExpandedDockedSearchBarWithGap`, `ExpandedFullScreenContainedSearchBar`, `ExpandedFullScreenSearchBar`, `AppBarWithSearch`, `SearchTopAppBar`, `TopSearchBar`, `InputField` |
+| Split | Written | `VerticalDragHandle` |
+| Swipe actions | Written | `SwipeToDismissBox` |
+| Tip | Written | `TooltipBox`, `PlainTooltip`, `RichTooltip`, `BasicTooltipBox` |
+| Toggle action | Written | `ToggleButton`, `ElevatedToggleButton`, `FilledTonalToggleButton`, `OutlinedToggleButton`, `IconToggleButton`, `FilledIconToggleButton`, `FilledTonalIconToggleButton`, `OutlinedIconToggleButton` |
+| Tokens | Written | `InputChip` |
 | A slot of another component |  | `ActiveIcon`, `CenteredTrack`, `Container`, `DatePickerHeadline`, `DatePickerTitle`, `DateRangePickerHeadline`, `DateRangePickerTitle`, `DecorationBox`, `Decoration`, `DisplayModeToggle`, `ScrollDisplayModeToggle`, `Indicator`, `IndicatorBox`, `Item`, `Label`, `OverflowIndicator`, `Thumb`, `Title`, `Track`, `TrailingIcon` |
 
 ## Beyond Compose
@@ -50,21 +50,21 @@ What Android keeps outside those libraries. This part is written by hand and is 
 
 | Ferrux | | Native |
 | --- | --- | --- |
-| Browser | To write | `CustomTabsIntent` |
-| Camera | To write | `ActivityResultContracts.TakePicture` |
-| Compose mail | To write | `Intent.ACTION_SENDTO (mailto)` |
-| Compose message | To write | `Intent.ACTION_SENDTO (smsto)` |
-| Contact | To write | `Intent.ACTION_VIEW (contact)` |
-| Contact picker | To write | `ActivityResultContracts.PickContact` |
-| Event | To write | `Intent.ACTION_INSERT (calendar)` |
-| File picker | To write | `ActivityResultContracts.OpenDocument` |
-| Map | To write | `com.google.maps.android.compose.GoogleMap` |
-| Media picker | To write | `ActivityResultContracts.PickVisualMedia` |
-| Pay | To write | `com.google.pay.button.PayButton` |
-| Scanner | To write | `com.google.mlkit.vision.documentscanner.GmsDocumentScanner` |
-| Share | To write | `Intent.ACTION_SEND` |
-| Sign in | To write | `androidx.credentials.CredentialManager` |
-| Split | To write | `androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold` |
-| Video | To write | `androidx.media3.ui.PlayerView` |
-| Wallet | To write | `com.google.android.gms.pay.PayClient` |
-| Web | To write | `android.webkit.WebView` |
+| Browser | Written | `CustomTabsIntent` |
+| Camera | Written | `ActivityResultContracts.TakePicture` |
+| Compose mail | Written | `Intent.ACTION_SENDTO (mailto)` |
+| Compose message | Written | `Intent.ACTION_SENDTO (smsto)` |
+| Contact | Written | `Intent.ACTION_VIEW (contact)` |
+| Contact picker | Written | `ActivityResultContracts.PickContact` |
+| Event | Written | `Intent.ACTION_INSERT (calendar)` |
+| File picker | Written | `ActivityResultContracts.OpenDocument` |
+| Map | Written | `com.google.maps.android.compose.GoogleMap` |
+| Media picker | Written | `ActivityResultContracts.PickVisualMedia` |
+| Pay | Not yet | `com.google.pay.button.PayButton` |
+| Scanner | Written | `com.google.mlkit.vision.documentscanner.GmsDocumentScanner` |
+| Share | Written | `Intent.ACTION_SEND` |
+| Sign in | Written | `androidx.credentials.CredentialManager` |
+| Split | Written | `androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold` |
+| Video | Written | `androidx.media3.ui.PlayerView` |
+| Wallet | Written | `com.google.android.gms.pay.PayClient` |
+| Web | Written | `android.webkit.WebView` |

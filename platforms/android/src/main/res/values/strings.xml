@@ -1,0 +1,10 @@
+<resources>
+    <!-- The words the system does not lend. An app translates them by declaring the same names. -->
+    <string name="ferrux_back">Back</string>
+    <string name="ferrux_remove">Remove</string>
+    <string name="ferrux_dismiss">Dismiss</string>
+    <string name="ferrux_actions">Actions</string>
+    <string name="ferrux_refresh">Refresh</string>
+    <string name="ferrux_bad_address">This address cannot be opened</string>
+    <string name="ferrux_page_failed">The page could not be loaded</string>
+</resources>

@@ -5,7 +5,7 @@ use ferrux_core::Signal;
 use ferrux_protocol::{Event, Kind, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
-use crate::host::{Describe, Host, Mounted};
+use crate::host::{Describe, Host, Mounted, within};
 
 /// A value within a range, kept equal to a signal.
 #[derive(Clone)]
@@ -74,8 +74,8 @@ impl Describe for Slider {
             PropKey::Amount,
             // Not a number is not a place on the slider.
             move |amount| (!amount.is_nan()).then(|| Prop::Amount(amount.clamp(min, max))),
-            |event| match event {
-                Event::Slid { amount, .. } => Some(*amount),
+            move |event| match event {
+                Event::Slid { amount, .. } => within(*amount, min, max),
                 _ => None,
             },
         );

@@ -1,4 +1,4 @@
-//! A small Ferrux app, run without a screen.
+//! The app without a screen.
 //!
 //! It prints the tree a renderer builds from the first batch, then what each
 //! later change costs on the wire:
@@ -7,20 +7,14 @@
 //! cargo run -p notes
 //! ```
 
-mod model;
-mod pages;
-
-use ferrux::{App, Load, stack};
+use ferrux::App;
 use ferrux_headless::Headless;
 use ferrux_protocol::{Event, Kind};
-
-use model::{Notes, Path, note};
-use pages::{note_page, notes_page};
+use notes::{Note, State};
 
 fn main() {
-    let notes = Notes::new(Load::Loading);
-    let path = Path::new(Vec::new());
-    let mut app = App::launch(&stack(notes_page(&notes, &path), &path, note_page));
+    let state = State::new();
+    let mut app = notes::app(&state);
     let mut screen = Headless::new();
 
     let mut show = |app: &mut App, what: &str| {
@@ -36,17 +30,13 @@ fn main() {
 
     show(&mut app, "Launch");
 
-    notes.set(Load::Ready(vec![
-        note(0, "Shopping list", 32),
-        note(1, "Packing", 48),
-    ]));
+    state.show(vec![
+        Note::new(0, "Shopping list", 32),
+        Note::new(1, "Packing", 48),
+    ]);
     let screen = show(&mut app, "The notes arrive");
 
-    notes.update(|load| {
-        if let Load::Ready(notes) = load {
-            notes[1].words = 50;
-        }
-    });
+    state.edit(|notes| notes[1] = Note::new(1, "Packing", 50));
     show(&mut app, "One of them changes");
 
     let id = screen.find(Kind::Row, "Packing").expect("it is a row");

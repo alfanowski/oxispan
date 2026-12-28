@@ -19,7 +19,7 @@
 <circle cx="302.7" cy="209.4" r="5.5" fill="#c2512b" stroke="#ffffff" stroke-width="2"/>
 <circle cx="509.3" cy="159.8" r="5.5" fill="#c2512b" stroke="#ffffff" stroke-width="2"/>
 <circle cx="716" cy="112.2" r="5.5" fill="#c2512b" stroke="#ffffff" stroke-width="2"/>
-<text x="736" y="112.2" font-size="17" fill="#20252d" font-weight="650">368,335 bytes</text>
+<text x="736" y="112.2" font-size="17" fill="#20252d" font-weight="650">368,336 bytes</text>
 <text x="736" y="134.2" font-size="15" fill="#59636e" >The whole page again</text>
 <path d="M96 317.1L302.7 317.1L509.3 315.8L716 315.8" fill="none" stroke="#2f62c9" stroke-width="3" stroke-linejoin="round"/>
 <circle cx="96" cy="317.1" r="5.5" fill="#2f62c9" stroke="#ffffff" stroke-width="2"/>

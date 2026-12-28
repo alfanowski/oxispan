@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use ferrux_protocol::{Kind, Prop};
 
-use crate::dynamic::Dynamic;
+use crate::dynamic::{Dynamic, same};
 use crate::host::{Describe, Host, Mounted};
 
 /// A question asked before an [`Action`](super::Action) is done.
@@ -29,6 +29,12 @@ impl Confirm {
     pub fn detail(mut self, detail: impl Into<Dynamic<String>>) -> Self {
         self.detail = Some(detail.into());
         self
+    }
+
+    /// Whether both questions say the same, fixed, words.
+    pub(crate) fn says_same(&self, other: &Self) -> bool {
+        self.title.same(&other.title)
+            && same(self.detail.as_ref(), other.detail.as_ref(), Dynamic::same)
     }
 }
 
