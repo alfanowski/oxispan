@@ -29,6 +29,11 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
     private var inFlight: URLRequest?
     /// Whether the main-frame navigation in flight came from a followed link.
     private var mainLink = false
+    /// Whether the view is off screen and its page must stay quiet.
+    private var paused = true
+    private var mediaSuspended = false
+    /// The main-frame request to resume after a pause stopped it, or the one deferred during it.
+    private var stopped: URLRequest?
 
     init(node: Node) {
         self.node = node
@@ -61,11 +66,31 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         activeNavigation = nil
         inFlight = nil
         mainLink = false
+        stopped = nil
         webView.stopLoading()
         webView.removeFromSuperview()
         webView = Self.makeWebView(persistent: persistent)
+        mediaSuspended = false
         installWebView()
         hideFailure()
+    }
+
+    private func setMediaSuspended(_ suspended: Bool) {
+        guard mediaSuspended != suspended else { return }
+        mediaSuspended = suspended
+        webView.setAllMediaPlaybackSuspended(suspended, completionHandler: nil)
+    }
+
+    /// Starts a main-frame load now, or holds it until the view is on screen again.
+    private func start(_ request: URLRequest) {
+        if paused {
+            stopped = request
+            inFlight = nil
+            activeNavigation = nil
+        } else {
+            inFlight = request
+            activeNavigation = webView.load(request)
+        }
     }
 
     private var target: URL? { address.flatMap(URL.init(string:)) }
@@ -99,6 +124,7 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
             activeNavigation = nil
             inFlight = nil
             mainLink = false
+            stopped = nil
             webView.stopLoading()
             rule.settle()
             showFailure(badAddress)
@@ -108,9 +134,27 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         reported = target
         mainLink = false
         rule.loadAddress()
-        let request = URLRequest(url: target)
-        inFlight = request
-        activeNavigation = webView.load(request)
+        start(URLRequest(url: target))
+    }
+
+    func pause() {
+        guard !paused else { return }
+        paused = true
+        setMediaSuspended(true)
+        guard let request = inFlight else { return }
+        stopped = request
+        inFlight = nil
+        activeNavigation = nil
+        webView.stopLoading()
+    }
+
+    func resume() {
+        guard paused else { return }
+        paused = false
+        setMediaSuspended(false)
+        guard let request = stopped else { return }
+        stopped = nil
+        start(request)
     }
 
     private func showFailure(_ message: String) {
@@ -199,13 +243,12 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
         case .loadInMainFrame:
             decisionHandler(.cancel)
             mainLink = isLink
-            inFlight = navigationAction.request
-            activeNavigation = webView.load(navigationAction.request)
+            start(navigationAction.request)
         }
     }
 
     func webView(_: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        guard let navigation, unavailable == nil else { return }
+        guard let navigation, !paused, unavailable == nil else { return }
         if activeNavigation == nil { activeNavigation = navigation }
     }
 
@@ -240,6 +283,15 @@ private final class WebContent: UIView, ViewContent, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         hideFailure()
+        let request = webView.url.map { URLRequest(url: $0) }
+        mainLink = false
+        if paused {
+            stopped = request
+            inFlight = nil
+            activeNavigation = nil
+            return
+        }
+        inFlight = request
         activeNavigation = webView.reload()
     }
 
