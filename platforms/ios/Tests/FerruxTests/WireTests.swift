@@ -299,7 +299,9 @@ final class WireTests: XCTestCase {
         case .options: props.options = blank.options
         case .selected: props.selected = blank.selected
         case .moment: props.moment = blank.moment
-        case .range: props.range = blank.range
+        case .range:
+            props.range = blank.range
+            props.step = blank.step
         case .amount: props.amount = blank.amount
         case .source: props.source = blank.source
         case .badge: props.badge = blank.badge

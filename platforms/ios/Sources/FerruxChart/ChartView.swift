@@ -225,12 +225,12 @@ public final class ChartView: UIView, ChartDrawing {
 
     // MARK: Words
 
-    private static func number(_ value: Double) -> String {
+    nonisolated private static func number(_ value: Double) -> String {
         value.formatted(.number.precision(.significantDigits(1...12)))
     }
 
     /// A day as the chart counts them: whole, so the same wherever the user is.
-    private static func date(_ day: Double, _ style: Date.FormatStyle) -> String {
+    nonisolated private static func date(_ day: Double, _ style: Date.FormatStyle) -> String {
         var style = style
         style.timeZone = .gmt
         return Date(timeIntervalSince1970: day * 86_400).formatted(style)
@@ -277,12 +277,17 @@ public final class ChartView: UIView, ChartDrawing {
         let all = ChartGeometry.whole(xs: chart.xs)
         let isDays = chart.days
         let unit = chart.unit
+        // Accessibility may ask for these descriptions off the main thread.
         let xAxis = AXNumericDataAxisDescriptor(
             title: chart.across ?? "", range: all.low...all.high, gridlinePositions: across.values
-        ) { isDays ? Self.date($0, .dateTime.day().month(.wide).year()) : Self.number($0) }
+        ) { @Sendable value in
+            isDays ? Self.date(value, .dateTime.day().month(.wide).year()) : Self.number(value)
+        }
         let yAxis = AXNumericDataAxisDescriptor(
             title: unit ?? "", range: chart.bottom...chart.top, gridlinePositions: up.values
-        ) { [Self.number($0), unit].compactMap(\.self).joined(separator: " ") }
+        ) { @Sendable value in
+            [Self.number(value), unit].compactMap(\.self).joined(separator: " ")
+        }
         let series = AXDataSeriesDescriptor(
             name: unit ?? "", isContinuous: true,
             dataPoints: zip(chart.xs, chart.ys).map { AXDataPoint(x: $0, y: $1) }
