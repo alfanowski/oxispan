@@ -43,6 +43,10 @@ final class PageController: UICollectionViewController, PageScreen {
         chrome.reconcileNotice()
     }
 
+    func reconcileSheet() {
+        chrome.reconcileSheet()
+    }
+
     func update(_ changes: Changes) {
         let touched = chrome.update(changes)
         guard isViewLoaded else { return }
@@ -406,22 +410,22 @@ final class PageController: UICollectionViewController, PageScreen {
 
 extension PageController: UIFontPickerViewControllerDelegate {
     func fontPickerViewControllerDidPickFont(_ viewController: UIFontPickerViewController) {
-        defer {
-            fontPickerNode = nil
-            viewController.dismiss(animated: true)
+        let node = fontPickerNode
+        fontPickerNode = nil
+        if let node,
+           let family = viewController.selectedFontDescriptor?.fontAttributes[.family] as? String,
+           !family.isEmpty
+        {
+            node.props.font = family
+            renderer.send(.fontPicked(node.id, family))
+            refresh([node.id])
         }
-        guard let node = fontPickerNode,
-              let family = viewController.selectedFontDescriptor?.fontAttributes[.family] as? String,
-              !family.isEmpty
-        else { return }
-        node.props.font = family
-        renderer.send(.fontPicked(node.id, family))
-        refresh([node.id])
+        viewController.dismiss(animated: true) { [weak self] in self?.reconcileSheet() }
     }
 
     func fontPickerViewControllerDidCancel(_ viewController: UIFontPickerViewController) {
         fontPickerNode = nil
-        viewController.dismiss(animated: true)
+        viewController.dismiss(animated: true) { [weak self] in self?.reconcileSheet() }
     }
 }
 

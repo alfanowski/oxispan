@@ -177,6 +177,7 @@ final class PageChrome: NSObject {
     private func sheetLeft(_ id: NodeId) {
         (sheet, left) = (nil, id)
         renderer.send(.left(id))
+        reconcileSheet()
     }
 
     // MARK: Search

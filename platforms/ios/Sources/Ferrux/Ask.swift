@@ -151,18 +151,28 @@ package final class AskSession: NSObject, @MainActor UIAdaptivePresentationContr
 
     /// Dismisses `controller` and then answers, so the next request can present.
     package func finish(_ controller: UIViewController, _ answer: AskAnswer) {
-        if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
-            // Some system screens close by themselves: a second dismissal may never say it is over.
-            transition.animate(alongsideTransition: nil) { [self] _ in send(answer) }
-        } else if controller.presentingViewController != nil {
-            controller.dismiss(animated: true) { [self] in send(answer) }
-        } else {
-            send(answer)
-        }
+        afterGone(controller) { [self] in send(answer) }
     }
 
     package func presentationControllerDidDismiss(_: UIPresentationController) {
         send(.cancelled)
+    }
+}
+
+/// Runs `then` once `controller` has left the screen, or at once when it is already gone.
+@MainActor
+func afterGone(_ controller: UIViewController?, _ then: @escaping @MainActor () -> Void) {
+    guard let controller else {
+        then()
+        return
+    }
+    if controller.isBeingDismissed, let transition = controller.transitionCoordinator {
+        // Some system screens close by themselves: a second dismissal may never say it is over.
+        transition.animate(alongsideTransition: nil) { _ in then() }
+    } else if controller.presentingViewController != nil {
+        controller.dismiss(animated: true) { then() }
+    } else {
+        then()
     }
 }
 

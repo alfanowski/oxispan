@@ -75,7 +75,7 @@ final class Renderer: Owner {
         let ask = action.child(.ask)
         // Its screen is open already.
         if let ask, asks[ask.id] != nil { return completion?(false) ?? () }
-        let run = { [weak self, weak controller, weak action] in
+        let run: @MainActor () -> Void = { [weak self, weak controller, weak action] in
             guard let self, let action else { return }
             if let ask {
                 open(ask, from: controller, source: source)
@@ -85,6 +85,7 @@ final class Renderer: Owner {
                 send(.activated(action.id))
             }
             completion?(true)
+            reconcileSheet(from: controller)
         }
         guard let question = action.child(.confirm) else { return run() }
         let alert = UIAlertController(
@@ -93,10 +94,29 @@ final class Renderer: Owner {
             preferredStyle: source == nil ? .alert : .actionSheet
         )
         let style: UIAlertAction.Style = action.props.role == .destructive ? .destructive : .default
-        alert.addAction(UIAlertAction(title: action.props.title, style: style) { _ in run() })
-        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { _ in completion?(false) })
+        alert.addAction(UIAlertAction(title: action.props.title, style: style) { [weak alert] _ in
+            afterGone(alert, run)
+        })
+        alert.addAction(UIAlertAction(title: Words.cancel, style: .cancel) { [weak self, weak controller, weak alert] _ in
+            afterGone(alert) {
+                completion?(false)
+                self?.reconcileSheet(from: controller)
+            }
+        })
         alert.popoverPresentationController?.sourceItem = source
         controller.present(alert, animated: true)
+    }
+
+    /// Asks the page that owns `controller` whether a sheet can present now.
+    private func reconcileSheet(from controller: UIViewController?) {
+        var current = controller
+        while let candidate = current {
+            if let page = candidate as? any PageScreen {
+                page.reconcileSheet()
+                return
+            }
+            current = candidate.parent
+        }
     }
 
     /// Shows the system screen that `ask` wants, and answers on its node.
@@ -109,13 +129,14 @@ final class Renderer: Owner {
         guard let request = ask.props.request, let controller, let screen = registry.screen(for: request) else {
             return send(.answered(id, .refused(.unavailable)))
         }
-        let session = AskSession(request, source: source) { [weak self] answer in
+        let session = AskSession(request, source: source) { [weak self, weak controller] answer in
             guard let self else {
                 AskFiles.discard(answer)
                 return
             }
             asks[id] = nil
             send(.answered(id, answer))
+            reconcileSheet(from: controller)
         }
         asks[id] = session
         screen(session, controller)
