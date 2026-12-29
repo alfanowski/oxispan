@@ -15,12 +15,24 @@ class WebNavigationRuleTest {
             parsed.port,
             parsed.path.orEmpty(),
             parsed.query,
+            url,
         )
     }
 
     /** The user follows a link to [url]. */
     private fun follow(nav: WebNavigation, url: String): WebDecision =
         nav.request(page(url), WebFrame.Main, hasGesture = true, isRedirect = false).decision
+
+    /** The app's own address load finishes showing [url]. */
+    private fun shown(nav: WebNavigation, url: String) {
+        nav.start(page(url), own = true)
+        assertEquals(
+            WebStart(WebDecision.Allow, own = true, ownEnded = false),
+            nav.started(page(url)),
+        )
+        nav.commit(page(url))
+        assertEquals(WebFinish(ended = true, own = true), nav.finished(page(url)))
+    }
 
     private data class Case(
         val name: String,
@@ -588,11 +600,19 @@ class WebNavigationRuleTest {
 
     @Test
     fun anErrorOnTheAddressKeepsTheHostItEndedOn() {
-        val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
-        nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
-        assertEquals(WebError(own = true), nav.failed(loading = true, page("https://hop.example/")))
-        assertEquals(WebDecision.Allow, follow(nav, "https://hop.example/"))
+        val before = WebNavigation("example.com", emptyList())
+        before.start(page("https://example.com/"), own = true)
+        before.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        assertEquals(WebError(own = true), before.failed(loading = true, page("https://hop.example/")))
+        // Protocol: "What it reached is forgotten when it is left before it commits, or when its view goes away."
+        assertEquals(WebDecision.OpenInBrowser, follow(before, "https://hop.example/"))
+
+        val after = WebNavigation("example.com", emptyList())
+        after.start(page("https://example.com/"), own = true)
+        after.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        after.commit(page("https://hop.example/"))
+        assertEquals(WebError(own = true), after.failed(loading = true, page("https://hop.example/")))
+        assertEquals(WebDecision.Allow, follow(after, "https://hop.example/"))
     }
 
     @Test
@@ -685,6 +705,203 @@ class WebNavigationRuleTest {
         nav.start(page("https://example.org/"), own = true)
         nav.setAddress("example.net")
         assertFalse(nav.isLoadingAddress)
+    }
+
+    @Test
+    fun failedAddressLoadJoinsNothingBeforeCommit() {
+        val nav = WebNavigation("example.com", emptyList())
+        nav.start(page("https://example.com/"), own = true)
+        nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        assertEquals(WebError(own = true), nav.failed(loading = true, page("https://hop.example/")))
+        assertEquals(WebDecision.OpenInBrowser, follow(nav, "https://hop.example/"))
+    }
+
+    @Test
+    fun finishedWithNoPendingNavigationEndsNothing() {
+        val nav = WebNavigation("example.com", emptyList())
+        assertEquals(WebFinish(ended = false, own = false), nav.finished(page("https://example.com/")))
+        shown(nav, "https://example.com/")
+        assertEquals(WebFinish(ended = false, own = false), nav.finished(page("https://example.com/")))
+    }
+
+    @Test
+    fun restoredPageCallbacksStillShowThePage() {
+        // WebViewChromium.restoreState calls AwContents.restoreState, whose
+        // state_serializer.cc RestoreFromPickle calls NavigationController::Restore then
+        // LoadIfNecessary. Chromium therefore starts the restored entry with the ordinary callbacks
+        // (AwWebContentsObserver.didFinishNavigationInPrimaryMainFrame, PageCommitVisibleCallback and
+        // didStopLoading), with no matching shouldOverrideUrlLoading.
+        val nav = WebNavigation("example.com", emptyList())
+        assertEquals(
+            WebStart(WebDecision.Allow, own = false, ownEnded = false),
+            nav.started(page("https://example.com/")),
+        )
+        nav.commit(page("https://example.com/"))
+        assertEquals(WebFinish(ended = true, own = false), nav.finished(page("https://example.com/")))
+        assertEquals("https://example.com/", nav.shownPage?.address)
+    }
+
+    @Test
+    fun unreadableCommitAndFinishJoinNoHost() {
+        val committed = WebNavigation("example.com", emptyList())
+        committed.start(page("https://example.com/"), own = true)
+        committed.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        committed.commit(null)
+        assertFalse(committed.isLoadingAddress)
+        assertEquals(WebDecision.OpenInBrowser, follow(committed, "https://hop.example/"))
+
+        val finished = WebNavigation("example.com", emptyList())
+        finished.start(page("https://example.com/"), own = true)
+        finished.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        assertEquals(WebFinish(ended = true, own = true), finished.finished(null))
+        assertFalse(finished.isLoadingAddress)
+        assertEquals(WebDecision.OpenInBrowser, follow(finished, "https://hop.example/"))
+    }
+
+    @Test
+    fun linkCutShortByPauseStaysALinkUntilCommit() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/")
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/go"))
+        nav.started(page("https://example.com/go"))
+        assertEquals(WebEffect.Stop, nav.pause())
+        assertEquals(WebEffect.Load("https://example.com/go"), nav.resume())
+        assertEquals(
+            WebRequest(WebDecision.OpenInBrowser, ownEnded = false),
+            nav.request(page("https://outside.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
+        )
+
+        val committed = WebNavigation("example.com", emptyList())
+        shown(committed, "https://example.com/")
+        assertEquals(WebDecision.Allow, follow(committed, "https://example.com/go"))
+        committed.started(page("https://example.com/go"))
+        committed.commit(page("https://example.com/go"))
+        assertEquals(WebEffect.Stop, committed.pause())
+        assertEquals(WebEffect.Load("https://example.com/go"), committed.resume())
+        assertEquals(
+            WebRequest(WebDecision.Cancel, ownEnded = false),
+            committed.request(page("https://outside.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
+        )
+    }
+
+    @Test
+    fun linkCutShortByRotationStaysALinkUntilCommit() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/")
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/go"))
+        nav.started(page("https://example.com/go"))
+        nav.detach()
+        assertEquals(WebEffect.Load("https://example.com/go"), nav.resume())
+        assertEquals(
+            WebRequest(WebDecision.OpenInBrowser, ownEnded = false),
+            nav.request(page("https://outside.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
+        )
+
+        val committed = WebNavigation("example.com", emptyList())
+        shown(committed, "https://example.com/")
+        assertEquals(WebDecision.Allow, follow(committed, "https://example.com/go"))
+        committed.started(page("https://example.com/go"))
+        committed.commit(page("https://example.com/go"))
+        committed.detach()
+        assertEquals(WebEffect.Load("https://example.com/go"), committed.resume())
+        assertEquals(
+            WebRequest(WebDecision.Cancel, ownEnded = false),
+            committed.request(page("https://outside.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
+        )
+    }
+
+    @Test
+    fun postedFormIsNotAskedAgainOnResumeOrRetry() {
+        val paused = WebNavigation("example.com", emptyList())
+        shown(paused, "https://example.com/")
+        assertEquals(
+            WebStart(WebDecision.Allow, own = false, ownEnded = false),
+            paused.started(page("https://example.com/form")),
+        )
+        assertEquals(WebEffect.Stop, paused.pause())
+        assertEquals(WebEffect.Load("https://example.com/"), paused.resume())
+
+        val failed = WebNavigation("example.com", emptyList())
+        shown(failed, "https://example.com/")
+        assertEquals(
+            WebStart(WebDecision.Allow, own = false, ownEnded = false),
+            failed.started(page("https://example.com/form")),
+        )
+        assertEquals(WebError(own = false), failed.failed(loading = true, page("https://example.com/form")))
+        assertEquals(WebEffect.Load("https://example.com/"), failed.retry())
+    }
+
+    @Test
+    fun historyStepWithoutOverrideIsNotAskedAgain() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/")
+        assertEquals(
+            WebStart(WebDecision.Allow, own = false, ownEnded = false),
+            nav.started(page("https://example.com/previous")),
+        )
+        assertEquals(WebEffect.Stop, nav.pause())
+        assertEquals(WebEffect.Load("https://example.com/"), nav.resume())
+    }
+
+    @Test
+    fun chromiumCallbackOrder() {
+        // Order from Chromium's Android WebView:
+        // - AwComputedFlags.pageStartedOnCommitEnabled is true, so AwWebContentsObserver
+        //   didFinishNavigationInPrimaryMainFrame posts onPageStarted at commit; its
+        //   PageCommitVisibleCallback posts onPageCommitVisible; didStopLoading posts onPageFinished
+        //   after didFinishLoad.
+        // - ClientOnPageStartedTest.testBrowserInitiatedRedirectHangingNavigation and
+        //   testRendererInitiatedRedirectHangingNavigation show shouldOverrideUrlLoading for a
+        //   redirect arrives before any onPageStarted, and onPageStarted is for the final URL.
+        // - AwContentsClientShouldOverrideUrlLoadingTest.doTestCalledOnRedirect shows a followed
+        //   link carries the gesture and its redirect does not.
+        val own = WebNavigation("example.com", emptyList())
+        assertEquals(WebEffect.Load("https://example.com/"), own.start(page("https://example.com/"), own = true))
+        assertEquals(
+            WebRequest(WebDecision.Allow, ownEnded = false),
+            own.request(page("https://redirect.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
+        )
+        assertEquals(
+            WebStart(WebDecision.Allow, own = true, ownEnded = false),
+            own.started(page("https://redirect.example/")),
+        )
+        own.commit(page("https://redirect.example/"))
+        assertEquals(
+            WebFinish(ended = true, own = true),
+            own.finished(page("https://redirect.example/")),
+        )
+        assertEquals(WebDecision.Allow, follow(own, "https://redirect.example/"))
+
+        val link = WebNavigation("example.com", emptyList())
+        shown(link, "https://example.com/")
+        assertEquals(
+            WebRequest(WebDecision.Allow, ownEnded = false),
+            link.request(page("https://example.com/next"), WebFrame.Main, hasGesture = true, isRedirect = false),
+        )
+        assertEquals(
+            WebRequest(WebDecision.Allow, ownEnded = false),
+            link.request(page("https://example.com/final"), WebFrame.Main, hasGesture = false, isRedirect = true),
+        )
+        assertEquals(
+            WebStart(WebDecision.Allow, own = false, ownEnded = false),
+            link.started(page("https://example.com/final")),
+        )
+        link.commit(page("https://example.com/final"))
+        assertEquals(
+            WebFinish(ended = true, own = false),
+            link.finished(page("https://example.com/final")),
+        )
+
+        // AwContentsClientShouldOverrideUrlLoadingTest.testNotCalledForPostNavigations: a form POST
+        // reaches onPageStarted/commit/finished with no matching override.
+        val form = WebNavigation("example.com", emptyList())
+        shown(form, "https://example.com/")
+        assertEquals(
+            WebStart(WebDecision.Allow, own = false, ownEnded = false),
+            form.started(page("https://example.com/form")),
+        )
+        form.commit(page("https://example.com/form"))
+        assertEquals(WebFinish(ended = true, own = false), form.finished(page("https://example.com/form")))
     }
 
     @Test
