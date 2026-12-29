@@ -292,8 +292,11 @@ the places at first and then belongs to the user.
 them its whole room without a collection view.
 
 On Android, "the user followed it" means the navigation carried a gesture
-(`WebResourceRequest.hasGesture()`), and a redirect keeps whether the navigation it came from
-carried one. A form POST never reaches `shouldOverrideUrlLoading`, so its main frame is judged
+(`WebResourceRequest.hasGesture()`), and a redirect keeps the source of the navigation it came
+from: a redirect's own request carries no gesture. A request that reaches
+`shouldOverrideUrlLoading` is a `GET` (`WebResourceRequest.getMethod()`); a start without a
+matching override (a form POST, a history step or a reload) is not known to be a `GET`, so it is
+not asked again. A form POST never reaches `shouldOverrideUrlLoading`, so its main frame is judged
 when the page starts too, without a gesture; an outside one is stopped and the page the user was
 on stays. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
 supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goes; where profiles
