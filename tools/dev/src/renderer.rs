@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::core::Core;
 use crate::frame;
 use crate::hello::Contract;
-use crate::net::{Decision, WRITE_PATIENCE, refusal};
+use crate::net::{self, Decision, WRITE_PATIENCE};
 use crate::view::View;
 
 /// The socket to a renderer, and the contracts it was built with.
@@ -72,14 +72,9 @@ pub(crate) struct Candidate {
 impl Candidate {
     pub(crate) fn refuse(self, sentence: &str) {
         let Candidate {
-            mut line,
-            decide,
-            loader,
+            mut line, decide, ..
         } = self;
-        let _ = frame::write(&mut line.writer, &refusal(sentence));
-        let _ = line.writer.shutdown(Shutdown::Write);
-        let _ = decide.send(Decision::Refuse);
-        drop(loader);
+        net::refuse(&mut line.writer, &decide, sentence);
     }
 }
 

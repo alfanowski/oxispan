@@ -4,7 +4,7 @@ use std::env;
 use std::process::Command;
 
 /// The start intent extra carrying `<port>:<64 lowercase hex digits>`.
-pub(crate) const EXTRA: &str = "dev.ferrux.dev";
+const EXTRA: &str = "dev.ferrux.dev";
 
 /// Makes the reverse port and starts `package` on the chosen device, with the endpoint in its extra.
 pub(crate) fn join(package: &str, port: u16, secret: &str) -> Result<(), String> {
@@ -19,6 +19,10 @@ pub(crate) fn join(package: &str, port: u16, secret: &str) -> Result<(), String>
     started
 }
 
+fn failed_output(text: &str) -> bool {
+    text.contains("Error:") || text.contains("Warning: Activity not started")
+}
+
 /// Runs one adb command against `serial`, and returns its output.
 fn adb(serial: &str, words: &[&str]) -> Result<Vec<u8>, String> {
     let output = Command::new("adb")
@@ -29,8 +33,8 @@ fn adb(serial: &str, words: &[&str]) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("cannot run adb: {error}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() || stdout.contains("Error:") || stderr.contains("Error:") {
-        let said = if stdout.contains("Error:") {
+    if !output.status.success() || failed_output(&stdout) || failed_output(&stderr) {
+        let said = if failed_output(&stdout) {
             stdout.trim()
         } else if !stderr.trim().is_empty() {
             stderr.trim()
@@ -47,7 +51,12 @@ fn adb(serial: &str, words: &[&str]) -> Result<Vec<u8>, String> {
     Ok(output.stdout)
 }
 
-fn devices() -> Result<(Vec<String>, Vec<String>), String> {
+struct Device {
+    serial: String,
+    state: String,
+}
+
+fn devices() -> Result<Vec<Device>, String> {
     let output = Command::new("adb")
         .arg("devices")
         .output()
@@ -57,77 +66,87 @@ fn devices() -> Result<(Vec<String>, Vec<String>), String> {
         return Err(format!("adb devices failed: {said}"));
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    let mut ready = Vec::new();
-    let mut unauthorized = Vec::new();
-    for line in text.lines().skip(1) {
-        let mut fields = line.split_whitespace();
-        let (Some(serial), Some(state)) = (fields.next(), fields.next()) else {
+    let mut devices = Vec::new();
+    let mut lines = text.lines();
+    if !lines.any(|line| line.trim() == "List of devices attached") {
+        return Ok(devices);
+    }
+    for line in lines {
+        let mut words = line.split_whitespace();
+        let (Some(serial), Some(first)) = (words.next(), words.next()) else {
             continue;
         };
-        match state {
-            "device" => ready.push(serial.to_owned()),
-            "unauthorized" => unauthorized.push(serial.to_owned()),
-            _ => {}
-        }
+        let state = if first == "no" {
+            if words.next() != Some("permissions") {
+                continue;
+            }
+            "no permissions"
+        } else if words.next().is_some() {
+            continue;
+        } else {
+            first
+        };
+        devices.push(Device {
+            serial: serial.to_owned(),
+            state: state.to_owned(),
+        });
     }
-    Ok((ready, unauthorized))
+    Ok(devices)
 }
 
 /// The one connected device, or the name in `ANDROID_SERIAL`.
-pub(crate) fn choose_device() -> Result<String, String> {
-    let (ready, unauthorized) = devices()?;
+fn choose_device() -> Result<String, String> {
+    let devices = devices()?;
     let chosen = env::var("ANDROID_SERIAL")
         .ok()
         .filter(|name| !name.is_empty());
-    if let Some(name) = chosen.as_deref() {
-        if unauthorized.iter().any(|serial| serial == name) {
-            return Err(unauthorized_sentence(&[name.to_owned()]));
-        }
-        return pick(&ready, Some(name));
-    }
-    if ready.is_empty() && !unauthorized.is_empty() {
-        return Err(unauthorized_sentence(&unauthorized));
-    }
-    pick(&ready, None)
+    pick(&devices, chosen.as_deref())
 }
 
-fn unauthorized_sentence(serials: &[String]) -> String {
-    if serials.len() == 1 {
+fn ready(device: &Device) -> Result<String, String> {
+    if device.state == "device" {
+        return Ok(device.serial.clone());
+    }
+    let sentence = if device.state == "unauthorized" {
         format!(
             "Android device {} is unauthorized; accept the debugging prompt on the phone",
-            serials[0]
+            device.serial
         )
     } else {
         format!(
-            "Android devices {} are unauthorized; accept the debugging prompt on the phones",
-            serials.join(", ")
+            "Android device {} is {}, not ready; fix the connection or unplug it",
+            device.serial, device.state
         )
-    }
+    };
+    Err(sentence)
 }
 
-/// Picks the one device among `serials`, or the one `ANDROID_SERIAL` names.
-pub(crate) fn pick(serials: &[String], chosen: Option<&str>) -> Result<String, String> {
+/// Picks the one device among `devices`, or the one `ANDROID_SERIAL` names.
+fn pick(devices: &[Device], chosen: Option<&str>) -> Result<String, String> {
     if let Some(chosen) = chosen {
-        if serials.iter().any(|serial| serial == chosen) {
-            return Ok(chosen.to_owned());
-        }
-        return Err(format!(
-            "ANDROID_SERIAL names {chosen}, which is not a connected device"
-        ));
+        let Some(device) = devices.iter().find(|device| device.serial == chosen) else {
+            return Err(format!(
+                "ANDROID_SERIAL names {chosen}, which is not a connected device"
+            ));
+        };
+        return ready(device);
     }
-    match serials {
+    match devices {
         [] => Err("no Android device or emulator is connected".to_owned()),
-        [only] => Ok(only.clone()),
-        many => Err(format!(
-            "{} Android devices are connected; set ANDROID_SERIAL to choose one of: {}",
-            many.len(),
-            many.join(", ")
-        )),
+        [only] => ready(only),
+        many => {
+            let names: Vec<&str> = many.iter().map(|device| device.serial.as_str()).collect();
+            Err(format!(
+                "{} Android devices are connected; set ANDROID_SERIAL to choose one of: {}",
+                many.len(),
+                names.join(", ")
+            ))
+        }
     }
 }
 
 /// The extra's value: the port and the secret, in the one form the app reads.
-pub(crate) fn extra(port: u16, secret: &str) -> String {
+fn extra(port: u16, secret: &str) -> String {
     format!("{port}:{secret}")
 }
 
@@ -163,7 +182,7 @@ mod tests {
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::{EXTRA, extra, pick};
+    use super::{Device, EXTRA, extra, pick};
 
     static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -391,13 +410,130 @@ esac
 
     #[test]
     fn more_than_one_device_needs_android_serial() {
-        let one = vec!["emulator-5554".to_owned()];
-        let two = vec!["emulator-5554".to_owned(), "R58M".to_owned()];
+        let one = vec![device("emulator-5554", "device")];
+        let two = vec![device("emulator-5554", "device"), device("R58M", "offline")];
         assert_eq!(pick(&one, None), Ok("emulator-5554".into()));
         let sentence = pick(&two, None).expect_err("two devices are refused");
         assert!(sentence.contains("ANDROID_SERIAL"), "{sentence}");
-        assert_eq!(pick(&two, Some("R58M")), Ok("R58M".into()));
+        assert_eq!(
+            pick(&two, Some("emulator-5554")),
+            Ok("emulator-5554".into())
+        );
         assert!(pick(&two, Some("gone")).is_err());
         assert!(pick(&[], None).is_err());
+    }
+
+    fn device(serial: &str, state: &str) -> Device {
+        Device {
+            serial: serial.to_owned(),
+            state: state.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_device_that_is_not_ready_is_named_with_its_state() {
+        for state in ["unauthorized", "offline", "no permissions"] {
+            let error = pick(&[device("R58M", state)], None).expect_err("a device not ready");
+            assert!(error.contains(&format!("R58M is {state}")), "{error}");
+            let chosen = pick(&[device("R58M", state)], Some("R58M"))
+                .expect_err("a chosen device not ready");
+            assert!(chosen.contains(&format!("R58M is {state}")), "{chosen}");
+        }
+    }
+
+    #[test]
+    fn a_warning_activity_not_started_with_exit_zero_is_a_failure() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+case "$1" in
+  devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
+  -s)
+    case "$*" in
+      *"am start"*)
+        printf 'Warning: Activity not started, its current task has been brought to the front.\n'
+        exit 0 ;;
+      *) exit 0 ;;
+    esac ;;
+esac
+"#;
+        let log = run_scenario(
+            "start-warning",
+            script,
+            Err("Warning: Activity not started"),
+            &[
+                "devices",
+                "-s emulator-5554 reverse tcp:54321 tcp:54321",
+                "-s emulator-5554 shell am force-stop dev.ferrux.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.ferrux.notes/.MainActivity --es dev.ferrux.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+                "-s emulator-5554 reverse --remove tcp:54321",
+            ],
+        );
+        assert!(!log.contains("started dev.ferrux.notes"), "{log}");
+    }
+
+    #[test]
+    fn a_device_line_before_the_header_or_with_extra_words_is_not_a_device() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+case "$1" in
+  devices) printf 'warning: checking\nerror: device\nList of devices attached\nerror: device offline\nemulator-5554\tdevice\n' ;;
+  -s) exit 0 ;;
+esac
+"#;
+        run_scenario(
+            "header",
+            script,
+            Ok(()),
+            &[
+                "devices",
+                "-s emulator-5554 reverse tcp:54321 tcp:54321",
+                "-s emulator-5554 shell am force-stop dev.ferrux.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.ferrux.notes/.MainActivity --es dev.ferrux.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_second_device_of_any_state_needs_android_serial() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+case "$1" in
+  devices) printf 'List of devices attached\nemulator-5554\tdevice\nR58M\toffline\n' ;;
+  -s) exit 0 ;;
+esac
+"#;
+        let log = run_scenario("two-any", script, Err("ANDROID_SERIAL"), &["devices"]);
+        assert_eq!(log.trim(), "devices");
+    }
+
+    #[test]
+    fn an_offline_device_is_named_with_its_state() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+case "$1" in
+  devices) printf 'List of devices attached\nR58M\toffline\n' ;;
+  -s) exit 0 ;;
+esac
+"#;
+        let log = run_scenario("offline", script, Err("R58M is offline"), &["devices"]);
+        assert_eq!(log.trim(), "devices");
+    }
+
+    #[test]
+    fn no_permissions_is_named_with_its_state() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+case "$1" in
+  devices) printf 'List of devices attached\nR58M\tno permissions (user in plugdev group); see https://example.invalid\n' ;;
+  -s) exit 0 ;;
+esac
+"#;
+        let log = run_scenario(
+            "permissions",
+            script,
+            Err("R58M is no permissions"),
+            &["devices"],
+        );
+        assert_eq!(log.trim(), "devices");
     }
 }

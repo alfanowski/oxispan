@@ -41,6 +41,12 @@ pub(crate) enum Decision {
     Refuse,
 }
 
+pub(crate) fn refuse(writer: &mut TcpStream, decide: &Sender<Decision>, sentence: &str) {
+    let _ = frame::write(writer, &refusal(sentence));
+    let _ = writer.shutdown(std::net::Shutdown::Write);
+    let _ = decide.send(Decision::Refuse);
+}
+
 /// Reads until one moment, however many reads it takes.
 struct Until<'a> {
     stream: &'a mut TcpStream,
@@ -109,8 +115,8 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
     {
         return;
     }
-    let remaining = deadline.saturating_duration_since(Instant::now());
-    match answer.recv_timeout(remaining).ok() {
+    // Session owns every sender and either answers or drops it; the hello deadline is over.
+    match answer.recv().ok() {
         Some(Decision::Accept) => {}
         Some(Decision::Refuse) => {
             let _ = tx.send(Message::Net(NetEvent::Closed(id)));
@@ -128,10 +134,7 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
             }
             return;
         }
-        None => {
-            let _ = tx.send(Message::Net(NetEvent::Closed(id)));
-            return;
-        }
+        None => return,
     }
     let _ = stream.set_read_timeout(None);
     loop {
@@ -326,6 +329,45 @@ mod tests {
         client.read_exact(&mut bytes).expect("reads the refusal");
         assert_eq!(bytes, refusal("ferrux dev: refused"));
         drop(writer);
+    }
+
+    #[test]
+    fn the_answer_waits_without_a_limit_after_the_hello() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let secret = Secret::from_bytes([7; LEN]);
+        let (tx, rx) = mpsc::channel();
+        let mut client = TcpStream::connect(address).expect("connects");
+        let mut writer = super::accept(&listener, 4, &secret, tx).expect("accepted");
+        let mut hello = [7_u8; LEN].to_vec();
+        hello.push(ferrux_protocol::WIRE_VERSION);
+        hello.extend_from_slice(&0_u16.to_le_bytes());
+        client.write_all(&hello).expect("writes the hello");
+        let Message::Net(NetEvent::Hello(id, Greeting::Good(_), decide)) =
+            rx.recv_timeout(Duration::from_secs(2)).expect("the hello")
+        else {
+            panic!("a good hello");
+        };
+        assert_eq!(id, 4);
+        thread::sleep(super::HELLO_PATIENCE + Duration::from_millis(200));
+        assert!(
+            rx.try_recv().is_err(),
+            "the reader answered before the main loop did"
+        );
+        super::refuse(&mut writer, &decide, "ferrux dev: refused late");
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("a read timeout");
+        let mut length = [0_u8; 4];
+        client
+            .read_exact(&mut length)
+            .expect("reads the refusal length");
+        let length = u32::from_le_bytes(length) as usize;
+        let mut bytes = vec![0_u8; length];
+        client.read_exact(&mut bytes).expect("reads the refusal");
+        assert_eq!(bytes, refusal("ferrux dev: refused late"));
+        drop(writer);
+        drop(client);
     }
 
     #[test]

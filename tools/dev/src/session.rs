@@ -16,7 +16,7 @@ use crate::core::{Answer, Core, SAVE_PATIENCE};
 use crate::depinfo;
 use crate::frame::{self, LIMIT};
 use crate::hello::{Contract, Greeting};
-use crate::net::{self, ACCEPT, Decision, NetEvent, refusal};
+use crate::net::{self, ACCEPT, Decision, NetEvent};
 use crate::renderer::{Candidate, CoreState, Desk, Line, Renderer};
 use crate::secret::Secret;
 use crate::view::View;
@@ -183,9 +183,7 @@ impl Session {
 
     fn refuse(writer: &mut TcpStream, decide: &Sender<Decision>, sentence: &str) {
         eprintln!("{sentence}");
-        let _ = frame::write(writer, &refusal(sentence));
-        let _ = writer.shutdown(Shutdown::Write);
-        let _ = decide.send(Decision::Refuse);
+        net::refuse(writer, decide, sentence);
     }
 
     pub(crate) fn net(&mut self, event: NetEvent) {
