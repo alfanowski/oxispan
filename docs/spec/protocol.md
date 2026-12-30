@@ -336,12 +336,16 @@ mismatch is a build mistake and is refused.
 
 ## The boundary
 
-Three functions are enough:
+Four functions are enough:
 
 | Function | C | Kotlin | Does |
 | --- | --- | --- | --- |
-| start | `ferrux_start` | `Native.start` | Starts the core thread and registers the callback that receives batches |
+| start | `ferrux_start` | `Native.start` | Starts the core thread from the kept bytes, copied before it returns (null or empty starts fresh), and registers the callback that receives batches |
 | dispatch | `ferrux_dispatch` | `Native.dispatch` | Hands over one event; returns at once |
+| save | `ferrux_save` | `Native.save` | Asks the core for the kept bytes, waiting at most 1 s; the callback receives them on the calling thread before it returns, at most once, and is not called when the core is gone or late |
 | stop | `ferrux_stop` | `Native.stop` | Stops the core thread, which then lets go of the callback |
+
+The kept bytes are opaque to the renderer. They come only from Android's `onCreate` `Bundle` and
+iOS's `session.stateRestorationActivity`, never from an intent's extras or `connectionOptions`.
 
 [Decision 6](../decisions/0006-byte-boundary.md) explains why this and not generated bindings.

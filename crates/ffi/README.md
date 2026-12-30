@@ -1,6 +1,6 @@
 # ferrux-ffi
 
-The boundary between an app and its renderer: three functions, in C for Swift and in JNI for
+The boundary between an app and its renderer: four functions, in C for Swift and in JNI for
 Kotlin, and the only `unsafe` code in the workspace. An app exports itself with one line:
 
 ```rust
