@@ -98,13 +98,16 @@ input panics. Entries restored but not yet asked for are saved back as they came
 is not lost when another page saves first. The format belongs to the core, not to the screen, and
 changes only with its version byte.
 
-The sealed message is at most 256 KiB. Entries are taken in name order: an entry that would take
-the sealed message over 256 KiB is left out, and the entries after it are still considered. In a
-debug build the first entry that takes the message over 50 KiB is reported with its name and the
-total size, and an entry left out over the limit is reported with the same facts; a release build
-reports the name only, never the value. `App::save` takes the app exclusively: call it on the core
-thread between turns, never inside `update` or an effect. It flushes pending effects and returns
-the bytes of the kept values, leaving out those nested too deep or over the size limit.
+The sealed message is at most 256 KiB, and the budget is kept while an entry is written: an entry
+too large costs no more memory than the room that is left, and the bytes handed back never exceed
+the limit. Entries are taken in name order. In a release build an entry that would take the sealed
+message over 256 KiB is left out, with its name written to stderr, and the entries after it are
+still considered; a debug build panics instead, naming the entry and the total size it would have
+made. In a debug build the first entry that takes the message over 50 KiB is reported with its name
+and the total size. No log line ever carries the value. `App::save` takes the app exclusively: call
+it on the core thread between turns, never inside `update` or an effect. It flushes pending effects
+and returns the bytes of the kept values, leaving out those nested too deep, and in a release build
+those over the size limit.
 `App::launch_from` adopts them before the builder asks for its signals. `Runtime::save(patience)`
 asks the core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread
 is gone or does not answer within `patience`, so a failed save is never stored as an empty one.
@@ -122,7 +125,7 @@ after it works. The bytes are opaque to the renderer.
 | --- | --- | --- |
 | Asks when | `onSaveInstanceState`, after `onStop` | `stateRestorationActivity(for:)` |
 | Where it keeps them | the activity's saved instance state `Bundle`, under `dev.ferrux.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
-| Reads them when | `onCreate` reads that one `Bundle` entry before `super.onCreate` and gives it to the renderer | the first `sceneWillEnterForeground` reads `session.stateRestorationActivity` and starts the renderer; it may be `nil` at connection while the phone is locked |
+| Reads them when | `onCreate` reads that one `Bundle` entry before `super.onCreate` and gives it to the renderer | the first `sceneWillEnterForeground` reads `session.stateRestorationActivity` and starts the renderer; Apple says it may not be immediately available at connection, depending on the app's protection class and the device's lock state, and a locked phone has not been tried |
 | Killed by the system, then returned | comes back | comes back |
 | Swiped away, force stopped | fresh | fresh |
 | Rebooted | fresh | comes back from disk; not stated by Apple |

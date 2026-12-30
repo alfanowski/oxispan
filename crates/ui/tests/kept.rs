@@ -499,39 +499,6 @@ fn random_messages_never_panic() {
 }
 
 #[test]
-fn an_entry_over_the_limit_is_left_out_and_the_others_stay() {
-    let big = "x".repeat(256 * 1024);
-    let bytes = saved(|| {
-        kept("a", String::new()).set("kept".into());
-        kept("m", String::new()).set(big);
-        kept("z", String::new()).set("also kept".into());
-    });
-    assert!(bytes.len() <= 256 * 1024);
-    restored(&bytes, || {
-        assert_eq!(kept("a", String::new()).get(), "kept");
-        assert_eq!(kept("m", String::new()).get(), "");
-        assert_eq!(kept("z", String::new()).get(), "also kept");
-    });
-}
-
-#[test]
-fn an_entry_that_does_not_fit_the_message_is_left_out_in_name_order() {
-    let first = "a".repeat(200 * 1024);
-    let second = "b".repeat(100 * 1024);
-    let bytes = saved(|| {
-        kept("a", String::new()).set(first);
-        kept("b", String::new()).set(second);
-        kept("c", String::new()).set("small".into());
-    });
-    assert!(bytes.len() <= 256 * 1024);
-    restored(&bytes, || {
-        assert_eq!(kept("a", String::new()).get().len(), 200 * 1024);
-        assert_eq!(kept("b", String::new()).get(), "");
-        assert_eq!(kept("c", String::new()).get(), "small");
-    });
-}
-
-#[test]
 fn a_value_nested_past_the_limit_is_left_out() {
     let allowed = (0..128).fold(Tree::Leaf(1), |child, _| branch(vec![child], None));
     let bytes = saved(|| {
