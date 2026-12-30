@@ -14,9 +14,9 @@ use oxispan_protocol::{Batch, Event, WIRE_VERSION};
 use crate::compile::{self, Built};
 use crate::core::{Answer, Core, SAVE_PATIENCE};
 use crate::depinfo;
-use crate::frame::LIMIT;
+use crate::frame::{self, LIMIT};
 use crate::hello::{Contract, Greeting};
-use crate::net::{self, Decision, NetEvent};
+use crate::net::{self, ACCEPT, Decision, NetEvent};
 use crate::renderer::{Candidate, CoreState, Desk, Line, Renderer};
 use crate::secret::Secret;
 use crate::view::View;
@@ -139,7 +139,7 @@ impl Session {
     }
 
     fn hello(&mut self, id: u64, greeting: Greeting, decide: Sender<Decision>) {
-        let Some(writer) = self.unproven.remove(&id) else {
+        let Some(mut writer) = self.unproven.remove(&id) else {
             drop(decide);
             return;
         };
@@ -163,15 +163,17 @@ impl Session {
                     }
                     Err(error) => {
                         Self::refuse(
+                            &mut writer,
                             &decide,
-                            format!("oxispan dev: cannot start the core: {error}"),
+                            &format!("oxispan dev: cannot start the core: {error}"),
                         );
                     }
                 }
             }
             Greeting::Version(found) => Self::refuse(
+                &mut writer,
                 &decide,
-                format!(
+                &format!(
                     "oxispan dev: the renderer speaks wire version {found}, this tool speaks {WIRE_VERSION}; rebuild the app in Android Studio or Xcode and run it again"
                 ),
             ),
@@ -179,9 +181,9 @@ impl Session {
         }
     }
 
-    fn refuse(decide: &Sender<Decision>, sentence: String) {
+    fn refuse(writer: &mut TcpStream, decide: &Sender<Decision>, sentence: &str) {
         eprintln!("{sentence}");
-        let _ = decide.send(Decision::Refuse(sentence));
+        net::refuse(writer, decide, sentence);
     }
 
     pub(crate) fn net(&mut self, event: NetEvent) {
@@ -275,11 +277,12 @@ impl Session {
             return;
         }
         let Candidate {
-            line,
+            mut line,
             decide,
             loader,
         } = candidate;
-        if decide.send(Decision::Accept).is_err() {
+        if frame::write(&mut line.writer, ACCEPT).is_err() || decide.send(Decision::Accept).is_err()
+        {
             drop(line);
             drop(loader);
             self.desk.active = old;
@@ -521,7 +524,10 @@ fn io<T>(result: std::io::Result<T>) -> Result<T, String> {
 }
 
 /// Runs the tool for `app` until something ends the session, and says what.
-pub(crate) fn run(app: String) -> Result<(), String> {
+pub(crate) fn run(
+    app: String,
+    on_listening: impl FnOnce(u16, &str) -> Result<(), String>,
+) -> Result<(), String> {
     let built = compile::build(&app).map_err(|()| "the app did not build".to_owned())?;
     let dep_text = fs::read_to_string(&built.dep_info)
         .map_err(|error| format!("cannot read {}: {error}", built.dep_info.display()))?;
@@ -549,5 +555,6 @@ pub(crate) fn run(app: String) -> Result<(), String> {
     };
     let hex = session.secret.hex();
     say!("listening on 127.0.0.1:{port} secret {hex}");
+    on_listening(port, &hex)?;
     session.run_loop(&inbox)
 }

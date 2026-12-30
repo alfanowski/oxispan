@@ -11,7 +11,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-private const val WIRE_VERSION = 1
+internal const val WIRE_VERSION = 1
 
 /** How many lists can be inside one another, as in crates/protocol/src/value.rs. */
 private const val DEEPEST = 16

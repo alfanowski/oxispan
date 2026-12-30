@@ -13,6 +13,9 @@ on:
       - examples/theatre/ios/App/*View.swift # The Rust side reads them, whatever it is built for.
       - tools/bindings/**
       - tools/come-back-android
+      - tools/dev/**
+      - tools/phone.py
+      - tools/reload-android
       - crates/**
       - Cargo.toml
       - Cargo.lock
@@ -119,6 +122,9 @@ jobs:
         run: |
           (cd examples/notes/android && ./gradlew -Poxispan.abi=x86_64 :installDebug)
           PATH="$ANDROID_HOME/platform-tools:$PATH" tools/come-back-android "$RUNNER_TEMP/come-back"
+      - name: A save shows on the app as it runs
+        run: |
+          PATH="$ANDROID_HOME/platform-tools:$PATH" tools/reload-android "$RUNNER_TEMP/reload"
       - name: Keep the reports
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -130,4 +136,5 @@ jobs:
             ${{ runner.temp }}/emulator.log
             examples/*/android/build/reports
             ${{ runner.temp }}/come-back
+            ${{ runner.temp }}/reload
           retention-days: 5

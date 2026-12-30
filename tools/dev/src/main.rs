@@ -6,6 +6,7 @@ macro_rules! say {
     };
 }
 
+mod android;
 mod compile;
 mod core;
 mod depinfo;
@@ -33,7 +34,7 @@ fn finish<E: std::fmt::Display>(result: Result<(), E>, context: &str) -> ExitCod
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: oxispan-dev <app>");
+    eprintln!("usage: oxispan-dev <app> [--android <package>]");
     ExitCode::FAILURE
 }
 
@@ -49,11 +50,16 @@ fn main() -> ExitCode {
             "the core child failed: ",
         );
     }
-    let [app] = arguments.as_slice() else {
-        return usage();
+    let result = match arguments.as_slice() {
+        [app] if !app.starts_with('-') => session::run(app.clone(), |_, _| Ok(())),
+        [app, flag, package]
+            if !app.starts_with('-') && flag == "--android" && !package.starts_with('-') =>
+        {
+            session::run(app.clone(), |port, secret| {
+                android::join(package, port, secret)
+            })
+        }
+        _ => return usage(),
     };
-    if app.starts_with('-') {
-        return usage();
-    }
-    finish(session::run(app.clone()), "")
+    finish(result, "")
 }

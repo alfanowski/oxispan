@@ -15,6 +15,16 @@ use common::{
     secret_bytes, stop_pid, wrong_secret_hex,
 };
 
+fn refusal(client: &mut Client, timeout: Duration) -> String {
+    let bytes = client.read_frame(timeout).expect("a refusal");
+    assert_eq!(
+        bytes.first().copied(),
+        Some(1),
+        "a refusal starts with tag 1"
+    );
+    String::from_utf8(bytes[1..].to_vec()).expect("the refusal sentence")
+}
+
 fn hello_refusals(port: u16, secret: &str) {
     {
         let mut wrong = Client::connect(port);
@@ -24,12 +34,7 @@ fn hello_refusals(port: u16, secret: &str) {
     {
         let mut old_version = Client::connect(port);
         old_version.send_hello(secret, WIRE_VERSION + 1, &[]);
-        let sentence = String::from_utf8(
-            old_version
-                .read_frame(Duration::from_secs(2))
-                .expect("a refusal"),
-        )
-        .expect("text");
+        let sentence = refusal(&mut old_version, Duration::from_secs(2));
         assert!(sentence.contains("wire version"), "{sentence}");
         assert!(sentence.contains("Android Studio"), "{sentence}");
         assert!(sentence.contains("Xcode"), "{sentence}");
@@ -38,12 +43,7 @@ fn hello_refusals(port: u16, secret: &str) {
     {
         let mut wrong_contract = Client::connect(port);
         wrong_contract.send_hello(secret, WIRE_VERSION, &[("Missing", 7)]);
-        let sentence = String::from_utf8(
-            wrong_contract
-                .read_frame(Duration::from_secs(2))
-                .expect("a refusal"),
-        )
-        .expect("text");
+        let sentence = refusal(&mut wrong_contract, Duration::from_secs(2));
         assert!(sentence.contains("Missing"), "{sentence}");
         assert!(
             sentence.contains("cargo run -p notes --bin bindings"),
@@ -197,8 +197,7 @@ fn the_real_contracts_of_theatre_are_asked_before_a_core_starts() {
     let mut wrong = Client::connect(tool.port);
     let bad: Vec<(&str, u64)> = vec![(refs[0].0, refs[0].1 ^ 1), (refs[1].0, refs[1].1)];
     wrong.send_hello(&tool.secret, oxispan_protocol::WIRE_VERSION, &bad);
-    let sentence = String::from_utf8(wrong.read_frame(Duration::from_secs(5)).expect("a refusal"))
-        .expect("text");
+    let sentence = refusal(&mut wrong, Duration::from_secs(5));
     assert!(sentence.contains("SeatingPlan"), "{sentence}");
     assert!(
         sentence.contains("cargo run -p theatre --bin bindings"),
