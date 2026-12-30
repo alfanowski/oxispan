@@ -1,51 +1,58 @@
 //! `ferrux dev`: runs an app's core on the computer and reloads it on save.
 
+macro_rules! say {
+    ($($arg:tt)*) => {
+        eprintln!("ferrux dev: {}", format_args!($($arg)*))
+    };
+}
+
 mod compile;
 mod core;
-mod cores;
 mod depinfo;
 mod frame;
 mod hello;
 mod ids;
-mod message;
 mod net;
-mod renderer;
-mod screen;
 mod secret;
 mod session;
-mod splice;
 mod view;
 mod watch;
 
 use std::path::Path;
 use std::process::ExitCode;
 
+fn finish<E: std::fmt::Display>(result: Result<(), E>, context: &str) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            say!("{context}{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("usage: ferrux-dev <app>");
+    ExitCode::FAILURE
+}
+
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments.first().map(String::as_str) == Some("__core") {
         let Some(library) = arguments.get(1) else {
-            eprintln!("ferrux dev: the core child needs a library path");
+            say!("the core child needs a library path");
             return ExitCode::FAILURE;
         };
-        return match ferrux_ffi::loader::run(Path::new(library)) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("ferrux dev: the core child failed: {error}");
-                ExitCode::FAILURE
-            }
-        };
+        return finish(
+            ferrux_ffi::loader::run(Path::new(library)),
+            "the core child failed: ",
+        );
     }
-    match arguments.as_slice() {
-        [app] if !app.starts_with('-') => match session::run(app.clone()) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("ferrux dev: {error}");
-                ExitCode::FAILURE
-            }
-        },
-        _ => {
-            eprintln!("usage: ferrux-dev <app>");
-            ExitCode::FAILURE
-        }
+    let [app] = arguments.as_slice() else {
+        return usage();
+    };
+    if app.starts_with('-') {
+        return usage();
     }
+    finish(session::run(app.clone()), "")
 }

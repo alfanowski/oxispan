@@ -6,97 +6,65 @@ use ferrux_protocol::WIRE_VERSION;
 
 use crate::secret::{LEN as SECRET_LEN, Secret};
 
-/// How many component contracts one hello may list.
 pub(crate) const MAX_CONTRACTS: usize = 1024;
-/// How long a component's name may be.
 pub(crate) const MAX_NAME: usize = 256;
-/// How many bytes the whole hello after the secret may take.
 pub(crate) const MAX_HELLO: usize = 64 * 1024;
 
-/// One component's name and the fingerprint of its bindings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Contract {
-    /// Its component name.
-    pub name: String,
-    /// The fingerprint of the contract in the renderer's bindings.
-    pub fingerprint: u64,
+    pub(crate) name: String,
+    pub(crate) fingerprint: u64,
 }
 
-/// What reading a hello found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Greeting {
-    /// A matching secret and version, with the contracts read.
     Good(Vec<Contract>),
-    /// A wrong secret, or bytes before the secret ended.
     WrongSecret,
-    /// The stream ended or was malformed after the secret.
     Malformed,
-    /// The secret was right and the version was not.
     Version(u8),
 }
 
-/// A hello whose secret was right: only the two answers the main loop can give.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Proven {
-    /// A matching version, with the contracts read.
-    Good(Vec<Contract>),
-    /// The version was not this tool's.
-    Version(u8),
+fn exact<const N: usize>(input: &mut impl Read) -> Option<[u8; N]> {
+    let mut bytes = [0_u8; N];
+    input.read_exact(&mut bytes).ok()?;
+    Some(bytes)
 }
 
-/// Reads a hello for `expected`, checking the secret before reading anything after it.
-pub(crate) fn read_for(input: &mut impl Read, expected: &Secret) -> Greeting {
-    let mut secret = [0_u8; SECRET_LEN];
-    if input.read_exact(&mut secret).is_err() {
-        return Greeting::WrongSecret;
-    }
-    if !expected.matches(&secret) {
-        return Greeting::WrongSecret;
-    }
-    let mut version = [0_u8; 1];
-    if input.read_exact(&mut version).is_err() {
-        return Greeting::Malformed;
-    }
-    if version[0] != WIRE_VERSION {
-        return Greeting::Version(version[0]);
-    }
-    let mut count = [0_u8; 2];
-    if input.read_exact(&mut count).is_err() {
-        return Greeting::Malformed;
-    }
-    let count = usize::from(u16::from_le_bytes(count));
-    if count > MAX_CONTRACTS {
-        return Greeting::Malformed;
-    }
+fn read_u16(input: &mut impl Read) -> Option<usize> {
+    exact::<2>(input).map(u16::from_le_bytes).map(usize::from)
+}
+
+fn contracts(input: &mut impl Read) -> Option<Vec<Contract>> {
+    let count = read_u16(input).filter(|&count| count <= MAX_CONTRACTS)?;
     let mut contracts = Vec::with_capacity(count);
     let mut used = 0_usize;
     for _ in 0..count {
-        let mut length = [0_u8; 2];
-        if input.read_exact(&mut length).is_err() {
-            return Greeting::Malformed;
-        }
-        let length = usize::from(u16::from_le_bytes(length));
+        let length = read_u16(input)?;
         if length == 0 || length > MAX_NAME || used + length + 8 > MAX_HELLO {
-            return Greeting::Malformed;
+            return None;
         }
         used += length + 8;
         let mut name = vec![0_u8; length];
-        if input.read_exact(&mut name).is_err() {
-            return Greeting::Malformed;
-        }
-        let Ok(name) = String::from_utf8(name) else {
-            return Greeting::Malformed;
-        };
-        let mut fingerprint = [0_u8; 8];
-        if input.read_exact(&mut fingerprint).is_err() {
-            return Greeting::Malformed;
-        }
-        contracts.push(Contract {
-            name,
-            fingerprint: u64::from_le_bytes(fingerprint),
-        });
+        input.read_exact(&mut name).ok()?;
+        let name = String::from_utf8(name).ok()?;
+        let fingerprint = exact::<8>(input).map(u64::from_le_bytes)?;
+        contracts.push(Contract { name, fingerprint });
     }
-    Greeting::Good(contracts)
+    Some(contracts)
+}
+
+pub(crate) fn read_for(input: &mut impl Read, expected: &Secret) -> Greeting {
+    match exact::<SECRET_LEN>(input) {
+        Some(secret) if expected.matches(&secret) => {}
+        _ => return Greeting::WrongSecret,
+    }
+    let Some([version]) = exact::<1>(input) else {
+        return Greeting::Malformed;
+    };
+    if version != WIRE_VERSION {
+        return Greeting::Version(version);
+    }
+    contracts(input).map_or(Greeting::Malformed, Greeting::Good)
 }
 
 #[cfg(test)]

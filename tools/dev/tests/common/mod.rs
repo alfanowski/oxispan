@@ -20,6 +20,7 @@ use ferrux_headless::Headless;
 use ferrux_protocol::{Batch, Event, Kind, WIRE_VERSION};
 
 pub(crate) const FRAME_LIMIT: usize = 16 * 1024 * 1024;
+pub(crate) const WAIT: Duration = Duration::from_secs(60);
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
@@ -238,6 +239,19 @@ impl Tool {
         tool
     }
 
+    pub(crate) fn connect(&self) -> Screen {
+        Screen::connect(self.port, &self.secret)
+    }
+
+    pub(crate) fn connect_contracts(&self, contracts: &[(&str, u64)]) -> Screen {
+        Screen::connect_contracts(self.port, &self.secret, contracts)
+    }
+
+    pub(crate) fn wait_ready(&mut self, timeout: Duration) {
+        self.logs.wait_for("ferrux dev: built in ", timeout);
+        self.logs.wait_for("ferrux dev: core ready in ", timeout);
+    }
+
     /// The pid of the core child right now.
     pub(crate) fn core_pid(&self) -> u32 {
         let table = process_table();
@@ -445,20 +459,68 @@ impl Screen {
         what: &str,
         timeout: Duration,
         ready: F,
-    ) {
+    ) -> usize {
         let deadline = Instant::now() + timeout;
+        let mut count = 0;
         loop {
             if ready(&self.tree) {
-                return;
+                return count;
             }
             let remaining = deadline.saturating_duration_since(Instant::now());
             assert!(!remaining.is_zero(), "no {what}; tree:\n{}", self.tree);
             match self.read_batch(remaining) {
-                Ok(_) => {}
+                Ok(_) => count += 1,
                 Err(error) => panic!("no {what}: {error}\n{}", self.tree),
             }
         }
     }
+
+    pub(crate) fn wait_notes(&mut self) -> usize {
+        self.wait_for("the notes", WAIT, |tree| {
+            tree.find(Kind::Row, "Shopping list").is_some()
+        })
+    }
+
+    pub(crate) fn open_sheet_half(&mut self) {
+        let add = self.tree.find(Kind::Action, "Add").expect("Add");
+        self.send_event(&Event::Activated { id: add });
+        self.wait_for("the sheet", Duration::from_secs(5), |tree| {
+            tree.find(Kind::Sheet, "").is_some()
+        });
+        let field = self.tree.find(Kind::Field, "Name").expect("Name");
+        let edit = self.tree.type_text(field, "Half");
+        self.send_event(&edit);
+        let mut read = false;
+        loop {
+            let timeout = if read {
+                Duration::from_millis(150)
+            } else {
+                Duration::from_secs(5)
+            };
+            match self.read_batch(timeout) {
+                Ok(_) => read = true,
+                Err(error)
+                    if read
+                        && matches!(
+                            error.kind(),
+                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                        ) =>
+                {
+                    break;
+                }
+                Err(error) => panic!("no answer to the half name: {error}\n{}", self.tree),
+            }
+        }
+        assert!(half_is_there(&self.tree), "{}", self.tree);
+    }
+}
+
+pub(crate) fn half_is_there(tree: &Headless) -> bool {
+    tree.find(Kind::Row, "Shopping list").is_some()
+        && tree.find(Kind::Sheet, "").is_some()
+        && tree
+            .find(Kind::Field, "Name")
+            .is_some_and(|id| tree.view(id).expect("the field").text() == "Half")
 }
 
 pub(crate) fn has_page(tree: &Headless, title: &str) -> bool {

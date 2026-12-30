@@ -5,14 +5,8 @@
 
 use std::io::{self, Read, Write};
 
-/// The largest message a renderer or the tool may send.
 pub(crate) const LIMIT: usize = 16 * 1024 * 1024;
 
-/// Writes one framed message and flushes it.
-///
-/// # Errors
-///
-/// When the bytes are over [`LIMIT`] or the stream cannot be written.
 pub(crate) fn write(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
     if bytes.is_empty() || bytes.len() > LIMIT {
         return Err(io::Error::new(
@@ -20,28 +14,18 @@ pub(crate) fn write(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
             "the frame is over the limit or empty",
         ));
     }
-    let length = u32::try_from(bytes.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "the frame is over the limit"))?;
+    let length = u32::try_from(bytes.len()).expect("within the limit");
     out.write_all(&length.to_le_bytes())?;
     out.write_all(bytes)?;
     out.flush()
 }
 
-/// What one read found.
 pub(crate) enum FrameRead {
-    /// One whole frame.
     Frame(Vec<u8>),
-    /// A length over [`LIMIT`] (or zero); its bytes were not read.
     TooLong(u32),
-    /// The other side closed the stream.
     Closed,
 }
 
-/// Reads one frame without allocating the payload until its length is allowed.
-///
-/// # Errors
-///
-/// When the stream fails or ends inside a frame.
 pub(crate) fn read(input: &mut impl Read) -> io::Result<FrameRead> {
     let mut length = [0_u8; 4];
     match input.read_exact(&mut length) {

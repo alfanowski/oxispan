@@ -234,21 +234,31 @@ read within 500 ms fails, disconnects it, and says so on the terminal, so a phon
 stopped in a debugger cannot hold up the session.
 
 **Measured on this Mac, with the headless renderer.** Twenty title edits of a
-small test app, one after the other. The gap is from the last event the old core
-answered to the first batch of the new one, while events keep being sent during
-the reload:
+small test app, one after the other, at 1-minute load 2.5. The gap is from the
+last event the old core answered to the first batch of the new one, while
+events keep being sent during the reload:
 
 | 20 reloads, ms | Median | Worst |
 | --- | ---: | ---: |
-| Gap, old answer to first new batch | 3.1 | 3.2 |
-| Noticing the save (50 ms poll) | 26 | 50 |
-| Cargo (`cargo rustc`, cdylib, debug) | 145 | 152 |
-| New process, load, first batch | 179 | 380 |
-| **From save to applied** | **352** | **553** |
+| Gap, old answer to first new batch | 3.6 | 3.7 |
+| Noticing the save (50 ms poll) | 27 | 36 |
+| Cargo (`cargo rustc`, cdylib, debug) | 136 | 145 |
+| New process, load, first batch | 184 | 232 |
+| **From save to applied** | **352** | **395** |
+
+Then twenty title edits of `notes`, its page title in the source, from save to
+applied, at 1-minute load 2.5:
+
+| 20 reloads of `notes`, ms | Median | Worst |
+| --- | ---: | ---: |
+| Noticing the save (50 ms poll) | 33 | 55 |
+| Cargo (`cargo rustc`, cdylib, debug) | 217 | 223 |
+| New process, load, first batch | 210 | 290 |
+| **From save to applied** | **469** | **527** |
 
 Nearly all of the load row is macOS checking a library it has not seen before.
-The test builds the app in a temporary copy of the workspace and runs the real
-tool and real socket; run it with
-`cargo test -p ferrux-dev --test reloads -- --ignored --nocapture` (about 10 s on
-a quiet Mac). Both phones are still to connect: nothing here has been tried on a
-simulator, an emulator or a device.
+The tests build the app in a temporary copy of the workspace and run the real
+tool and real socket; run them with
+`cargo test -p ferrux-dev --test reloads -- --ignored --nocapture` (about 9 and
+12 s on a quiet Mac). Both phones are still to connect: nothing here has been
+tried on a simulator, an emulator or a device.

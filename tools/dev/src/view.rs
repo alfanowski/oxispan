@@ -1,12 +1,11 @@
 //! The connection's tree, id range and batch numbering across its cores.
 
 use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event};
+use ferrux_protocol::{Batch, Event, NodeId, Op};
 
 use crate::ids::IdSpace;
-use crate::splice;
 
-/// What one renderer has seen: its ids, its batches and the tree they make.
+#[derive(Default)]
 pub(crate) struct View {
     ids: IdSpace,
     tree: Headless,
@@ -15,81 +14,120 @@ pub(crate) struct View {
 }
 
 impl View {
-    pub(crate) fn new() -> Self {
-        Self {
-            ids: IdSpace::new(),
-            tree: Headless::new(),
-            origin: 0,
-            local: 0,
-        }
-    }
-
-    /// A new core starts here: its ids above earlier ones, its batches next.
     pub(crate) fn restart_core(&mut self) {
         self.ids.restart();
-        self.origin = self.origin.saturating_add(self.local);
-        self.local = 0;
+        self.origin = self.origin.saturating_add(std::mem::take(&mut self.local));
     }
 
-    /// Admits one core batch and returns the ordinary batch for the renderer.
-    ///
-    /// # Errors
-    ///
-    /// When the batch sequence is wrong, an id runs out, or the tree refuses it.
     pub(crate) fn apply(&mut self, batch: &Batch) -> Result<Batch, String> {
-        if self.local == 0 {
-            if batch.sequence != 1 {
-                return Err(format!(
+        let first = self.local == 0;
+        let next = self
+            .local
+            .checked_add(1)
+            .ok_or("the core's batch sequence ran out");
+        let expected = if first { 1 } else { next? };
+        if batch.sequence != expected {
+            return Err(if first {
+                format!(
                     "the first batch of a core is numbered {}, not 1",
                     batch.sequence
-                ));
-            }
-            let shifted = self.ids.admit(batch).map_err(|error| error.to_string())?;
-            let sequence = self
-                .origin
-                .checked_add(1)
-                .ok_or_else(|| "the batch sequence ran out".to_owned())?;
-            let spliced = splice::splice(&self.tree, shifted, sequence);
-            self.tree
-                .apply(&spliced)
-                .map_err(|violation| format!("the splice broke the protocol: {violation}"))?;
-            self.local = 1;
-            Ok(spliced)
-        } else {
-            let expected = self
-                .local
-                .checked_add(1)
-                .ok_or_else(|| "the core's batch sequence ran out".to_owned())?;
-            if batch.sequence != expected {
-                return Err(format!(
+                )
+            } else {
+                format!(
                     "the core sent batch {} when {expected} was due",
                     batch.sequence
-                ));
-            }
-            let shifted = self.ids.admit(batch).map_err(|error| error.to_string())?;
-            let sequence = self
-                .origin
-                .checked_add(batch.sequence)
-                .ok_or_else(|| "the batch sequence ran out".to_owned())?;
-            let global = Batch {
+                )
+            });
+        }
+        let shifted = self.ids.admit(batch).map_err(|error| error.to_string())?;
+        let sequence = self
+            .origin
+            .checked_add(expected)
+            .ok_or("the batch sequence ran out")?;
+        let global = if first {
+            splice(&self.tree, shifted, sequence)
+        } else {
+            Batch {
                 sequence,
                 ops: shifted.ops,
+            }
+        };
+        self.tree.apply(&global).map_err(|violation| {
+            let what = if first {
+                "the splice"
+            } else {
+                "the core sent a batch that"
             };
-            self.tree.apply(&global).map_err(|violation| {
-                format!("the core sent a batch that breaks the protocol: {violation}")
-            })?;
-            self.local = batch.sequence;
-            Ok(global)
-        }
+            format!("{what} broke the protocol: {violation}")
+        })?;
+        self.local = expected;
+        Ok(global)
     }
 
-    /// Whether the next batch is the first of a core.
     pub(crate) const fn first(&self) -> bool {
         self.local == 0
     }
 
-    /// Brings a renderer event back; `None` when it names an earlier core.
     pub(crate) fn event(&self, event: &Event) -> Option<Event> {
         self.ids.event(event)
+    }
+}
+
+pub(crate) fn splice(tree: &Headless, shifted: Batch, sequence: u64) -> Batch {
+    let mut ops = Vec::new();
+    if let Some(root) = tree.view(NodeId::ROOT) {
+        for child in root.children() {
+            ops.push(Op::Remove { id: *child });
+        }
+    }
+    ops.extend(shifted.ops);
+    Batch { sequence, ops }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferrux_headless::Headless;
+    use ferrux_protocol::{Batch, Kind, NodeId, Op};
+
+    use super::splice;
+
+    #[test]
+    fn the_old_tree_goes_and_the_new_tree_arrives_in_one_batch() {
+        let mut tree = Headless::new();
+        tree.apply(&Batch {
+            sequence: 1,
+            ops: vec![
+                Op::Create {
+                    id: NodeId(1),
+                    kind: Kind::Page,
+                },
+                Op::Place {
+                    parent: NodeId::ROOT,
+                    child: NodeId(1),
+                    after: None,
+                },
+            ],
+        })
+        .expect("an old tree");
+        let replacement = Batch {
+            sequence: 1,
+            ops: vec![
+                Op::Create {
+                    id: NodeId(11),
+                    kind: Kind::Page,
+                },
+                Op::Place {
+                    parent: NodeId::ROOT,
+                    child: NodeId(11),
+                    after: None,
+                },
+            ],
+        };
+        let batch = splice(&tree, replacement, 2);
+        assert_eq!(batch.sequence, 2);
+        assert_eq!(batch.ops[0], Op::Remove { id: NodeId(1) });
+        tree.apply(&batch).expect("the splice is valid");
+        assert!(tree.view(NodeId(1)).is_none());
+        assert!(tree.view(NodeId(11)).is_some());
     }
 }

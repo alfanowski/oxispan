@@ -5,7 +5,6 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-/// How long between looks at the files.
 pub(crate) const PERIOD: std::time::Duration = std::time::Duration::from_millis(50);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,13 +21,11 @@ fn stamp(path: &PathBuf) -> Option<Stamp> {
     })
 }
 
-/// The files of the app as cargo last described them.
 pub(crate) struct Watch {
     files: BTreeMap<PathBuf, Option<Stamp>>,
 }
 
 impl Watch {
-    /// Watches `paths` from their state now.
     pub(crate) fn new(paths: Vec<PathBuf>) -> Self {
         let mut files = BTreeMap::new();
         for path in paths {
@@ -37,41 +34,29 @@ impl Watch {
         Self { files }
     }
 
-    /// Looks at every file; true when any changed since the last look.
     pub(crate) fn changed(&mut self) -> bool {
         let mut changed = false;
         for (path, old) in &mut self.files {
             let now = stamp(path);
-            if *old != now {
-                *old = now;
-                changed = true;
-            }
+            changed |= *old != now;
+            *old = now;
         }
         changed
     }
 
-    /// Replaces the set with a new dep-info, keeping their current state.
-    /// True when a file new in this build was saved since `started`.
     pub(crate) fn replace(&mut self, paths: Vec<PathBuf>, started: SystemTime) -> bool {
         let old = std::mem::take(&mut self.files);
         let mut late = false;
         for path in paths {
-            if self.files.contains_key(&path) {
-                continue;
-            }
-            let state = if let Some(state) = old.get(&path) {
-                *state
-            } else {
-                let state = stamp(&path);
-                if state
-                    .and_then(|state| state.modified)
-                    .is_some_and(|modified| modified >= started)
-                {
-                    late = true;
-                }
-                state
-            };
-            self.files.insert(path, state);
+            self.files.entry(path).or_insert_with_key(|path| {
+                old.get(path).copied().unwrap_or_else(|| {
+                    let state = stamp(path);
+                    late |= state
+                        .and_then(|state| state.modified)
+                        .is_some_and(|modified| modified >= started);
+                    state
+                })
+            });
         }
         late
     }
