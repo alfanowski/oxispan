@@ -6,7 +6,21 @@ import UIKit
 final class RendererTests: XCTestCase {
     private final class Sink: CoreSink {
         var events: [Event] = []
+        var next: Data?
         func send(_ event: Event) { events.append(event) }
+        func save() -> Data? { next }
+    }
+
+    func testSaveKeepsPreviousBytesWhenTheCoreIsLate() {
+        let sink = Sink()
+        let renderer = Renderer(window: nil, modules: [], drawings: [], sink: sink)
+        XCTAssertNil(renderer.save())
+        sink.next = Data([1, 2, 3])
+        XCTAssertEqual(renderer.save(), Data([1, 2, 3]))
+        sink.next = nil
+        XCTAssertEqual(renderer.save(), Data([1, 2, 3]))
+        sink.next = Data([4])
+        XCTAssertEqual(renderer.save(), Data([4]))
     }
 
     func testConfirmedActionStaysPerformedWhenItsNodeGoesDuringAlertDismissal() throws {

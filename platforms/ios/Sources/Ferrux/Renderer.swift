@@ -10,11 +10,13 @@ final class Renderer: Owner {
     /// The ask screens open now, by the node that asked for them.
     private var asks: [NodeId: AskSession] = [:]
     private var core: (any CoreSink)?
+    private var saved: Data?
 
     init(
         window: UIWindow?,
         modules: [any Module.Type],
         drawings: [any Drawing.Type],
+        kept: Data? = nil,
         sink: (any CoreSink)? = nil
     ) {
         for drawing in drawings { drawing.checkOrigin() }
@@ -27,7 +29,7 @@ final class Renderer: Owner {
         if let sink {
             core = sink
         } else {
-            core = Core { [weak self] batch in self?.apply(batch) }
+            core = Core(kept: kept) { [weak self] batch in self?.apply(batch) }
         }
     }
 
@@ -54,6 +56,12 @@ final class Renderer: Owner {
     }
 
     func send(_ event: Event) { core?.send(event) }
+
+    /// Asks the core for the kept bytes. A late save keeps the bytes of the one before, if any.
+    func save() -> Data? {
+        if let bytes = core?.save() { saved = bytes }
+        return saved
+    }
 
     /// Reports an edit under the field's own revision count.
     func textEdited(_ node: Node, _ text: String) {

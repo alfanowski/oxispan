@@ -27,17 +27,47 @@ open class FerruxApp: UIResponder, UIApplicationDelegate {
 }
 
 final class Scene: UIResponder, UIWindowSceneDelegate {
+    private static let keptKey = "kept"
+    private static let activityType = "dev.ferrux.kept"
+    private var rootWindow: UIWindow?
     private var renderer: Renderer?
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
-        let app = UIApplication.shared.delegate as? FerruxApp
+        rootWindow = UIWindow(windowScene: scene)
+    }
+
+    // The state may not be readable at connection while the phone is locked; by the first
+    // foreground it is, and a new scene gets this callback too.
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        guard renderer == nil, let rootWindow, let app = UIApplication.shared.delegate as? FerruxApp
+        else { return }
         renderer = Renderer(
-            window: UIWindow(windowScene: scene),
-            modules: app?.modules ?? [],
-            drawings: app?.drawings ?? []
+            window: rootWindow,
+            modules: app.modules,
+            drawings: app.drawings,
+            kept: Self.keptBytes(of: scene.session.stateRestorationActivity)
         )
     }
 
-    func sceneDidDisconnect(_: UIScene) { renderer = nil }
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+        guard let bytes = renderer?.save() else { return scene.session.stateRestorationActivity }
+        return Self.restorationActivity(bytes)
+    }
+
+    func sceneDidDisconnect(_: UIScene) {
+        renderer = nil
+        rootWindow = nil
+    }
+
+    static func restorationActivity(_ bytes: Data) -> NSUserActivity {
+        let activity = NSUserActivity(activityType: activityType)
+        activity.userInfo = [keptKey: bytes]
+        activity.isEligibleForHandoff = false
+        return activity
+    }
+
+    static func keptBytes(of activity: NSUserActivity?) -> Data? {
+        activity?.userInfo?[keptKey] as? Data
+    }
 }
