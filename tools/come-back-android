@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Closes the notes app as Android does when it wants the memory back, and looks at what comes back.
+
+A test inside the app cannot do this, since it ends with the app. Needs `adb`, one device, and
+the debug build of `notes` on it. When it fails, the directory says why: the screen, what was on
+it, and the log.
+
+    tools/come-back-android <directory>
+"""
+
+import re
+import subprocess
+import sys
+import time
+import uuid
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+APP = "dev.ferrux.notes"
+DRAFT = "Half a thought"
+SHEET = "New note"
+LIST = "Shopping list"
+PATIENCE = 60
+WINDOW = f"/data/local/tmp/come-back-{uuid.uuid4()}.xml"
+
+
+def run(*words):
+    return subprocess.run(["adb", *words], capture_output=True, timeout=PATIENCE)
+
+
+def adb(*words):
+    done = run(*words)
+    done.check_returncode()
+    return done.stdout
+
+
+def shell(*words):
+    return adb("shell", *words).decode(errors="replace").strip()
+
+
+def screen():
+    """What the app shows, by what it says; `None` while that cannot be read, which is not an empty screen."""
+    shell("rm", "-f", WINDOW)  # Or an old screen could pass for this one.
+    run("shell", "uiautomator", "dump", WINDOW)
+    try:
+        nodes = list(ElementTree.fromstring(run("exec-out", "cat", WINDOW).stdout).iter("node"))
+    except ElementTree.ParseError:
+        return None
+    nodes = [n for n in nodes if n.get("package") == APP]
+    return {n.get(key): n for key in ("content-desc", "text") for n in nodes if n.get(key)} or None
+
+
+def until(what, look):
+    end = time.monotonic() + PATIENCE
+    while time.monotonic() < end:
+        if (found := look()) is not None:
+            return found
+        time.sleep(0.2)
+    raise AssertionError(f"waited {PATIENCE} s for {what}")
+
+
+def shown(*says):
+    """The first screen that says all of this at once."""
+    def look():
+        now = screen()
+        return now if now and all(words in now for words in says) else None
+
+    return until(" and ".join(f"“{words}”" for words in says) + " on the screen", look)
+
+
+def tap(node):
+    left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def start():
+    """As the launcher does, so that Android goes back to the app it has instead of opening another."""
+    main = ["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER"]
+    shell("am", "start", "-W", *main, "-n", f"{APP}/.MainActivity")
+
+
+def process():
+    """The app's process, or `None` when Android says that there is none. Any other answer is an error."""
+    done = run("shell", "pidof", APP)
+    if done.returncode == 1 and not done.stdout.strip() and not done.stderr.strip():
+        return None
+    said = done.stdout.decode(errors="replace").strip()
+    if done.returncode != 0 or not said.isdecimal():
+        raise AssertionError(f"pidof ended with {done.returncode}: {said!r} {done.stderr!r}")
+    return int(said)
+
+
+def close_it_from_behind():
+    """`am kill` leaves alone an app that is still in front or has not finished saying where it was."""
+    shell("input", "keyevent", "KEYCODE_HOME")
+
+    def closed():
+        shell("am", "kill", APP)
+        return True if process() is None else None
+
+    until("the app to be closed", closed)
+
+
+def the_draft_comes_back():
+    shell("am", "force-stop", APP)
+    start()
+    tap(shown(LIST, "Add")["Add"])
+    tap(shown(SHEET, "Name")["Name"])
+    shell("input", "text", DRAFT.replace(" ", "%s"))
+    shown(SHEET, DRAFT)
+    before = process()
+    assert before is not None, "the app was gone before anyone closed it"
+    close_it_from_behind()
+    start()
+    shown(SHEET, DRAFT)
+    after = process()
+    assert after not in (None, before), f"the app was {before} and is {after}: nobody opened it again"
+
+
+def an_app_that_was_stopped_starts_fresh():
+    shell("am", "force-stop", APP)
+    start()
+    now = shown(LIST)
+    assert DRAFT not in now and SHEET not in now, "the draft outlived a stop"
+
+
+def nothing_broke():
+    log = adb("logcat", "-d").decode(errors="replace")
+    for sign in (f"Process: {APP}", f"ANR in {APP}", f">>> {APP} <<<"):
+        assert sign not in log, f"the log says “{sign}”"
+
+
+def keep(directory):
+    """What a person needs to see why. The screen that was read last is still on the phone."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, words in {
+        "screen.png": ["exec-out", "screencap", "-p"],
+        "hierarchy.xml": ["exec-out", "cat", WINDOW],
+        "log.txt": ["logcat", "-d"],
+    }.items():
+        try:
+            (directory / name).write_bytes(run(*words).stdout)
+        except subprocess.TimeoutExpired as error:
+            print(error, file=sys.stderr)
+
+
+def main(directory):
+    try:
+        shell("input", "keyevent", "KEYCODE_WAKEUP")
+        shell("wm", "dismiss-keyguard")
+        adb("logcat", "-c")
+        for step in (the_draft_comes_back, an_app_that_was_stopped_starts_fresh, nothing_broke):
+            try:
+                step()
+            except (AssertionError, subprocess.SubprocessError) as error:
+                keep(directory)
+                sys.exit(f"{step.__name__.replace('_', ' ')}: {error}")
+            print("ok ", step.__name__.replace("_", " "))
+    finally:
+        run("shell", "rm", "-f", WINDOW)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]))

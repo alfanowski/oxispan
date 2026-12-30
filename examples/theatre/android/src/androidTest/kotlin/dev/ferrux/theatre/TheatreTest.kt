@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
@@ -26,14 +27,15 @@ class TheatreTest {
     fun reservingASeat() {
         val seat = hasContentDescription("A3")
         shown(seat)
-        gone(reserve) // It floats only when there is something to reserve.
+        reserveIsThere(false) // It floats only when there is something to reserve.
 
         // A click is a touch in the middle of the seat, which Rust turns into a seat again.
         shown(seat and hasStateDescription("Free")).performClick()
         shown(hasText("Seat A3."))
         shown(seat and isSelected())
 
-        shown(reserve).performClick()
+        reserveIsThere(true)
+        rule.onNode(reserve).performClick()
         shown(seat and hasStateDescription("Taken") and !hasClickAction())
         shown(hasText("Choose a free seat."))
     }
@@ -66,8 +68,9 @@ class TheatreTest {
         return rule.onNode(matcher)
     }
 
-    private fun gone(matcher: SemanticsMatcher) =
-        rule.waitUntil("no ${matcher.description}", TIMEOUT) { count(matcher) == 0 }
+    /** Material keeps a hidden button in the tree, with no size and no place. */
+    private fun reserveIsThere(there: Boolean) =
+        rule.waitUntil("the button: $there", TIMEOUT) { rule.onNode(reserve).isDisplayed() == there }
 
     private fun count(matcher: SemanticsMatcher) = rule.onAllNodes(matcher).fetchSemanticsNodes().size
 

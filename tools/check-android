@@ -1,13 +1,17 @@
 #!/bin/sh
 # Runs the renderer's own tests, then the example apps on the connected phone or
 # emulator, and uses them as a person would.
-# Needs the Android SDK with NDK 28.2.13676358, a JDK from 17 on, and
-# `rustup target add aarch64-linux-android`. Not part of CI.
+# Needs `adb`, the Android SDK with NDK 28.2.13676358, a JDK from 17 on, and the Rust
+# target of the connected device: `rustup target add aarch64-linux-android` or
+# `rustup target add x86_64-linux-android`. Not part of CI.
 #
 #   tools/check-android
 set -eu
 cd "$(dirname "$0")/../examples"
 
-(cd notes/android && ./gradlew --quiet :ferrux:testDebugUnitTest :ferrux:connectedDebugAndroidTest :connectedDebugAndroidTest)
-(cd theatre/android && ./gradlew --quiet :connectedDebugAndroidTest)
+abis=$(adb shell getprop ro.product.cpu.abilist)
+[ -n "$abis" ] || { echo "The device does not say which processor it has." >&2; exit 1; }
+
+(cd notes/android && ./gradlew --quiet "-Pferrux.abi=$abis" :ferrux:testDebugUnitTest :ferrux:connectedDebugAndroidTest :connectedDebugAndroidTest)
+(cd theatre/android && ./gradlew --quiet "-Pferrux.abi=$abis" :connectedDebugAndroidTest)
 echo "The examples work on Android."

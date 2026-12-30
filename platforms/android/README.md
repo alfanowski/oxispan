@@ -12,11 +12,12 @@ class MainActivity : FerruxActivity()
 ```
 
 To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
-by itself, once `rustup target add aarch64-linux-android` has been run.
+by itself, once `rustup target add aarch64-linux-android` has been run. For the emulator of a computer
+that is not ARM, add `x86_64-linux-android` too: Android Studio says which device a debug build is for,
+and on the command line `-Pferrux.abi=x86_64` does. A release is for phones, and all of them are ARM.
 
-**Compiled, not yet run.** All of it compiles against the libraries it declares, and the tests that
-need no device pass: the wire, the tree, the asks and the rule of web pages. Gradle has never built
-it, and no screen has shown it. `tools/check-android` is what will say whether it works.
+**Run on an emulator, not yet on a phone.** CI runs the renderer's own tests there, then the example
+apps with their Rust.
 
 ## How it is made
 
@@ -266,5 +267,6 @@ License 2.0.
 
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
-in the settings. In the theatre it takes a seat, and goes through the values of the chart. What is
-in `src/androidTest` needs a device, and has not run yet.
+in the settings. In the theatre it takes a seat, and goes through the values of the chart. CI does
+the same on an emulator. Then `tools/come-back-android` does what no test inside an app can: it types half
+a note, lets Android close the app from behind, opens it, and looks for the text.
