@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::frame::{self, FrameRead};
-use crate::hello::{self, Greeting};
+use crate::hello::{self, Greeting, Proven};
 use crate::message::Message;
 use crate::secret::Secret;
 
@@ -26,8 +26,8 @@ pub(crate) enum NetEvent {
     Hello {
         /// Which connection.
         id: u64,
-        /// What was read.
-        greeting: Greeting,
+        /// What was read after a right secret.
+        greeting: Proven,
         /// Where the answer goes.
         decide: Sender<Decision>,
     },
@@ -124,27 +124,27 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
         };
         hello::read_for(&mut until, secret)
     };
-    let decision = match greeting {
+    let greeting = match greeting {
+        Greeting::Good(contracts) => Proven::Good(contracts),
+        Greeting::Version(found) => Proven::Version(found),
         Greeting::WrongSecret | Greeting::Malformed => {
             let _ = tx.send(Message::Net(NetEvent::Closed { id }));
             return;
         }
-        greeting => {
-            let (decide, answer) = mpsc::channel();
-            if tx
-                .send(Message::Net(NetEvent::Hello {
-                    id,
-                    greeting,
-                    decide,
-                }))
-                .is_err()
-            {
-                return;
-            }
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            answer.recv_timeout(remaining).ok()
-        }
     };
+    let (decide, answer) = mpsc::channel();
+    if tx
+        .send(Message::Net(NetEvent::Hello {
+            id,
+            greeting,
+            decide,
+        }))
+        .is_err()
+    {
+        return;
+    }
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    let decision = answer.recv_timeout(remaining).ok();
     match decision {
         Some(Decision::Accept) => {}
         Some(Decision::Refuse(sentence)) => {

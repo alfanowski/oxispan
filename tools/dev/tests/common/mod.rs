@@ -250,23 +250,6 @@ impl Tool {
     }
 
     pub(crate) fn kill(&mut self) {
-        if self.child.is_none() {
-            return;
-        }
-        let table = process_table();
-        let mut children = Vec::new();
-        let mut frontier = vec![self.pid];
-        while let Some(parent) = frontier.pop() {
-            for process in &table {
-                if process.parent == parent {
-                    frontier.push(process.pid);
-                    children.push(process.pid);
-                }
-            }
-        }
-        for pid in children.into_iter().rev() {
-            kill_pid(pid);
-        }
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();

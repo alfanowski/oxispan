@@ -308,7 +308,9 @@ impl Screen {
             Desk::Empty => {}
             Desk::Starting(candidate) => {
                 if candidate.loader.id() == core_id {
-                    let sentence = format!("ferrux dev: the app's library did not load: {reason}");
+                    let sentence = format!(
+                        "ferrux dev: the app's library did not load: {reason}; fix the error and run the app again"
+                    );
                     eprintln!("{sentence}");
                     candidate.refuse(&sentence);
                 } else {
@@ -317,7 +319,9 @@ impl Screen {
             }
             Desk::Replacing { active, candidate } => {
                 if candidate.loader.id() == core_id {
-                    let sentence = format!("ferrux dev: the app's library did not load: {reason}");
+                    let sentence = format!(
+                        "ferrux dev: the app's library did not load: {reason}; fix the error and run the app again"
+                    );
                     eprintln!("{sentence}; the old app is still running");
                     candidate.refuse(&sentence);
                     self.desk = Desk::Running(active);

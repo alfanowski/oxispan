@@ -11,7 +11,7 @@ use ferrux_protocol::{Event, WIRE_VERSION};
 
 use crate::core::Core;
 use crate::frame::LIMIT;
-use crate::hello::Greeting;
+use crate::hello::Proven;
 use crate::message::Message;
 use crate::net::{self, Decision, NetEvent};
 use crate::renderer::{Candidate, CoreState, Desk, Line, Pending};
@@ -176,13 +176,13 @@ impl Screen {
         }
     }
 
-    fn hello(&mut self, id: u64, greeting: Greeting, decide: Sender<Decision>) {
+    fn hello(&mut self, id: u64, greeting: Proven, decide: Sender<Decision>) {
         let Some(writer) = self.unproven.remove(&id) else {
             drop(decide);
             return;
         };
         match greeting {
-            Greeting::Good(contracts) => {
+            Proven::Good(contracts) => {
                 let library = self.library.clone();
                 match self.spawn_core(&library) {
                     Ok(core) => {
@@ -202,16 +202,12 @@ impl Screen {
                     }
                 }
             }
-            Greeting::Version(found) => {
+            Proven::Version(found) => {
                 let sentence = format!(
                     "ferrux dev: the renderer speaks wire version {found}, this tool speaks {WIRE_VERSION}; rebuild the app in Android Studio or Xcode and run it again"
                 );
                 eprintln!("{sentence}");
                 let _ = decide.send(Decision::Refuse(sentence));
-                drop(writer);
-            }
-            Greeting::WrongSecret | Greeting::Malformed => {
-                drop(decide);
                 drop(writer);
             }
         }

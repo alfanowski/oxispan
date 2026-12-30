@@ -35,6 +35,15 @@ pub(crate) enum Greeting {
     Version(u8),
 }
 
+/// A hello whose secret was right: only the two answers the main loop can give.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Proven {
+    /// A matching version, with the contracts read.
+    Good(Vec<Contract>),
+    /// The version was not this tool's.
+    Version(u8),
+}
+
 /// Reads a hello for `expected`, checking the secret before reading anything after it.
 pub(crate) fn read_for(input: &mut impl Read, expected: &Secret) -> Greeting {
     let mut secret = [0_u8; SECRET_LEN];
