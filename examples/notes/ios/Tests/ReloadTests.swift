@@ -33,6 +33,8 @@ final class ReloadTests: XCTestCase {
         }
     }
 
+    /// Each failure returns: `continueAfterFailure` does not stop an `async` test, and after a failure
+    /// Xcode sends no more taps, so what follows would only wait for things that cannot happen.
     @MainActor
     func testASaveReloadsTheApp() async throws {
         guard let directoryPath = ProcessInfo.processInfo.environment["OXISPAN_RELOAD"], !directoryPath.isEmpty else {
@@ -67,10 +69,9 @@ final class ReloadTests: XCTestCase {
         guard waitFor("draft", "the draft in the field", condition: { field.value as? String == Self.draft }) else {
             return
         }
-        XCTAssertTrue(
-            app.buttons["Save"].isEnabled,
-            failed("draft", "Save is not enabled with the draft in the field")
-        )
+        // The core answers what was typed, so Save comes on a moment after the text.
+        guard waitFor("draft", "Save to be enabled with the draft", condition: { self.app.buttons["Save"].isEnabled })
+        else { return }
 
         try changed.write(to: source, atomically: true, encoding: .utf8)
         let saved = ProcessInfo.processInfo.systemUptime
@@ -80,11 +81,10 @@ final class ReloadTests: XCTestCase {
             condition: { self.app.navigationBars[Self.newTitle].exists }
         ) else { return }
         let observed = ProcessInfo.processInfo.systemUptime
-        XCTAssertEqual(
-            field.value as? String,
-            Self.draft,
-            failed("reload", "the draft was lost when the new title appeared")
-        )
+        guard field.value as? String == Self.draft else {
+            XCTFail(failed("reload", "the draft was lost when the new title appeared"))
+            return
+        }
         try String(format: "%.3f", observed - saved).write(
             to: directory.appendingPathComponent("reload-seconds"),
             atomically: true,
