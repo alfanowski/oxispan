@@ -1,9 +1,11 @@
-//! The same boundary for Kotlin: the three operations, as the methods of
+//! The same boundary for Kotlin: the four operations, as the methods of
 //! `dev.ferrux.Native`.
 //!
 //! It stands on the `jni` crate. In raw JNI, detaching a thread, freeing local
 //! references and looking for an exception after each call are rules that
 //! nothing checks; here they are types. Only Android builds pay for it.
+
+use std::ffi::c_void;
 
 use ferrux::{App, Batch, Runtime};
 use jni::errors::{Result, ThrowRuntimeExAndDefault};
@@ -47,15 +49,64 @@ impl Screen {
 }
 
 /// Starts the app, and returns the handle to speak to it. `show` receives each
-/// batch, on the core thread.
-pub fn start(launch: fn() -> App, mut env: EnvUnowned<'_>, show: &JObject<'_>) -> jlong {
+/// batch, on the core thread. `kept` is the state to start from, copied before
+/// this returns; a null or empty array starts fresh.
+pub fn start(
+    launch: fn() -> App,
+    mut env: EnvUnowned<'_>,
+    kept: JObject<'_>,
+    show: &JObject<'_>,
+) -> jlong {
     env.with_env(|env| -> Result<jlong> {
+        let bytes = if kept.as_raw().is_null() {
+            None
+        } else {
+            let array = env.cast_local::<JByteArray>(kept)?;
+            Some(env.convert_byte_array(&array)?)
+        };
         let screen = Screen {
             vm: env.get_java_vm()?,
             show: env.new_global_ref(show)?,
         };
-        let runtime = Runtime::start(launch, move |batch| screen.show(&batch));
+        let runtime = match bytes {
+            Some(bytes) => Runtime::start_from(bytes, launch, move |batch| screen.show(&batch)),
+            None => Runtime::start(launch, move |batch| screen.show(&batch)),
+        };
         Ok(Box::into_raw(Box::new(runtime)) as jlong)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Copies the bytes the boundary hands to `take` into the local slot.
+unsafe extern "C" fn take_bytes(context: *mut c_void, bytes: *const u8, length: usize) {
+    // SAFETY: `context` points to the slot for the duration of the call, and
+    // `bytes` is readable for `length` bytes during it.
+    let bytes = unsafe { std::slice::from_raw_parts(bytes, length) };
+    // SAFETY: as above, the slot is there for this call.
+    unsafe { *context.cast::<Option<Vec<u8>>>() = Some(bytes.to_vec()) };
+}
+
+/// Saves the kept values as a Java byte array, or null when the core is gone
+/// or late. A zero handle answers null.
+pub fn save<'local>(mut env: EnvUnowned<'local>, runtime: jlong) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<JByteArray<'local>> {
+        if runtime == 0 {
+            return Ok(JByteArray::null());
+        }
+        let mut saved: Option<Vec<u8>> = None;
+        // SAFETY: `runtime` comes from `start`, and `saved` and `take_bytes`
+        // stay valid for the duration of the call.
+        unsafe {
+            crate::save(
+                runtime as *const Runtime,
+                (&raw mut saved).cast::<c_void>(),
+                Some(take_bytes),
+            );
+        }
+        match saved {
+            Some(bytes) => env.byte_array_from_slice(&bytes),
+            None => Ok(JByteArray::null()),
+        }
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -94,9 +145,10 @@ macro_rules! export_android {
         pub extern "system" fn Java_dev_ferrux_Native_start(
             env: $crate::jni::EnvUnowned<'_>,
             _native: $crate::jni::objects::JObject<'_>,
+            kept: $crate::jni::objects::JObject<'_>,
             show: $crate::jni::objects::JObject<'_>,
         ) -> $crate::jni::sys::jlong {
-            $crate::android::start($launch, env, &show)
+            $crate::android::start($launch, env, kept, &show)
         }
 
         #[doc(hidden)]
@@ -108,6 +160,16 @@ macro_rules! export_android {
             event: $crate::jni::objects::JByteArray<'_>,
         ) {
             unsafe { $crate::android::dispatch(env, runtime, &event) }
+        }
+
+        #[doc(hidden)]
+        #[unsafe(no_mangle)]
+        pub extern "system" fn Java_dev_ferrux_Native_save<'caller>(
+            env: $crate::jni::EnvUnowned<'caller>,
+            _native: $crate::jni::objects::JObject<'caller>,
+            runtime: $crate::jni::sys::jlong,
+        ) -> $crate::jni::objects::JByteArray<'caller> {
+            $crate::android::save(env, runtime)
         }
 
         #[doc(hidden)]
