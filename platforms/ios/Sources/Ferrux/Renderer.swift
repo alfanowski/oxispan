@@ -23,15 +23,23 @@ final class Renderer: Owner {
         self.window = window
         registry = Registry(modules: modules)
         self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
-        saved = kept
         tree.renderer = self
         AskFiles.reset()
         tree.root.owner = self
         if let sink {
             core = sink
+            saved = kept
         } else {
-            core = Core(kept: kept) { [weak self] batch in self?.apply(batch) }
+            let opened = openCore(kept: kept, drawings: drawings) { [weak self] batch in
+                self?.apply(batch)
+            }
+            core = opened.sink
+            saved = opened.saved
         }
+    }
+
+    isolated deinit {
+        core?.stop()
     }
 
     func node(_ id: NodeId) -> Node? { tree[id] }

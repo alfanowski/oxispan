@@ -1,40 +1,58 @@
 #!/bin/sh
-# Type-checks every Swift target of the iOS package against the simulator SDK.
+# Type-checks every Swift target of the iOS package against the simulator SDK,
+# in a release build and again with -DDEBUG. The release module must not carry
+# the development sink's types.
 set -eu
 cd "$(dirname "$0")/.."
 
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 platform=$(xcrun --sdk iphonesimulator --show-sdk-platform-path)
 frameworks=$platform/Developer/Library/Frameworks
-dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
 
-check() {
-    xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 -enable-testing \
-        -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Ferrux "$@"
-}
+for mode in release debug; do
+    dir=$root/$mode
+    mkdir -p "$dir"
+    debug=
+    if [ "$mode" = debug ]; then debug=-DDEBUG; fi
 
-module() {
-    name=$1
-    shift
-    check -emit-module -module-name "$name" -emit-module-path "$dir/$name.swiftmodule" "$@"
-}
+    check() {
+        xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 -enable-testing \
+            -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Ferrux $debug "$@"
+    }
 
-module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
-for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
-    FerruxAskSafari FerruxAskPhotos FerruxAskVision FerruxAskMessages FerruxAskSignIn \
-    FerruxAskPasses FerruxAskLocation FerruxAskContacts FerruxAskEvents FerruxAskMap \
-    FerruxAskPreview; do
-    module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
-        platforms/ios/Sources/"$target"/*.swift
+    module() {
+        name=$1
+        shift
+        check -emit-module -module-name "$name" -emit-module-path "$dir/$name.swiftmodule" "$@"
+    }
+
+    module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
+    for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
+        FerruxAskSafari FerruxAskPhotos FerruxAskVision FerruxAskMessages FerruxAskSignIn \
+        FerruxAskPasses FerruxAskLocation FerruxAskContacts FerruxAskEvents FerruxAskMap \
+        FerruxAskPreview; do
+        module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
+            platforms/ios/Sources/"$target"/*.swift
+    done
+    module Theatre -I "$dir" -I platforms/ios/Sources/CFerrux \
+        -import-objc-header examples/theatre/ios/App/Bindings.h examples/theatre/ios/App/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+        platforms/ios/Tests/FerruxTests/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+        platforms/ios/Tests/FerruxWebTests/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+        examples/theatre/ios/UnitTests/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+        examples/theatre/ios/Tests/*.swift
+
+    probe=$root/dev-probe.swift
+    printf '@testable import Ferrux\nfunc devIsPresent() { _ = DevFailure.self; _ = DevConfig.self; _ = DevLog.self; _ = DevEndpoint.self; _ = DevContract.self; _ = DevWire.self; _ = DevChannel.self; _ = DevSocket.self; _ = DevLine.self; _ = DevCore.self }\n' > "$probe"
+    if [ "$mode" = debug ]; then
+        check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe"
+    elif check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe" >/dev/null 2>&1; then
+        echo "release Ferrux still has development code" >&2
+        exit 1
+    fi
 done
-module Theatre -I "$dir" -I platforms/ios/Sources/CFerrux \
-    -import-objc-header examples/theatre/ios/App/Bindings.h examples/theatre/ios/App/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-    platforms/ios/Tests/FerruxTests/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-    platforms/ios/Tests/FerruxWebTests/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-    examples/theatre/ios/UnitTests/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-    examples/theatre/ios/Tests/*.swift

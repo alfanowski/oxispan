@@ -14,6 +14,18 @@ import Ferrux
 To see one, open `examples/notes/ios/Notes.xcodeproj` and run it. Xcode builds the Rust side by
 itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 
+## Hot reload
+
+Build and run a debug build on one booted simulator, then from the repository root:
+
+```sh
+cargo run -p ferrux-dev -- notes --ios dev.ferrux.notes
+```
+
+Each save reloads the app from the core on this computer, keeping the state the tool holds. With
+several simulators booted, set `IOS_SIMULATOR` to one's name or UDID. A real iPhone cannot reach
+this computer's `127.0.0.1`, so only the simulator is supported.
+
 ## How it is made
 
 | File | Does |

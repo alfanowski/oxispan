@@ -52,8 +52,14 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
     }
 
     func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
-        guard let bytes = renderer?.save() else { return scene.session.stateRestorationActivity }
-        return Self.restorationActivity(bytes)
+        Self.restorationActivity(saved: renderer?.save(), keeping: scene.session.stateRestorationActivity)
+    }
+
+    /// Keeps the previous activity untouched when there are no bytes, so a nil save
+    /// never replaces kept state with an empty one.
+    static func restorationActivity(saved bytes: Data?, keeping previous: NSUserActivity?) -> NSUserActivity? {
+        guard let bytes else { return previous }
+        return restorationActivity(bytes)
     }
 
     func sceneDidDisconnect(_: UIScene) {
