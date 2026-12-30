@@ -51,11 +51,13 @@ fn main() -> ExitCode {
         );
     }
     let result = match arguments.as_slice() {
-        [app] if !app.starts_with('-') => session::run(app.clone()),
+        [app] if !app.starts_with('-') => session::run(app.clone(), |_, _| Ok(())),
         [app, flag, package]
             if !app.starts_with('-') && flag == "--android" && !package.starts_with('-') =>
         {
-            android::run(app, package)
+            session::run(app.clone(), |port, secret| {
+                android::join(package, port, secret)
+            })
         }
         _ => return usage(),
     };

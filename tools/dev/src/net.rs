@@ -1,7 +1,7 @@
 //! The socket a renderer connects to, one connection per reader thread.
 
 use std::io::{self, Read};
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{TcpListener, TcpStream};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,7 +38,7 @@ pub(crate) fn refusal(sentence: &str) -> Vec<u8> {
 
 pub(crate) enum Decision {
     Accept,
-    Refuse(String),
+    Refuse,
 }
 
 /// Reads until one moment, however many reads it takes.
@@ -111,15 +111,8 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
     }
     let remaining = deadline.saturating_duration_since(Instant::now());
     match answer.recv_timeout(remaining).ok() {
-        Some(Decision::Accept) => {
-            if frame::write(&mut stream, ACCEPT).is_err() {
-                let _ = tx.send(Message::Net(NetEvent::Closed(id)));
-                return;
-            }
-        }
-        Some(Decision::Refuse(sentence)) => {
-            let _ = frame::write(&mut stream, &refusal(&sentence));
-            let _ = stream.shutdown(Shutdown::Write);
+        Some(Decision::Accept) => {}
+        Some(Decision::Refuse) => {
             let _ = tx.send(Message::Net(NetEvent::Closed(id)));
             let mut drained = [0_u8; 512];
             let mut total = 0_usize;
@@ -160,20 +153,20 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
+    use std::collections::HashMap;
+    use std::io::{Cursor, Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use std::collections::HashMap;
-    use std::io::Cursor;
-
-    use super::{ACCEPT, Until, refusal};
+    use super::{ACCEPT, Decision, NetEvent, Until, refusal};
     use crate::frame;
     use crate::hello::{self, Contract, Greeting};
     use crate::secret::{LEN, Secret};
+    use crate::session::Message;
 
     fn hex_bytes(hex: &str) -> Vec<u8> {
         assert!(hex.len().is_multiple_of(2), "two hex digits a byte");
@@ -228,6 +221,111 @@ mod tests {
         let mut written = Vec::new();
         frame::write(&mut written, &refusal("ferrux dev: refused")).expect("writes the refusal");
         assert_eq!(&written, refused);
+    }
+
+    #[test]
+    fn only_the_main_loop_writes_the_answer_and_the_first_batch_comes_after_it() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let secret = Secret::from_bytes([7; LEN]);
+        let (tx, rx) = mpsc::channel();
+        let mut client = TcpStream::connect(address).expect("connects");
+        let mut writer = super::accept(&listener, 1, &secret, tx).expect("accepted");
+        let mut hello = [7_u8; LEN].to_vec();
+        hello.push(ferrux_protocol::WIRE_VERSION);
+        hello.extend_from_slice(&0_u16.to_le_bytes());
+        client.write_all(&hello).expect("writes the hello");
+        let Message::Net(NetEvent::Hello(id, Greeting::Good(contracts), decide)) =
+            rx.recv_timeout(Duration::from_secs(2)).expect("the hello")
+        else {
+            panic!("a good hello");
+        };
+        assert_eq!(id, 1);
+        let [] = contracts.as_slice() else {
+            panic!("contracts: {contracts:?}");
+        };
+        decide.send(Decision::Accept).expect("accepts");
+        client
+            .set_read_timeout(Some(Duration::from_millis(150)))
+            .expect("a short read");
+        let mut byte = [0_u8; 1];
+        assert!(
+            matches!(
+                client.read(&mut byte),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    )
+            ),
+            "the reader wrote the answer itself"
+        );
+        frame::write(&mut writer, ACCEPT).expect("writes the answer");
+        frame::write(&mut writer, b"first batch").expect("writes a batch");
+        let mut answer = [0_u8; 5];
+        client
+            .read_exact(&mut answer)
+            .expect("reads the answer first");
+        assert_eq!(answer, [1, 0, 0, 0, 0]);
+        let mut length = [0_u8; 4];
+        client
+            .read_exact(&mut length)
+            .expect("reads the batch length");
+        assert_eq!(u32::from_le_bytes(length), 11);
+        let mut batch = [0_u8; 11];
+        client.read_exact(&mut batch).expect("reads the batch");
+        assert_eq!(&batch, b"first batch");
+        drop(writer);
+        drop(client);
+    }
+
+    #[test]
+    fn a_refusal_is_written_only_by_the_main_loop() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = listener.local_addr().expect("an address");
+        let secret = Secret::from_bytes([7; LEN]);
+        let (tx, rx) = mpsc::channel();
+        let mut client = TcpStream::connect(address).expect("connects");
+        let mut writer = super::accept(&listener, 2, &secret, tx).expect("accepted");
+        let mut hello = [7_u8; LEN].to_vec();
+        hello.push(ferrux_protocol::WIRE_VERSION + 1);
+        hello.extend_from_slice(&0_u16.to_le_bytes());
+        client.write_all(&hello).expect("writes the hello");
+        let Message::Net(NetEvent::Hello(id, Greeting::Version(_), decide)) =
+            rx.recv_timeout(Duration::from_secs(2)).expect("the hello")
+        else {
+            panic!("a refused hello");
+        };
+        assert_eq!(id, 2);
+        client
+            .set_read_timeout(Some(Duration::from_millis(150)))
+            .expect("a short read");
+        decide.send(Decision::Refuse).expect("refuses");
+        let mut byte = [0_u8; 1];
+        assert!(
+            matches!(
+                client.read(&mut byte),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    )
+            ),
+            "the reader wrote the refusal itself"
+        );
+        frame::write(&mut writer, &refusal("ferrux dev: refused")).expect("writes the refusal");
+        writer
+            .shutdown(std::net::Shutdown::Write)
+            .expect("shuts down writing");
+        let mut length = [0_u8; 4];
+        client
+            .read_exact(&mut length)
+            .expect("reads the refusal length");
+        let length = u32::from_le_bytes(length) as usize;
+        let mut bytes = vec![0_u8; length];
+        client.read_exact(&mut bytes).expect("reads the refusal");
+        assert_eq!(bytes, refusal("ferrux dev: refused"));
+        drop(writer);
     }
 
     #[test]

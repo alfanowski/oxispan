@@ -170,22 +170,15 @@ before choosing.
 
 ## Hot reload
 
-The computer's side works. Run it from the repository root:
-
-```sh
-cargo run -p ferrux-dev -- notes
-cargo run -p ferrux-dev -- notes --android dev.ferrux.notes
-```
-
 `ferrux-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
 itself again as a child that loads that library through the `loader` feature of
 `ferrux-ffi`, and watches every file cargo's dep-info names by looking every
 50 ms. With no renderer connected, a save only builds the library; the next
 renderer starts from the newest build.
 
-The second form also joins one Android device: it needs the debug build of the
-package installed, makes `adb reverse` for its port, then stops the app and
-starts it as the launcher does with one extra, `dev.ferrux.dev`, holding
+With `--android <package>` it also joins one Android device: it needs the debug
+build of the package installed, makes `adb reverse` for its port, then stops the
+app and starts it as the launcher does with one extra, `dev.ferrux.dev`, holding
 `<port>:<64 lowercase hex digits>`. Without that extra a debug app runs its own
 core, as a release build always does. More than one connected device stops with
 a sentence naming `ANDROID_SERIAL`. The secret is on the device's command line
@@ -248,16 +241,18 @@ session.
 
 **Android.** All of this is in `platforms/android/src/debug/kotlin`; a release build has no
 development code at all, and its one opener of that name is `::Core`. The activity asks that opener
-with its intent and knows nothing else. `DevLine.kt` speaks the hello and frames, with no Android
-type in it, so a plain JVM test drives it over a real socket. It checks a frame's length before
-allocating the payload. `DevCore.kt` is the `Link`: it reads and decodes batches on a thread of
-its own, applies them on the main thread as `Core` does, and sends events through an ordered queue
-on a sender thread so the main thread never blocks. `save()` returns null: in development the state
-lives in the tool. When the connection ends (a refusal, the tool gone, a bad frame) the screen
-stays as it is and the sentence goes to the log and to a `Toast`; nothing crashes and nothing is
-retried, because running the tool again starts the app. An activity that the system recreates
-finds the same extra and connects again; if the tool is gone it says so. A debug build adds the
-`INTERNET` permission for the loopback socket.
+with its intent and knows nothing else. An extra that is there but cannot be read says so and does
+not fall back to the app's own core. `DevLine.kt` speaks the hello and frames, with no Android type
+in it, so a plain JVM test drives it over a real socket. Its `readFrame` gives the payload or null
+at a clean end, and everything else, a refusal included, is an `IOException` carrying the sentence;
+it checks a frame's length before allocating the payload. `DevCore.kt` is the `Link`: it reads and
+decodes batches on a thread of its own, applies them on the main thread as `Core` does, and sends
+events through an ordered queue on a sender thread so the main thread never blocks. `save()`
+returns null: in development the state lives in the tool. When the connection ends (a refusal, the
+tool gone, a bad frame) the screen stays as it is and the sentence goes to the log and to a
+`Toast`; nothing crashes and nothing is retried, because running the tool again starts the app. An
+activity that the system recreates finds the same extra and connects again; if the tool is gone it
+says so.
 
 **Custom components in development.** The hello carries every entry of `Drawings.all` with the
 name and bindings fingerprint of its component, so the tool refuses an app whose bindings do not
@@ -268,11 +263,11 @@ needs `cargo run -p <app> --bin bindings` and an app rebuild, or the tool refuse
 the contract sentence.
 
 **What has run.** The computer's side has been run with the headless renderer in tests and over
-the real socket. On Android, `DevLineTest` runs on the plain JVM over a real socket: the hello
-bytes, frames split one byte at a time, a length over the limit, a refusal, the end of the stream,
-and a thousand events leaving in order. `tools/reload-android` is run on the emulator in CI, and
-was tried against a fake phone with lying answers. No physical phone and no iOS renderer have
-connected to the tool yet.
+the real socket. The tool's `adb` calls were tried against a fake `adb` that answers each case. On
+Android, `DevLineTest` runs on the plain JVM over a real socket: the hello bytes, frames split one
+byte at a time, a length over the limit, a refusal, the end of the stream, and a thousand events
+leaving in order. `tools/reload-android` runs on the emulator in CI, and was tried against a fake
+phone with lying answers. No physical phone and no iOS renderer have connected to the tool yet.
 
 **Measured on this Mac, with the headless renderer.** Twenty title edits of a
 small test app, one after the other, at 1-minute load 2.5. The gap is from the

@@ -61,10 +61,12 @@ interface Component<S> : Shape<S> {
  * JNI does not notice that a function has got other parameters: it reads whatever is there. So the
  * two are compared before anything of the component is used. [command] writes the bindings again.
  */
-class Origin(private val bindings: Long, private val library: () -> Long, private val command: String) {
+class Origin(
     /** The fingerprint these bindings were made from, for a dev hello. */
-    internal val fingerprint: Long get() = bindings
-
+    internal val bindings: Long,
+    private val library: () -> Long,
+    private val command: String,
+) {
     /** Stops the app if the Kotlin and the Rust of [component] would not understand each other. */
     internal fun verify(component: String) {
         val same = try {

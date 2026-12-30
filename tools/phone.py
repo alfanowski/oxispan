@@ -1,11 +1,13 @@
 """What the Android scripts need to look at and touch a phone, once.
 
-The phone is always reached through `adb`. A test can hand `Phone` a stand-in
-`subprocess` and `time`, and play a phone that lies; no answer is never a yes.
+The phone is always reached through `adb`. A test can replace `subprocess` and `time`
+in this module, and play a phone that lies; no answer is never a yes.
 """
 
 import re
+import subprocess
 import sys
+import time
 import uuid
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -19,15 +21,13 @@ WINDOW = f"/data/local/tmp/ferrux-{uuid.uuid4()}.xml"
 
 
 class Phone:
-    def __init__(self, subprocess, time, app=APP, window=WINDOW, patience=PATIENCE):
-        self.subprocess = subprocess
-        self.time = time
+    def __init__(self, app=APP, window=WINDOW, patience=PATIENCE):
         self.app = app
         self.window = window
         self.patience = patience
 
     def run(self, *words):
-        return self.subprocess.run(["adb", *words], capture_output=True, timeout=self.patience)
+        return subprocess.run(["adb", *words], capture_output=True, timeout=self.patience)
 
     def adb(self, *words):
         done = self.run(*words)
@@ -49,11 +49,11 @@ class Phone:
         return {n.get(key): n for key in ("content-desc", "text") for n in nodes if n.get(key)} or None
 
     def until(self, what, look):
-        end = self.time.monotonic() + self.patience
-        while self.time.monotonic() < end:
+        end = time.monotonic() + self.patience
+        while time.monotonic() < end:
             if (found := look()) is not None:
                 return found
-            self.time.sleep(0.2)
+            time.sleep(0.2)
         raise AssertionError(f"waited {self.patience} s for {what}")
 
     def shown(self, *says):
@@ -102,5 +102,5 @@ class Phone:
         }.items():
             try:
                 (directory / name).write_bytes(self.run(*words).stdout)
-            except self.subprocess.TimeoutExpired as error:
+            except subprocess.TimeoutExpired as error:
                 print(error, file=sys.stderr)

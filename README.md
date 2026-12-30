@@ -249,7 +249,7 @@ chart.
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity. On an Android emulator the notes app is closed by the system and comes back with its half-written note; iOS has not been tried |
-| Hot reload | The computer's side reloads on save and carries kept state; neither phone has connected yet |
+| Hot reload | Reloads on save and carries kept state; Android joins it on an emulator in CI, iOS not yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it

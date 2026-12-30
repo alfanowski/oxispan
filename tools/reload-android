@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from phone import APP, DRAFT, LIST, Phone, SHEET, WINDOW  # noqa: F401
+from phone import APP, DRAFT, LIST, Phone, SHEET, WINDOW
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "examples/notes/src/pages.rs"
@@ -40,14 +40,14 @@ def read(path):
 
 def wait_tool(phone, tool, log_path):
     """The tool's log once it has joined the device and started the app, or an error saying why not."""
-    end = phone.time.monotonic() + TOOL_START
-    while phone.time.monotonic() < end:
+    end = time.monotonic() + TOOL_START
+    while time.monotonic() < end:
         text = read(log_path)
         if "ferrux dev: listening on 127.0.0.1:" in text and "ferrux dev: started " in text:
             return text
         if tool.poll() is not None:
             raise AssertionError(f"the tool stopped before it could start the app:\n{text[-4000:]}")
-        phone.time.sleep(0.2)
+        time.sleep(0.2)
     raise AssertionError(f"the tool did not start the app within {TOOL_START} s:\n{read(log_path)[-4000:]}")
 
 
@@ -96,7 +96,7 @@ def main(directory):
     original = SOURCE.read_text()
     changed = original.replace(OLD_TITLE, NEW_TITLE)
     assert changed != original, f"{OLD_TITLE} is not in {SOURCE}"
-    phone = Phone(subprocess, time, app=APP, window=WINDOW)
+    phone = Phone(app=APP, window=WINDOW)
     log_path = directory / "tool.log"
     tool = None
     try:
@@ -120,9 +120,9 @@ def main(directory):
         assert NEW_TEXT not in before, "the new title was there before the save"
 
         SOURCE.write_text(changed)
-        saved = phone.time.monotonic()
+        saved = time.monotonic()
         found = phone.shown(NEW_TEXT, DRAFT)
-        observed = phone.time.monotonic()
+        observed = time.monotonic()
         assert "New note" not in found, "the old title is still there"
         elapsed = observed - saved
         print(f"reload: {elapsed:.2f} s from the save to the new title on the screen")

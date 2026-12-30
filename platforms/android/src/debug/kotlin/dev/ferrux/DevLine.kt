@@ -4,6 +4,8 @@ import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
+import java.io.DataInputStream
+import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -11,13 +13,9 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.charset.CharacterCodingException
 import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** The largest frame either side may send, as in tools/dev/src/frame.rs. */
 internal const val DEV_FRAME_LIMIT = 16 * 1024 * 1024
-internal const val DEV_MAX_CONTRACTS = 1024
-internal const val DEV_MAX_NAME = 256
-internal const val DEV_MAX_HELLO = 64 * 1024
 private const val SECRET_BYTES = 32
 
 /** One custom component's name and the fingerprint of its bindings. */
@@ -49,108 +47,87 @@ internal class DevEndpoint(val port: Int, val secret: ByteArray) {
     }
 }
 
-/** The tool's answer to the hello. */
-internal sealed interface DevAnswer {
-    data object Accepted : DevAnswer
-    class Refused(val sentence: String) : DevAnswer
-    class Ended(val sentence: String) : DevAnswer
-}
+/** What the start extra says: absent, a reachable endpoint, or present but unreadable. */
+internal sealed interface DevExtra {
+    data object Absent : DevExtra
+    class Reachable(val endpoint: DevEndpoint) : DevExtra
+    data object Unreadable : DevExtra
 
-/** What one read from the tool found. */
-internal sealed interface DevFrame {
-    class Payload(val bytes: ByteArray) : DevFrame
-    data object Closed : DevFrame
-
-    /** A length of zero or above [DEV_FRAME_LIMIT]; its bytes were not read or allocated. */
-    class BadLength(val length: Long) : DevFrame
-    class Broken(val why: String) : DevFrame
+    companion object {
+        fun parse(text: String?): DevExtra =
+            if (text == null) {
+                Absent
+            } else {
+                DevEndpoint.parse(text)?.let(::Reachable) ?: Unreadable
+            }
+    }
 }
 
 /**
  * The hello and the frames after it, over any two streams. It knows no Android type, so a plain
- * JVM test can drive it over a real socket.
+ * JVM test can drive it over a real socket. A wrong frame, a closed connection in the middle and a
+ * refusal are an [IOException] whose message is the sentence to show.
  */
 internal class DevLine(
-    private val input: InputStream,
+    input: InputStream,
     private val output: OutputStream,
     private val closer: Closeable,
 ) : Closeable {
+    private val input = DataInputStream(input)
+
     fun sendHello(secret: ByteArray, contracts: List<DevContract>) {
-        output.write(helloBytes(secret, WIRE_VERSION, contracts))
-        output.flush()
+        writing("the connection failed") {
+            output.write(helloBytes(secret, WIRE_VERSION, contracts))
+            output.flush()
+        }
     }
 
-    /** The one framed answer to the hello: byte 0 accepts, byte 1 starts a UTF-8 sentence. */
-    fun readAnswer(): DevAnswer = when (val frame = readFrame()) {
-        is DevFrame.Payload -> {
-            val bytes = frame.bytes
-            when (bytes[0].toInt() and 0xff) {
-                0 -> if (bytes.size == 1) {
-                    DevAnswer.Accepted
-                } else {
-                    DevAnswer.Ended("ferrux dev: the tool's answer to the hello cannot be read")
-                }
-                1 -> try {
-                    DevAnswer.Refused(bytes.decodeToString(1, bytes.size, throwOnInvalidSequence = true))
-                } catch (_: CharacterCodingException) {
-                    DevAnswer.Ended("ferrux dev: the tool's refusal is not UTF-8")
-                }
-                else -> DevAnswer.Ended("ferrux dev: the tool's answer to the hello cannot be read")
-            }
-        }
-        DevFrame.Closed -> DevAnswer.Ended(
+    /** Accepts the tool's answer, or throws the refusal or reason as an [IOException]. */
+    fun readAnswer() {
+        val bytes = readFrame() ?: throw IOException(
             "ferrux dev: the tool closed the connection before accepting it; run the tool again and start the app",
         )
-        is DevFrame.BadLength -> DevAnswer.Ended(
-            "ferrux dev: the tool sent an answer of ${frame.length} bytes; the limit is $DEV_FRAME_LIMIT bytes",
-        )
-        is DevFrame.Broken -> DevAnswer.Ended("ferrux dev: ${frame.why}")
+        when (bytes[0].toInt() and 0xff) {
+            0 -> if (bytes.size == 1) return
+            1 -> {
+                val sentence = try {
+                    bytes.decodeToString(1, bytes.size, throwOnInvalidSequence = true)
+                } catch (_: CharacterCodingException) {
+                    throw IOException("ferrux dev: the tool's refusal is not UTF-8")
+                }
+                throw IOException(sentence)
+            }
+        }
+        throw IOException("ferrux dev: the tool's answer to the hello cannot be read")
     }
 
     /**
-     * Reads one length-prefixed frame. The length is checked before the payload is allocated, and
-     * a [DevFrame.Broken] is returned for an end in the middle of a frame.
+     * Reads one length-prefixed frame, or null at a clean end. The length is checked before the
+     * payload is allocated; an end inside a frame or a failed read throws its sentence.
      */
-    fun readFrame(): DevFrame {
+    fun readFrame(): ByteArray? {
+        val first = reading("the connection ended inside a frame length") { input.read() }
+        if (first < 0) return null
         val lengthBytes = ByteArray(4)
-        var lengthRead = 0
-        while (lengthRead < lengthBytes.size) {
-            val count = try {
-                input.read(lengthBytes, lengthRead, lengthBytes.size - lengthRead)
-            } catch (error: IOException) {
-                return DevFrame.Broken("the connection failed: ${error.message ?: error.javaClass.simpleName}")
-            }
-            if (count < 0) {
-                return if (lengthRead == 0) {
-                    DevFrame.Closed
-                } else {
-                    DevFrame.Broken("the connection ended inside a frame length")
-                }
-            }
-            lengthRead += count
-        }
+        lengthBytes[0] = first.toByte()
+        reading("the connection ended inside a frame length") { input.readFully(lengthBytes, 1, 3) }
         val length = (lengthBytes[0].toLong() and 0xff) or
             ((lengthBytes[1].toLong() and 0xff) shl 8) or
             ((lengthBytes[2].toLong() and 0xff) shl 16) or
             ((lengthBytes[3].toLong() and 0xff) shl 24)
-        if (length == 0L || length > DEV_FRAME_LIMIT) return DevFrame.BadLength(length)
-        val bytes = ByteArray(length.toInt())
-        var filled = 0
-        while (filled < bytes.size) {
-            val count = try {
-                input.read(bytes, filled, bytes.size - filled)
-            } catch (error: IOException) {
-                return DevFrame.Broken("the connection failed: ${error.message ?: error.javaClass.simpleName}")
-            }
-            if (count < 0) return DevFrame.Broken("the connection ended inside a frame of ${bytes.size} bytes")
-            filled += count
+        if (length == 0L || length > DEV_FRAME_LIMIT) {
+            throw IOException("ferrux dev: the tool sent a frame of $length bytes; the limit is $DEV_FRAME_LIMIT bytes")
         }
-        return DevFrame.Payload(bytes)
+        val bytes = ByteArray(length.toInt())
+        reading("the connection ended inside a frame of ${bytes.size} bytes") { input.readFully(bytes) }
+        return bytes
     }
 
     fun writeFrame(bytes: ByteArray) {
-        writeFrameTo(output, bytes)
-        output.flush()
+        writing("the connection failed while sending") {
+            writeFrameTo(output, bytes)
+            output.flush()
+        }
     }
 
     override fun close() {
@@ -160,35 +137,60 @@ internal class DevLine(
         }
     }
 
+    private fun <T> reading(what: String, block: () -> T): T =
+        try {
+            block()
+        } catch (error: EOFException) {
+            throw IOException("ferrux dev: $what", error)
+        } catch (error: IOException) {
+            throw IOException(failed(error), error)
+        }
+
+    private fun <T> writing(what: String, block: () -> T): T =
+        try {
+            block()
+        } catch (error: IOException) {
+            throw IOException("ferrux dev: $what: ${error.message ?: error.javaClass.simpleName}", error)
+        }
+
+    private fun failed(error: IOException) =
+        "ferrux dev: the connection failed: ${error.message ?: error.javaClass.simpleName}"
+
     companion object {
         const val CONNECT_TIMEOUT_MS = 3000
 
         fun connect(port: Int, timeoutMs: Int = CONNECT_TIMEOUT_MS): DevLine {
             val socket = Socket()
-            socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
-            return DevLine(
-                BufferedInputStream(socket.getInputStream()),
-                BufferedOutputStream(socket.getOutputStream()),
-                socket,
-            )
+            try {
+                socket.tcpNoDelay = true
+                socket.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
+                return DevLine(
+                    BufferedInputStream(socket.getInputStream()),
+                    BufferedOutputStream(socket.getOutputStream()),
+                    socket,
+                )
+            } catch (error: IOException) {
+                try {
+                    socket.close()
+                } catch (_: IOException) {
+                }
+                throw IOException(
+                    "ferrux dev: cannot reach the tool on 127.0.0.1:$port; run the tool again and start the app",
+                    error,
+                )
+            }
         }
 
         /** The hello as tools/dev/src/hello.rs reads it: secret, version, contracts. */
         fun helloBytes(secret: ByteArray, version: Int, contracts: List<DevContract>): ByteArray {
             require(secret.size == SECRET_BYTES) { "the secret is 32 bytes" }
             require(version in 0..255) { "the version is one byte" }
-            require(contracts.size <= DEV_MAX_CONTRACTS) { "at most $DEV_MAX_CONTRACTS contracts" }
             val out = ByteArrayOutputStream(secret.size + 3)
             out.write(secret)
             out.write(version)
             writeU16(out, contracts.size)
-            var used = 0
             for (contract in contracts) {
                 val name = contract.name.encodeToByteArray()
-                require(name.size in 1..DEV_MAX_NAME) { "a contract name is 1 to $DEV_MAX_NAME bytes" }
-                require(used + name.size + 8 <= DEV_MAX_HELLO) { "the hello is at most $DEV_MAX_HELLO bytes" }
-                used += name.size + 8
                 writeU16(out, name.size)
                 out.write(name)
                 for (shift in 0 until Long.SIZE_BITS step Byte.SIZE_BITS) {
@@ -232,9 +234,10 @@ internal class DevSender(
     private val line: DevLine,
     private val onFailure: (String) -> Unit,
 ) {
+    private val lock = Any()
     private val queue = LinkedBlockingQueue<Any>()
-    private val stopped = AtomicBoolean(false)
     private val done = Any()
+    private var stopped = false
 
     init {
         Thread(::run, "ferrux-dev-sender").apply {
@@ -244,15 +247,31 @@ internal class DevSender(
     }
 
     fun send(event: Event) {
-        if (stopped.get()) return
-        queue.add(event)
+        synchronized(lock) {
+            if (!stopped) queue.add(event)
+        }
     }
 
     fun stop() {
-        if (stopped.compareAndSet(false, true)) {
+        synchronized(lock) {
+            if (stopped) return
+            stopped = true
             queue.clear()
             queue.add(done)
         }
+    }
+
+    private fun fail(error: IOException) {
+        val first = synchronized(lock) {
+            if (stopped) {
+                false
+            } else {
+                stopped = true
+                queue.clear()
+                true
+            }
+        }
+        if (first) onFailure(error.message ?: "ferrux dev: the connection failed while sending")
     }
 
     private fun run() {
@@ -263,15 +282,10 @@ internal class DevSender(
                 return
             }
             if (next === done) return
-            if (stopped.get()) return
             try {
                 line.writeFrame((next as Event).bytes())
             } catch (error: IOException) {
-                if (!stopped.get()) {
-                    onFailure("ferrux dev: the connection failed while sending: ${error.message ?: error.javaClass.simpleName}")
-                }
-                stopped.set(true)
-                queue.clear()
+                fail(error)
                 return
             }
         }

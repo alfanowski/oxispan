@@ -10,7 +10,6 @@ it, and the log.
 
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -56,7 +55,7 @@ def nothing_broke(phone):
 
 
 def main(directory):
-    phone = Phone(subprocess, time, window=WINDOW)
+    phone = Phone(window=WINDOW)
     try:
         phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
         phone.shell("wm", "dismiss-keyguard")

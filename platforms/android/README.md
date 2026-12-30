@@ -82,28 +82,9 @@ Beside the library there are two more things, each for who needs it:
   cargo run -p ferrux-dev -- notes --android dev.ferrux.notes
   ```
 
-  The tool builds the Rust side on the computer, makes `adb reverse` for its port, stops the app and
-  starts it with one extra, `dev.ferrux.dev`, holding the port and a fresh secret. Without the
-  extra a debug app runs its own core, as a release build always does. Each save shows on the
-  device, with the open sheet and the text in it still there. More than one device needs
-  `ANDROID_SERIAL`.
-
-  All of this lives in `platforms/android/src/debug/kotlin`; a release build has only `::Core` as
-  its opener. `DevLine.kt` speaks the hello and the frames and has no Android type in it, so a
-  plain JVM test drives it over a real socket; `DevCore.kt` is the `Link`, reading and decoding on
-  its own thread, applying on the main one, and writing queued events on a sender thread so the
-  main thread never waits. `save()` returns null: in development the state lives in the tool. When
-  the connection ends, a refusal, the tool gone or a bad frame, the screen stays as it is and the
-  sentence is logged and shown in a Toast; nothing crashes and nothing is retried, because running
-  the tool again starts the app. The secret is on the device's command line for a moment, in the
-  tool's `am start` call and in the intent; that is acceptable because it only opens a port of
-  this computer, for this run, and only debug builds read it. A debug build adds the `INTERNET`
-  permission for this loopback socket.
-
-  `tools/reload-android <directory>` runs this on the connected device in CI: it starts the tool,
-  opens the sheet, types half a note, changes the sheet title in the source, checks the new title
-  with the draft still there, breaks the source and checks that the app still answers, then mends
-  it. It prints the time from the save to the change on the screen as `uiautomator` sees it.
+  Each save shows on the device, with the open sheet and the text in it still there. Without the
+  extra the tool passes, a debug app runs its own core, as a release build always does. More than
+  one device needs `ANDROID_SERIAL`.
 - **A view word in a section has one height from the renderer**, and alone in a filled page it takes
   the whole room, inside the page's padding, without the lazy grid or pull to refresh: the web page
   and the video stay clear of the bars, and the map fills the page and gives the padding to its
@@ -227,13 +208,6 @@ class MainActivity : FerruxActivity() {
 `examples/theatre/android` has both: a seating plan and a chart. The bindings of every app are
 in the package `dev.ferrux.custom`, because the names of JNI functions contain it. An app that
 shrinks its code has to keep the names of native methods, as the default Android rules do.
-
-In development the hello carries the name and bindings fingerprint of every entry in
-`Drawings.all`, and the tool refuses a fingerprint that does not match its Rust library. Geometry
-still runs in the app's own `libferrux.so`: a change to a geometry function needs the Android app
-built and installed again, because the tool rebuilds only its computer-side library. A change to
-the component declaration or a geometry signature also needs
-`cargo run -p <app> --bin bindings` and an app rebuild, or the tool refuses the hello.
 
 ## Asking the system
 

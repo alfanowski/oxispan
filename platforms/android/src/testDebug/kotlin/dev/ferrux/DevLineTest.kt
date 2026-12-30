@@ -6,6 +6,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -57,6 +58,15 @@ class DevLineTest {
         }
     }
 
+    private fun failure(block: () -> Unit): IOException {
+        try {
+            block()
+        } catch (error: IOException) {
+            return error
+        }
+        throw AssertionError("no IOException")
+    }
+
     @Test
     fun theHelloIsTheBytesBothSidesAgreeOn() {
         val secret = ByteArray(32) { index -> index.toByte() }
@@ -88,67 +98,82 @@ class DevLineTest {
     }
 
     @Test
+    fun anExtraThatCannotBeReadIsNotAbsent() {
+        val text = "54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        assertEquals(DevExtra.Absent, DevExtra.parse(null))
+        val reachable = DevExtra.parse(text)
+        assertTrue("$reachable", reachable is DevExtra.Reachable)
+        assertEquals(54321, (reachable as DevExtra.Reachable).endpoint.port)
+        assertEquals(DevExtra.Unreadable, DevExtra.parse(""))
+        assertEquals(DevExtra.Unreadable, DevExtra.parse("54321:000102"))
+    }
+
+    @Test
     fun framesSurviveOneByteAtATime() {
         val first = byteArrayOf(1, 2, 3)
         val second = "second".toByteArray()
         val wire = DevLine.frameBytes(first) + DevLine.frameBytes(second)
         val line = line(DripInputStream(wire))
-        val one = line.readFrame() as DevFrame.Payload
-        val two = line.readFrame() as DevFrame.Payload
-        assertArrayEquals(first, one.bytes)
-        assertArrayEquals(second, two.bytes)
-        assertEquals(DevFrame.Closed, line.readFrame())
+        assertArrayEquals(first, line.readFrame())
+        assertArrayEquals(second, line.readFrame())
+        assertNull(line.readFrame())
     }
 
     @Test
     fun aFrameCutAtAnyByteIsBroken() {
         val bytes = DevLine.frameBytes("hello".toByteArray())
         for (cut in 1 until bytes.size) {
-            val frame = line(ByteArrayInputStream(bytes.copyOf(cut))).readFrame()
-            assertTrue("a cut at $cut is $frame", frame is DevFrame.Broken)
+            val error = failure {
+                line(ByteArrayInputStream(bytes.copyOf(cut))).readFrame()
+            }
+            assertTrue("a cut at $cut is ${error.message}", error.message!!.contains("inside a frame"))
         }
     }
 
     @Test
     fun aLengthIsCheckedBeforeAllocating() {
-        fun read(length: Long): DevFrame {
+        fun read(length: Long): IOException {
             val header = ByteArray(4) { index -> ((length ushr (index * 8)) and 0xff).toByte() }
-            return line(ByteArrayInputStream(header)).readFrame()
+            return failure { line(ByteArrayInputStream(header)).readFrame() }
         }
-        val over = read(DEV_FRAME_LIMIT.toLong() + 1)
-        assertTrue(over is DevFrame.BadLength && over.length == DEV_FRAME_LIMIT.toLong() + 1)
-        val huge = read(0xffff_ffffL)
-        assertTrue(huge is DevFrame.BadLength && huge.length == 0xffff_ffffL)
-        val zero = read(0)
-        assertTrue(zero is DevFrame.BadLength && zero.length == 0L)
+        for (length in listOf(0L, DEV_FRAME_LIMIT.toLong() + 1, 0xffff_ffffL)) {
+            val error = read(length)
+            assertTrue(
+                "$length: ${error.message}",
+                error.message!!.contains("$length bytes; the limit is $DEV_FRAME_LIMIT bytes"),
+            )
+        }
     }
 
     @Test
     fun anAnswerIsAcceptedOrRefusedByItsByte() {
         withServer(vectors().getValue("accept")) { line ->
-            assertEquals(DevAnswer.Accepted, line.readAnswer())
+            line.readAnswer()
         }
         withServer(vectors().getValue("refuse")) { line ->
-            val answer = line.readAnswer()
-            assertTrue("$answer", answer is DevAnswer.Refused && answer.sentence == "ferrux dev: refused")
+            val error = failure { line.readAnswer() }
+            assertEquals("ferrux dev: refused", error.message)
+        }
+        withServer(DevLine.frameBytes(byteArrayOf(2))) { line ->
+            val error = failure { line.readAnswer() }
+            assertTrue(error.message!!.contains("answer to the hello cannot be read"))
         }
     }
 
     @Test
     fun theEndOfTheStreamIsClosedOrBroken() {
         withServer(vectors().getValue("accept") + vectors().getValue("frame")) { line ->
-            assertEquals(DevAnswer.Accepted, line.readAnswer())
-            val frame = line.readFrame() as DevFrame.Payload
-            assertArrayEquals("hello".toByteArray(), frame.bytes)
-            assertEquals(DevFrame.Closed, line.readFrame())
+            line.readAnswer()
+            assertArrayEquals("hello".toByteArray(), line.readFrame())
+            assertNull(line.readFrame())
         }
         withServer(ByteArray(0)) { line ->
-            val answer = line.readAnswer()
-            assertTrue("$answer", answer is DevAnswer.Ended && answer.sentence.contains("closed the connection"))
+            val error = failure { line.readAnswer() }
+            assertTrue(error.message!!.contains("closed the connection"))
         }
         withServer(byteArrayOf(5, 0, 0, 0, 1, 2)) { line ->
-            val frame = line.readFrame()
-            assertTrue("$frame", frame is DevFrame.Broken && frame.why.contains("inside a frame"))
+            val error = failure { line.readFrame() }
+            assertTrue(error.message!!.contains("inside a frame"))
         }
     }
 
@@ -169,9 +194,8 @@ class DevLineTest {
                     )
                     check(allowRead.await(10, TimeUnit.SECONDS)) { "the sender never returned to the caller" }
                     repeat(1000) { index ->
-                        val frame = line.readFrame()
-                        check(frame is DevFrame.Payload) { "frame $index is $frame" }
-                        received += frame.bytes
+                        val bytes = line.readFrame() ?: error("frame $index closed")
+                        received += bytes
                     }
                 }
             } catch (error: Throwable) {
