@@ -18,7 +18,9 @@ log, a screenshot and the app's log.
 """
 
 import contextlib
+import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -36,10 +38,13 @@ APP = "dev.oxispan.notes"
 TEST = "NotesUITests/ReloadTests/testASaveReloadsTheApp"
 READY = "ready"
 SECONDS = "reload-seconds"
+RESULTS = "test.xcresult"
+# Xcode ends the test itself, and so writes down what it did: the whole minutes are its own rule.
+LIMIT = ("-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "600")
 BUILD_TIME = 600
 READY_TIME = 240
 TOOL_START = 180
-TEST_TIME = 600
+TEST_TIME = 780  # More than LIMIT, for what comes before and after the test.
 COMMAND_TIME = 60
 
 
@@ -188,7 +193,7 @@ def xcodebuild(udid, action, *extra):
 
 
 def start_test(udid, directory, test_log_path):
-    words = xcodebuild(udid, "test-without-building", "-only-testing:" + TEST)
+    words = xcodebuild(udid, "test-without-building", "-only-testing:" + TEST, "-resultBundlePath", str(directory / RESULTS), *LIMIT)
     environment = os.environ.copy()
     environment["TEST_RUNNER_OXISPAN_RELOAD"] = str(directory)
     with test_log_path.open("w") as log:
@@ -259,15 +264,35 @@ def wait_tool(tool, test, tool_log_path, test_log_path):
     raise AssertionError(f"step tool: waited {TOOL_START} s for the tool to start the app:\n{tail(read(tool_log_path))}")
 
 
+def results(directory, what, *more):
+    """One part of what Xcode wrote of the test; `-quiet` keeps it out of the log. Empty when it cannot be read."""
+    words = ["xcrun", "xcresulttool", "get", "test-results", what, "--path", str(directory / RESULTS), "--compact"]
+    try:
+        done = subprocess.run([*words, *more], capture_output=True, text=True, timeout=COMMAND_TIME)
+        return json.loads(done.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+
+
+def steps(directory):
+    """What the test did, each step with the seconds since the start: where a slow run spent its time."""
+    found = results(directory, "activities", "--test-id", TEST.split("/", 1)[1] + "()")
+    done = [step for run in found.get("testRuns", []) for step in run.get("activities", [])]
+    start = min((step["startTime"] for step in done if "startTime" in step), default=0)
+    lines = [f"{step['startTime'] - start:7.1f} s  {step['title'][:140]}" for step in done if "startTime" in step]
+    # A wait looks many times, and each look is a line.
+    return [line for line in lines if "Checking existence" not in line and "Find the" not in line]
+
+
 def wait_test(test, tool, test_log_path, tool_log_path):
     end = time.monotonic() + TEST_TIME
     while time.monotonic() < end:
         code = test.poll()
         if code is not None:
             if code != 0:
-                raise AssertionError(
-                    f"step UI test: the test failed with exit {code}:\n{tail(read(test_log_path))}"
-                )
+                failures = results(test_log_path.parent, "summary").get("testFailures", [])
+                said = "\n".join(one["failureText"] for one in failures) or tail(read(test_log_path))
+                raise AssertionError(f"step UI test: the test failed with exit {code}:\n{said}")
             if tool.poll() is not None:
                 raise AssertionError(
                     f"step tool: the tool stopped before the UI test finished (exit {tool.returncode}):\n"
@@ -289,6 +314,7 @@ def main(name, directory):
     for left in (READY, SECONDS):
         with contextlib.suppress(FileNotFoundError):
             (directory / left).unlink()
+    shutil.rmtree(directory / RESULTS, ignore_errors=True)  # xcodebuild refuses to write over an old one.
     tool_log_path = directory / "tool.log"
     tool_log_path.write_text("")
     build_log_path = directory / "build.log"
@@ -329,11 +355,13 @@ def main(name, directory):
             "  this includes the tool's 50 ms watch, cargo build, core swap, the batch over the"
             " socket, UIKit drawing, and the UI test waiting for the new title to appear"
         )
+        print("\n".join(steps(directory)))
         print("ok  reload, broken source and mended source")
     except KeyboardInterrupt:
         keep(directory, udid)
         sys.exit("reload interrupted")
     except (AssertionError, OSError, subprocess.SubprocessError) as error:
+        print("\n".join(steps(directory)))
         keep(directory, udid)
         sys.exit(f"reload failed: {error}")
     finally:

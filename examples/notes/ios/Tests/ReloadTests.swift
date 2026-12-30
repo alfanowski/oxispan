@@ -17,6 +17,7 @@ final class ReloadTests: XCTestCase {
     @MainActor
     override func setUp() async throws {
         continueAfterFailure = false
+        executionTimeAllowance = 600
         app = XCUIApplication()
         source = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
