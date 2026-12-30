@@ -41,15 +41,19 @@ class RustPlugin : Plugin<Project> {
         }
         tasks.named("preBuild").configure { dependsOn(bindings) }
 
+        // Android Studio says which device it is building for; anyone else can.
+        val device = providers.gradleProperty("ferrux.abi").orElse(providers.gradleProperty("android.injected.build.abi"))
         extensions.configure<ApplicationAndroidComponentsExtension> {
             onVariants { variant ->
+                val forPhones = variant.buildType != "debug"
                 val cargo = tasks.register<CargoBuild>("cargo${variant.name.replaceFirstChar(Char::uppercase)}") {
                     crate.set(rust.crate)
                     target.set(rust.target)
                     library.set(rust.library)
                     ndk.set(sdkComponents.ndkDirectory)
                     minSdk.set(variant.minSdk.apiLevel)
-                    release.set(variant.buildType != "debug")
+                    abi.set(device.orElse("").map { Abi.of(forPhones, it) })
+                    release.set(forPhones)
                 }
                 variant.sources.jniLibs?.addGeneratedSourceDirectory(cargo, CargoBuild::libraries)
             }
