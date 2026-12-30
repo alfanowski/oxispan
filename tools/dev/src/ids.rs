@@ -1,6 +1,6 @@
 //! Where a core's ids sit in the renderer's tree, and how an event comes back.
 
-use ferrux_protocol::{Batch, Event, IdOverflow, NodeId, Op};
+use oxispan_protocol::{Batch, Event, IdOverflow, NodeId, Op};
 
 #[derive(Default)]
 pub(crate) struct IdSpace {
@@ -59,7 +59,7 @@ fn highest(batch: &Batch) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use ferrux_protocol::{Batch, Event, IdOverflow, Kind, NodeId, Op};
+    use oxispan_protocol::{Batch, Event, IdOverflow, Kind, NodeId, Op};
 
     use super::IdSpace;
 

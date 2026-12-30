@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/hero-dark.svg">
-    <img src="docs/figures/hero-light.svg" alt="ferrux" width="100%">
+    <img src="docs/figures/hero-light.svg" alt="oxispan" width="100%">
   </picture>
 </p>
 
@@ -21,7 +21,7 @@
 
 <br>
 
-Bring a magnet near iron filings and nobody has to place them one by one. Ferrux works
+Bring a magnet near iron filings and nobody has to place them one by one. Oxispan works
 like that. You describe a page by its meaning, once, and each system arranges itself around
 it with its own components, its own motion, its own manners.
 
@@ -174,7 +174,7 @@ words, since many are the same meaning in a different look. 67 are written.
 
 ### When only one system has it
 
-iOS has a stepper and Android does not. Ferrux [will not guess](docs/decisions/0007-every-native-component.md)
+iOS has a stepper and Android does not. Oxispan [will not guess](docs/decisions/0007-every-native-component.md)
 what to show there, so it asks you:
 
 ```rust
@@ -224,7 +224,7 @@ component! {
 
     drawn {
         ios: "../ios/App/SeatingPlanView.swift",
-        android: "../android/src/main/kotlin/dev/ferrux/theatre/SeatingPlanView.kt",
+        android: "../android/src/main/kotlin/dev/oxispan/theatre/SeatingPlanView.kt",
     }
     …
 }
@@ -257,7 +257,7 @@ chart.
 With Rust 1.90 or later:
 
 ```sh
-git clone https://github.com/alfanowski/ferrux.git && cd ferrux
+git clone https://github.com/alfanowski/oxispan.git && cd oxispan
 cargo run -p notes
 ```
 
@@ -278,7 +278,7 @@ App
 ## Find your way
 
 ```text
-ferrux
+oxispan
 ├── crates
 │   ├── ui            the components and kept state: what an app imports
 │   ├── core          signals and effects

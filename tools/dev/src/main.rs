@@ -1,8 +1,8 @@
-//! `ferrux dev`: runs an app's core on the computer and reloads it on save.
+//! `oxispan dev`: runs an app's core on the computer and reloads it on save.
 
 macro_rules! say {
     ($($arg:tt)*) => {
-        eprintln!("ferrux dev: {}", format_args!($($arg)*))
+        eprintln!("oxispan dev: {}", format_args!($($arg)*))
     };
 }
 
@@ -33,7 +33,7 @@ fn finish<E: std::fmt::Display>(result: Result<(), E>, context: &str) -> ExitCod
 }
 
 fn usage() -> ExitCode {
-    eprintln!("usage: ferrux-dev <app>");
+    eprintln!("usage: oxispan-dev <app>");
     ExitCode::FAILURE
 }
 
@@ -45,7 +45,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         };
         return finish(
-            ferrux_ffi::loader::run(Path::new(library)),
+            oxispan_ffi::loader::run(Path::new(library)),
             "the core child failed: ",
         );
     }

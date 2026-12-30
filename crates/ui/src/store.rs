@@ -7,7 +7,7 @@ use std::any::{Any, type_name};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use ferrux_core::{Signal, untracked};
+use oxispan_core::{Signal, untracked};
 
 use crate::codec::{Failure, Input, Kept, Out, Shape, read_str};
 use crate::fingerprint::Hash;
@@ -345,7 +345,7 @@ fn decode(bytes: &[u8]) -> Option<BTreeMap<String, Value>> {
 mod tests {
     use std::fmt::Debug;
 
-    use ferrux_protocol::{Coordinate, Date, Moment, Time};
+    use oxispan_protocol::{Coordinate, Date, Moment, Time};
 
     use super::*;
     use crate::codec::MAX_DEPTH;

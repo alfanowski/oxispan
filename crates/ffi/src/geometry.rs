@@ -3,11 +3,11 @@
 //! They are called only after the renderer has found that its bindings have
 //! the fingerprint of this library: nothing here can tell a wrong parameter.
 //!
-//! Each gets a C function of its own, `ferrux_<Component>_<function>`, and on
+//! Each gets a C function of its own, `oxispan_<Component>_<function>`, and on
 //! Android a JNI one besides. The two differ only in how numbers arrive, which
 //! is what `c` and `jni` say.
 
-use ferrux::custom::Passed;
+use oxispan::custom::Passed;
 
 /// A type that a geometry function can take.
 pub trait Argument {
@@ -45,13 +45,13 @@ macro_rules! geometry {
         );
         const _: () = {
             $crate::geometry!(@ c () [const] [::core::concat!(
-                "ferrux_", ::core::stringify!($component), "_", ::core::stringify!($function)
+                "oxispan_", ::core::stringify!($component), "_", ::core::stringify!($function)
             )] $function -> $gives [] [] $($takes)*,);
         };
         #[cfg(target_os = "android")]
         const _: () = {
             $crate::geometry!(@ jni env [] [::core::concat!(
-                "Java_dev_ferrux_custom_", ::core::stringify!($component), "Geometry_",
+                "Java_dev_oxispan_custom_", ::core::stringify!($component), "Geometry_",
                 ::core::stringify!($function)
             )] $function -> $gives
                 [env: $crate::geometry::jni::Env, _class: $crate::geometry::jni::Object,] []

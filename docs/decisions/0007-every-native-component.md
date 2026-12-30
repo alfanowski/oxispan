@@ -7,7 +7,7 @@
 
 A component was admitted only if iOS and Android each had their own. That kept the vocabulary
 small, and left out much of what makes a phone app feel complete: a colour well, a carousel, a
-document scanner. An app that needs one would leave Ferrux for it.
+document scanner. An app that needs one would leave Oxispan for it.
 
 ## Decision
 

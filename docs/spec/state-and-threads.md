@@ -123,7 +123,7 @@ after it works. The bytes are opaque to the renderer.
 | | Android | iOS |
 | --- | --- | --- |
 | Asks when | `onSaveInstanceState`, after `onStop` | `stateRestorationActivity(for:)` |
-| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.ferrux.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
+| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.oxispan.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
 | Reads them when | `onCreate` reads that one `Bundle` entry before `super.onCreate` and gives it to the renderer | the first `sceneWillEnterForeground` reads `session.stateRestorationActivity` and starts the renderer; Apple says it may not be immediately available at connection, depending on the app's protection class and the device's lock state, and a locked phone has not been tried |
 | Killed by the system, then returned | comes back | comes back |
 | Swiped away, force stopped | fresh | fresh |
@@ -174,12 +174,12 @@ The computer's side works; neither phone has connected to it yet. Run it from th
 repository root:
 
 ```sh
-cargo run -p ferrux-dev -- notes
+cargo run -p oxispan-dev -- notes
 ```
 
-`ferrux-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
+`oxispan-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
 itself again as a child that loads that library through the `loader` feature of
-`ferrux-ffi`, and watches every file cargo's dep-info names by looking every
+`oxispan-ffi`, and watches every file cargo's dep-info names by looking every
 50 ms. With no renderer connected, a save only builds the library; the next
 renderer starts from the newest build.
 
@@ -198,7 +198,7 @@ that stops says why on the terminal; the next save starts another. Kept bytes
 are saved twice on every reload: when the change is noticed, in case the core
 dies, and again at the swap. A save costs about 15 µs.
 
-**Ids and the splice.** Each core counts its ids from 1, so `ferrux-protocol`
+**Ids and the splice.** Each core counts its ids from 1, so `oxispan-protocol`
 moves every id of a batch into the renderer's range and brings an event for the
 current core back to its local id. An event for an earlier core reaches nobody.
 Ids never wrap; running out ends the session with a sentence. The first batch of a
@@ -211,7 +211,7 @@ on across cores of one connection without a gap.
 prints on standard error with a fresh 32-byte secret:
 
 ```text
-ferrux dev: listening on 127.0.0.1:54321 secret <64 hex digits>
+oxispan dev: listening on 127.0.0.1:54321 secret <64 hex digits>
 ```
 
 The newest renderer with the right secret takes the place of the one before, so
@@ -259,6 +259,6 @@ applied, at 1-minute load 2.5:
 Nearly all of the load row is macOS checking a library it has not seen before.
 The tests build the app in a temporary copy of the workspace and run the real
 tool and real socket; run them with
-`cargo test -p ferrux-dev --test reloads -- --ignored --nocapture` (about 9 and
+`cargo test -p oxispan-dev --test reloads -- --ignored --nocapture` (about 9 and
 12 s on a quiet Mac). Both phones are still to connect: nothing here has been
 tried on a simulator, an emulator or a device.

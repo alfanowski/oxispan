@@ -1,8 +1,8 @@
 use std::hash::Hash;
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal};
-use ferrux_protocol::{Coordinate, Event, Kind, Prop, Symbol};
+use oxispan_core::{Effect, Signal};
+use oxispan_protocol::{Coordinate, Event, Kind, Prop, Symbol};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};

@@ -7,12 +7,12 @@
         <!-- Serves the ask copies in the cache, and nothing else. -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.ferrux.files"
+            android:authorities="${applicationId}.oxispan.files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/ferrux_file_paths" />
+                android:resource="@xml/oxispan_file_paths" />
         </provider>
     </application>
 </manifest>

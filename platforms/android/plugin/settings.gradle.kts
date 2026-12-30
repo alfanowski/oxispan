@@ -8,4 +8,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ferrux-plugin"
+rootProject.name = "oxispan-plugin"

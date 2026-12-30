@@ -3,7 +3,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-# Decision 10: Ferrux draws nothing. A drawing surface of the system's own
+# Decision 10: Oxispan draws nothing. A drawing surface of the system's own
 # (PencilKit, a custom component's stage) is not one of these names.
 names='Canvas\(|drawBehind|drawWithCache|pointerInput|anchoredDraggable|CAShapeLayer|UIPanGestureRecognizer'
 drawn=0
@@ -11,7 +11,7 @@ git grep --untracked -nE "$names" -- 'platforms/*.swift' 'platforms/*.kt' \
     ':!*/Tests/*' ':!*/test/*' ':!*/androidTest/*' >&2 || drawn=$?
 case $drawn in
 0)
-    echo "Ferrux draws nothing: drawing and touch belong to the system or to a custom component" >&2
+    echo "Oxispan draws nothing: drawing and touch belong to the system or to a custom component" >&2
     exit 1
     ;;
 1) ;; # Nothing drawn.
@@ -23,7 +23,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked --quiet
 # Drives the real dev tool over its socket in a temporary copy of notes: a few seconds.
 # The test is ignored in the workspace run above so it runs once, here.
-cargo test --package ferrux-dev --locked --quiet --test loop -- --ignored
+cargo test --package oxispan-dev --locked --quiet --test loop -- --ignored
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked --quiet
 cargo run --package notes --locked --quiet >/dev/null
 cargo run --package theatre --locked --quiet >/dev/null

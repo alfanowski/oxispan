@@ -8,16 +8,16 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use device::Device;
-use ferrux::{
+use oxispan::{
     Contact, Coordinate, Credential, Date, DateTime, File, Outcome, PageAction, Place, Refusal,
     Request, Signal, Symbol, Time, add_event, add_pass, ask, browse, compose_mail, compose_message,
     confirm, current_location, define, edit_video, look_around, page, pick_contact, pick_file,
     pick_media, preview, scan, share, show_contact, show_place, sign_in, stack, take_photo,
 };
-use ferrux_protocol::{Answer, Event, Kind, Prop, PropKey};
+use oxispan_protocol::{Answer, Event, Kind, Prop, PropKey};
 
 fn scratch(name: &str, content: &str) -> File {
-    let directory = std::env::temp_dir().join(format!("ferrux-ask-{}-{name}", std::process::id()));
+    let directory = std::env::temp_dir().join(format!("oxispan-ask-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a scratch directory");
     let path: PathBuf = directory.join(name);
     std::fs::write(&path, content).expect("a scratch file");
@@ -37,7 +37,7 @@ fn clean_up(file: &File) {
 
 fn file(name: &str) -> File {
     File {
-        path: format!("/tmp/ferrux/{name}"),
+        path: format!("/tmp/oxispan/{name}"),
         content_type: "text/plain".into(),
         name: name.into(),
     }
@@ -76,7 +76,7 @@ fn at(day: u8, hour: u8) -> DateTime {
     )
 }
 
-fn ask_node(device: &Device, action: ferrux_protocol::NodeId) -> ferrux_protocol::NodeId {
+fn ask_node(device: &Device, action: oxispan_protocol::NodeId) -> oxispan_protocol::NodeId {
     device
         .screen
         .view(action)
@@ -184,7 +184,7 @@ fn an_ask_keeps_everything_an_action_has() {
         page("Photos").action(
             ask("Add a photo", pick_media(5), answered)
                 .symbol(Symbol::Add)
-                .role(ferrux::Role::Primary)
+                .role(oxispan::Role::Primary)
                 .enabled(enabled.clone())
                 .confirm(confirm("Add photos?").detail("They go in this note.")),
         ),
@@ -196,7 +196,7 @@ fn an_ask_keeps_everything_an_action_has() {
     );
     assert_eq!(
         device.prop(action, PropKey::Role),
-        Some(&Prop::Role(ferrux::Role::Primary))
+        Some(&Prop::Role(oxispan::Role::Primary))
     );
     assert_eq!(
         device.prop(action, PropKey::Enabled),
@@ -206,7 +206,7 @@ fn an_ask_keeps_everything_an_action_has() {
     let ask = ask_node(&device, action);
     assert_eq!(
         device.prop(ask, PropKey::Request),
-        Some(&Prop::Request(ferrux_protocol::Request::PickMedia {
+        Some(&Prop::Request(oxispan_protocol::Request::PickMedia {
             limit: 5
         }))
     );
@@ -236,7 +236,7 @@ fn sign_in_carries_its_nonce_and_returns_the_code() {
     let ask = ask_node(&device, action);
     assert_eq!(
         device.prop(ask, PropKey::Request),
-        Some(&Prop::Request(ferrux_protocol::Request::SignIn {
+        Some(&Prop::Request(oxispan_protocol::Request::SignIn {
             nonce: "challenge".into()
         }))
     );
@@ -276,7 +276,7 @@ fn add_event_carries_title_start_end_and_notes() {
     let ask = ask_node(&device, action);
     assert_eq!(
         device.prop(ask, PropKey::Request),
-        Some(&Prop::Request(ferrux_protocol::Request::AddEvent {
+        Some(&Prop::Request(oxispan_protocol::Request::AddEvent {
             title: "Dinner".into(),
             start: at(24, 19),
             end: at(24, 21),
@@ -297,7 +297,7 @@ fn a_long_text_and_many_files_cross_the_wire() {
     let node = ask_node(&device, action);
     assert_eq!(
         device.prop(node, PropKey::Request),
-        Some(&Prop::Request(ferrux_protocol::Request::Share {
+        Some(&Prop::Request(oxispan_protocol::Request::Share {
             text: Some(long),
             address: None,
             files: Vec::new(),
@@ -379,7 +379,7 @@ fn refused_and_cancelled_answers_are_statuses() {
 #[test]
 fn a_credential_says_nothing_when_it_is_printed() {
     let event = Event::Answered {
-        id: ferrux_protocol::NodeId(1),
+        id: oxispan_protocol::NodeId(1),
         answer: Answer::Credential(credential()),
     };
     assert_eq!(
@@ -654,7 +654,7 @@ fn only_ios_actions_say_what_the_other_system_shows() {
     drop(nothing);
 
     let fallback = Device::page(page("P").action(
-        ask("Where", current_location(), |_| {}).elsewhere(ferrux::action("Locate", || {})),
+        ask("Where", current_location(), |_| {}).elsewhere(oxispan::action("Locate", || {})),
     ));
     let elsewhere = fallback.find(Kind::Elsewhere, "");
     let view = fallback.screen.view(elsewhere).expect("elsewhere node");

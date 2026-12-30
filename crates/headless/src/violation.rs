@@ -1,6 +1,6 @@
 use std::fmt;
 
-use ferrux_protocol::{NodeId, PropKey};
+use oxispan_protocol::{NodeId, PropKey};
 
 /// A rule of the protocol that a batch broke.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

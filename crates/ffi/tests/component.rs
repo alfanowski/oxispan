@@ -1,11 +1,11 @@
 //! A component from its declaration to native code and back.
 
-use ferrux::custom::{Component, Passed, Report, Spoken, Value};
-use ferrux::{App, Signal, custom, page, section, stack};
-use ferrux_headless::Headless;
-use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
+use oxispan::custom::{Component, Passed, Report, Spoken, Value};
+use oxispan::{App, Signal, custom, page, section, stack};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Event, Kind, Op, Prop, PropKey};
 
-ferrux_ffi::component! {
+oxispan_ffi::component! {
     /// A dial.
     pub struct Dial {
         /// Where the hand is.
@@ -81,10 +81,10 @@ const fn double(numbers: &[f64], doubled: &mut [f64]) -> f64 {
 }
 
 unsafe extern "C" {
-    safe fn ferrux_contract_Dial() -> u64;
-    fn ferrux_Dial_tip(amount: f64, side: f64, place: *mut Tip);
-    fn ferrux_Dial_mark(marks: *const f64, count: u32, amount: f64) -> u32;
-    fn ferrux_Dial_double(from: *const f64, count: u32, to: *mut f64, room: u32) -> f64;
+    safe fn oxispan_contract_Dial() -> u64;
+    fn oxispan_Dial_tip(amount: f64, side: f64, place: *mut Tip);
+    fn oxispan_Dial_mark(marks: *const f64, count: u32, amount: f64) -> u32;
+    fn oxispan_Dial_double(from: *const f64, count: u32, to: *mut f64, room: u32) -> f64;
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn the_contract_says_what_was_declared() {
 
 #[test]
 fn the_library_says_which_contract_it_was_built_from() {
-    assert_eq!(ferrux_contract_Dial(), Dial::CONTRACT.fingerprint());
+    assert_eq!(oxispan_contract_Dial(), Dial::CONTRACT.fingerprint());
 }
 
 #[test]
@@ -113,11 +113,11 @@ fn geometry_answers_through_c() {
     let (mut place, mut doubled) = (Tip { x: 0.0, y: 0.0 }, [0.0; 2]);
     // SAFETY: every pointer is to as many numbers as are declared.
     let (mark, last, none) = unsafe {
-        ferrux_Dial_tip(0.5, 10.0, &raw mut place);
+        oxispan_Dial_tip(0.5, 10.0, &raw mut place);
         (
-            ferrux_Dial_mark(numbers.as_ptr(), 3, 2.0),
-            ferrux_Dial_double(numbers.as_ptr(), 3, doubled.as_mut_ptr(), 2),
-            ferrux_Dial_mark(std::ptr::null(), 0, 2.0),
+            oxispan_Dial_mark(numbers.as_ptr(), 3, 2.0),
+            oxispan_Dial_double(numbers.as_ptr(), 3, doubled.as_mut_ptr(), 2),
+            oxispan_Dial_mark(std::ptr::null(), 0, 2.0),
         )
     };
     assert_eq!(place, Tip { x: 5.0, y: 10.0 });
@@ -162,7 +162,7 @@ fn a_component_on_a_page_shows_and_hears() {
         stack(
             page("P").content(section().item(dial)),
             &nowhere,
-            |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+            |()| -> oxispan::Page<oxispan::Blank> { unreachable!("nothing is pushed") },
         )
     });
     let mut screen = Headless::new();

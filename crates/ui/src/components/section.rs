@@ -1,7 +1,7 @@
 use std::hash::Hash;
 use std::rc::Rc;
 
-use ferrux_protocol::{Kind, Prop};
+use oxispan_protocol::{Kind, Prop};
 
 use super::{
     Action, Calendar, Canvas, Choice, ColorPicker, Custom, DatePicker, DateRange, Editor, Field,

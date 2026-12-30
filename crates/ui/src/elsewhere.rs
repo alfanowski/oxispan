@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use ferrux_protocol::Kind;
+use oxispan_protocol::Kind;
 
 use crate::components::{PageContent, PageFilling, SectionContent};
 use crate::host::{Describe, Host, Mounted};

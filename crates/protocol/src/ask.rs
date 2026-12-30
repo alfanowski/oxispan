@@ -7,7 +7,7 @@ use crate::{AnswerTag, Coordinate, DateTime, DecodeError, Refusal, RequestTag};
 
 /// A file the app shares, previews, edits, or receives from the system.
 ///
-/// A received file is a copy in Ferrux's own directory inside the temporary
+/// A received file is a copy in Oxispan's own directory inside the temporary
 /// directory. Its path is the only place its bytes live: they never cross the
 /// wire.
 #[derive(Clone, Debug, PartialEq, Eq)]

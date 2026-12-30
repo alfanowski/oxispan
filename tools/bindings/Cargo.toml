@@ -1,5 +1,5 @@
 [package]
-name = "ferrux-bindings"
+name = "oxispan-bindings"
 description = "Writes the Swift and Kotlin sides of a custom component from its Rust declaration."
 version.workspace = true
 edition.workspace = true
@@ -13,4 +13,4 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-ferrux-ui.workspace = true
+oxispan.workspace = true

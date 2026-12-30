@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use ferrux::{Load, Signal, Time, kept, spawn};
+use oxispan::{Load, Signal, Time, kept, spawn};
 
 /// A note.
 #[derive(Clone, Debug, PartialEq)]

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferrux_protocol::{Kind, Prop};
+use oxispan_protocol::{Kind, Prop};
 
 use super::Action;
 use crate::dynamic::Dynamic;

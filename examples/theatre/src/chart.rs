@@ -7,7 +7,7 @@
 //! A page says what the line means, never how it looks:
 //!
 //! ```
-//! use ferrux::{Date, Signal, page, section};
+//! use oxispan::{Date, Signal, page, section};
 //! use theatre::{Line, chart};
 //!
 //! let written = Signal::new(vec![(Date::new(2026, 3, 1).unwrap(), 320.0)]);
@@ -29,14 +29,14 @@ mod ticks;
 mod trace;
 mod window;
 
-use ferrux::{Custom, Dynamic, custom};
+use oxispan::{Custom, Dynamic, custom};
 
 pub use line::Line;
 use ticks::{dates, ticks};
 use trace::trace;
 use window::{nearest, place, value, visible, whole};
 
-ferrux_ffi::component! {
+oxispan_ffi::component! {
     /// A line through values, over numbers or over days.
     pub struct Chart {
         /// Where the values are, from the lowest. Days count from 1 January 1970.
@@ -57,7 +57,7 @@ ferrux_ffi::component! {
 
     drawn {
         ios: "../ios/App/ChartView.swift",
-        android: "../android/src/main/kotlin/dev/ferrux/theatre/ChartView.kt",
+        android: "../android/src/main/kotlin/dev/oxispan/theatre/ChartView.kt",
     }
 
     /// Each value with its unit, and where it is: the number or the day.
@@ -114,7 +114,7 @@ ferrux_ffi::component! {
 /// A chart called `title` that shows `line`.
 ///
 /// ```
-/// use ferrux::Signal;
+/// use oxispan::Signal;
 /// use theatre::{Line, chart};
 ///
 /// let halves = Signal::new(Line::new((0..5).map(|x| (f64::from(x), f64::from(x) / 2.0))));

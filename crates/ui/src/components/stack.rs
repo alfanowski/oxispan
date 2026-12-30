@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind, Prop};
+use oxispan_core::{Effect, Signal, untracked};
+use oxispan_protocol::{Event, Kind, Prop};
 
 use super::page::{Body, Page};
 use crate::dynamic::Dynamic;

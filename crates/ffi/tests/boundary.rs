@@ -4,9 +4,9 @@ use std::ffi::c_void;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
-use ferrux::{App, Page, Signal, action, page, stack};
-use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event, Kind, Op, Prop};
+use oxispan::{App, Page, Signal, action, page, stack};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Batch, Event, Kind, Op, Prop};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -23,7 +23,7 @@ fn launch() -> App {
         stack(
             page(title).action(action("Tap", move || count.update(|count| *count += 1))),
             &Signal::new(Vec::<()>::new()),
-            |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+            |()| -> Page<oxispan::Blank> { unreachable!("nothing is pushed") },
         )
     })
 }
@@ -47,12 +47,12 @@ unsafe extern "C" fn show(context: *mut c_void, bytes: *const u8, length: usize)
     }
 }
 
-fn start() -> (*mut ferrux_ffi::Handle, Receiver<Shown>) {
+fn start() -> (*mut oxispan_ffi::Handle, Receiver<Shown>) {
     let (shown, seen) = channel::<Shown>();
     let context = Box::into_raw(Box::new(shown)).cast();
     // SAFETY: a sender may be used from another thread, and lives until the last call.
     (
-        unsafe { ferrux_ffi::start(launch, context, show, std::ptr::null(), 0) },
+        unsafe { oxispan_ffi::start(launch, context, show, std::ptr::null(), 0) },
         seen,
     )
 }
@@ -73,7 +73,7 @@ fn an_app_answers_until_it_is_stopped_and_then_says_so_once() {
     .encode();
 
     // SAFETY: the runtime was not stopped, and the bytes are there for the call.
-    unsafe { ferrux_ffi::dispatch(runtime, tap.as_ptr(), tap.len()) };
+    unsafe { oxispan_ffi::dispatch(runtime, tap.as_ptr(), tap.len()) };
     assert_eq!(
         batch(&seen).ops,
         [Op::Set {
@@ -83,7 +83,7 @@ fn an_app_answers_until_it_is_stopped_and_then_says_so_once() {
     );
 
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_ffi::stop(runtime) };
+    unsafe { oxispan_ffi::stop(runtime) };
     assert_eq!(seen.recv_timeout(PATIENCE), Ok(None), "the last call");
     assert!(
         seen.recv_timeout(PATIENCE).is_err(),
@@ -105,10 +105,10 @@ fn stopping_at_any_moment_ends_with_one_last_call() {
         .encode();
         for _ in 0..taps {
             // SAFETY: as in the test above.
-            unsafe { ferrux_ffi::dispatch(runtime, tap.as_ptr(), tap.len()) };
+            unsafe { oxispan_ffi::dispatch(runtime, tap.as_ptr(), tap.len()) };
         }
         // SAFETY: as in the test above.
-        unsafe { ferrux_ffi::stop(runtime) };
+        unsafe { oxispan_ffi::stop(runtime) };
 
         let calls: Vec<Shown> = std::iter::from_fn(|| seen.recv_timeout(PATIENCE).ok()).collect();
         let (last, batches) = calls.split_last().expect("the last call");

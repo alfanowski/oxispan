@@ -18,61 +18,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
-name = "ferrux-bindings"
-version = "0.0.0"
-dependencies = [
- "ferrux-ui",
-]
-
-[[package]]
-name = "ferrux-core"
-version = "0.0.0"
-
-[[package]]
-name = "ferrux-dev"
-version = "0.0.0"
-dependencies = [
- "ferrux-ffi",
- "ferrux-headless",
- "ferrux-protocol",
-]
-
-[[package]]
-name = "ferrux-ffi"
-version = "0.0.0"
-dependencies = [
- "ferrux-headless",
- "ferrux-protocol",
- "ferrux-ui",
- "jni",
-]
-
-[[package]]
-name = "ferrux-headless"
-version = "0.0.0"
-dependencies = [
- "ferrux-protocol",
-]
-
-[[package]]
-name = "ferrux-protocol"
-version = "0.0.0"
-
-[[package]]
-name = "ferrux-ui"
-version = "0.0.0"
-dependencies = [
- "ferrux-core",
- "ferrux-headless",
- "ferrux-protocol",
-]
-
-[[package]]
 name = "figures"
 version = "0.0.0"
 dependencies = [
- "ferrux-protocol",
- "ferrux-ui",
+ "oxispan",
+ "oxispan-protocol",
 ]
 
 [[package]]
@@ -139,11 +89,61 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "notes"
 version = "0.0.0"
 dependencies = [
- "ferrux-ffi",
- "ferrux-headless",
- "ferrux-protocol",
- "ferrux-ui",
+ "oxispan",
+ "oxispan-ffi",
+ "oxispan-headless",
+ "oxispan-protocol",
 ]
+
+[[package]]
+name = "oxispan"
+version = "0.0.0"
+dependencies = [
+ "oxispan-core",
+ "oxispan-headless",
+ "oxispan-protocol",
+]
+
+[[package]]
+name = "oxispan-bindings"
+version = "0.0.0"
+dependencies = [
+ "oxispan",
+]
+
+[[package]]
+name = "oxispan-core"
+version = "0.0.0"
+
+[[package]]
+name = "oxispan-dev"
+version = "0.0.0"
+dependencies = [
+ "oxispan-ffi",
+ "oxispan-headless",
+ "oxispan-protocol",
+]
+
+[[package]]
+name = "oxispan-ffi"
+version = "0.0.0"
+dependencies = [
+ "jni",
+ "oxispan",
+ "oxispan-headless",
+ "oxispan-protocol",
+]
+
+[[package]]
+name = "oxispan-headless"
+version = "0.0.0"
+dependencies = [
+ "oxispan-protocol",
+]
+
+[[package]]
+name = "oxispan-protocol"
+version = "0.0.0"
 
 [[package]]
 name = "proc-macro2"
@@ -219,11 +219,11 @@ dependencies = [
 name = "theatre"
 version = "0.0.0"
 dependencies = [
- "ferrux-bindings",
- "ferrux-ffi",
- "ferrux-headless",
- "ferrux-protocol",
- "ferrux-ui",
+ "oxispan",
+ "oxispan-bindings",
+ "oxispan-ffi",
+ "oxispan-headless",
+ "oxispan-protocol",
 ]
 
 [[package]]
