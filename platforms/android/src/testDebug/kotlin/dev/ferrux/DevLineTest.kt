@@ -10,8 +10,12 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -53,7 +57,7 @@ class DevLineTest {
             }
             writer.isDaemon = true
             writer.start()
-            DevLine.connect(server.localPort).use(test)
+            DevLine.connect(Socket(), server.localPort).use(test)
             writer.join(5000)
         }
     }
@@ -85,27 +89,21 @@ class DevLineTest {
     }
 
     @Test
-    fun theExtraCarriesThePortAndTheSecret() {
+    fun theExtraIsAbsentReachableOrUnreadable() {
         val text = "54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-        val endpoint = DevEndpoint.parse(text)
-        assertEquals(54321, endpoint?.port)
-        assertArrayEquals(ByteArray(32) { it.toByte() }, endpoint?.secret)
-        assertNull(DevEndpoint.parse(null))
-        assertNull(DevEndpoint.parse(""))
-        assertNull(DevEndpoint.parse("0:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"))
-        assertNull(DevEndpoint.parse("54321:000102"))
-        assertNull(DevEndpoint.parse("54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1g"))
-    }
-
-    @Test
-    fun anExtraThatCannotBeReadIsNotAbsent() {
-        val text = "54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-        assertEquals(DevExtra.Absent, DevExtra.parse(null))
         val reachable = DevExtra.parse(text)
         assertTrue("$reachable", reachable is DevExtra.Reachable)
-        assertEquals(54321, (reachable as DevExtra.Reachable).endpoint.port)
-        assertEquals(DevExtra.Unreadable, DevExtra.parse(""))
-        assertEquals(DevExtra.Unreadable, DevExtra.parse("54321:000102"))
+        assertEquals(54321, (reachable as DevExtra.Reachable).port)
+        assertArrayEquals(ByteArray(32) { it.toByte() }, reachable.secret)
+        assertEquals(DevExtra.Absent, DevExtra.parse(null))
+        for (bad in listOf(
+            "",
+            "0:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "54321:000102",
+            "54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1g",
+        )) {
+            assertEquals(bad, DevExtra.Unreadable, DevExtra.parse(bad))
+        }
     }
 
     @Test
@@ -206,7 +204,7 @@ class DevLineTest {
         }
         reader.isDaemon = true
         reader.start()
-        val line = DevLine.connect(server.localPort)
+        val line = DevLine.connect(Socket(), server.localPort)
         val errors = mutableListOf<String>()
         val sender = DevSender(line) { sentence -> errors += sentence }
         val events = List(1000) { index ->
@@ -223,6 +221,132 @@ class DevLineTest {
         assertEquals(events.size, received.size)
         for (index in events.indices) {
             assertArrayEquals(events[index].bytes(), received[index])
+        }
+    }
+
+    private fun newSession(
+        connect: (Socket) -> DevLine,
+        show: (Batch) -> Unit = {},
+        onMain: ((() -> Unit) -> Unit) = { it() },
+        report: (String) -> Unit = {},
+        answerWaitMs: Int = 50,
+    ) = DevSession(connect, ByteArray(32), emptyList(), show, onMain, report, answerWaitMs)
+
+    @Test
+    fun aStopDuringTheConnectClosesItsSocketAndSendsNoHello() {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val hello = ByteArrayOutputStream()
+        val raw = AtomicReference<Socket>()
+        val session = newSession(connect = { socket ->
+            raw.set(socket)
+            entered.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            DevLine(ByteArrayInputStream(ByteArray(0)), hello, Closeable { closed.countDown() })
+        })
+        assertTrue("the reader started connecting", entered.await(5, TimeUnit.SECONDS))
+        session.stop()
+        assertTrue("stop closes the connecting socket", raw.get().isClosed)
+        release.countDown()
+        assertTrue("the reader let go", closed.await(5, TimeUnit.SECONDS))
+        assertEquals(0, hello.size())
+    }
+
+    @Test
+    fun aStopBetweenTheConnectAndTheHelloSendsNoHello() {
+        val connected = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val hello = ByteArrayOutputStream()
+        val session = newSession(connect = {
+            val line = DevLine(ByteArrayInputStream(ByteArray(0)), hello, Closeable { closed.countDown() })
+            connected.countDown()
+            assertTrue(release.await(5, TimeUnit.SECONDS))
+            line
+        })
+        assertTrue("the reader connected", connected.await(5, TimeUnit.SECONDS))
+        session.stop()
+        release.countDown()
+        assertTrue("the reader let go", closed.await(5, TimeUnit.SECONDS))
+        assertEquals(0, hello.size())
+    }
+
+    @Test
+    fun aBatchIsShownOnlyWhileTheSessionIsOpen() {
+        val posted = CountDownLatch(2)
+        val actions = LinkedBlockingQueue<() -> Unit>()
+        val shown = AtomicInteger()
+        val reported = AtomicReference<String>()
+        val input = DevLine.frameBytes(byteArrayOf(0)) + DevLine.frameBytes(byteArrayOf(1, 1, 0))
+        val session = newSession(
+            connect = { DevLine(ByteArrayInputStream(input), ByteArrayOutputStream(), Closeable {}) },
+            show = { shown.incrementAndGet() },
+            onMain = { action ->
+                actions.add(action)
+                posted.countDown()
+            },
+            report = { reported.set(it) },
+        )
+        assertTrue("the show and the ending were posted", posted.await(5, TimeUnit.SECONDS))
+        while (true) {
+            val action = actions.poll() ?: break
+            action()
+        }
+        assertEquals("a batch was shown after the session ended", 0, shown.get())
+        assertTrue("${reported.get()}", reported.get()?.contains("tool stopped") == true)
+        session.stop()
+    }
+
+    @Test
+    fun aSilentPortDoesNotHoldTheAnswerForever() {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val reported = CountDownLatch(1)
+            val sentence = AtomicReference<String>()
+            val session = newSession(
+                connect = { DevLine.connect(it, server.localPort) },
+                report = {
+                    sentence.set(it)
+                    reported.countDown()
+                },
+                answerWaitMs = 100,
+            )
+            try {
+                server.accept().use {
+                    assertTrue("the reader gave up on the answer", reported.await(5, TimeUnit.SECONDS))
+                }
+            } finally {
+                session.stop()
+            }
+            assertTrue("${sentence.get()}", sentence.get()?.contains("ferrux dev:") == true)
+        }
+    }
+
+    @Test
+    fun theAnswerWaitEndsAndALaterBatchStillArrives() {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val shown = CountDownLatch(1)
+            val failed = AtomicReference<String>()
+            val session = newSession(
+                connect = { DevLine.connect(it, server.localPort) },
+                show = { shown.countDown() },
+                report = { failed.set(it) },
+                answerWaitMs = 100,
+            )
+            try {
+                server.accept().use { peer ->
+                    val out = peer.getOutputStream()
+                    out.write(DevLine.frameBytes(byteArrayOf(0)))
+                    out.flush()
+                    Thread.sleep(250)
+                    out.write(DevLine.frameBytes(byteArrayOf(1, 1, 0)))
+                    out.flush()
+                    assertTrue("the batch came after the answer wait", shown.await(5, TimeUnit.SECONDS))
+                    assertNull(failed.get())
+                }
+            } finally {
+                session.stop()
+            }
         }
     }
 

@@ -18,48 +18,40 @@ import java.util.concurrent.LinkedBlockingQueue
 internal const val DEV_FRAME_LIMIT = 16 * 1024 * 1024
 private const val SECRET_BYTES = 32
 
+/**
+ * How long the tool may take to answer the hello. Its main loop can first save the old core
+ * (1500 ms), stop it (500 ms), check each contract (1000 ms), write the answer (500 ms) and load
+ * the new library (under 300 ms measured): about 4.8 s for the examples' two contracts. 10 s
+ * leaves room and still lets a silent port end the reader.
+ */
+internal const val DEV_ANSWER_WAIT_MS = 10_000
+
 /** One custom component's name and the fingerprint of its bindings. */
 internal class DevContract(val name: String, val fingerprint: Long)
-
-/** Where the app reaches the tool: the loopback port and the 32-byte secret. */
-internal class DevEndpoint(val port: Int, val secret: ByteArray) {
-    companion object {
-        /**
-         * Reads the start intent extra, `<port>:<64 hex digits>`, or null when it is absent or
-         * malformed. Without it a debug app runs its own core, as a release one always does.
-         */
-        fun parse(text: String?): DevEndpoint? {
-            if (text == null) return null
-            val colon = text.indexOf(':')
-            if (colon <= 0 || colon != text.lastIndexOf(':')) return null
-            val port = text.substring(0, colon).toIntOrNull() ?: return null
-            if (port !in 1..65535) return null
-            val hex = text.substring(colon + 1)
-            if (hex.length != SECRET_BYTES * 2) return null
-            val secret = ByteArray(SECRET_BYTES)
-            for (index in secret.indices) {
-                val high = hex[index * 2].digitToIntOrNull(16) ?: return null
-                val low = hex[index * 2 + 1].digitToIntOrNull(16) ?: return null
-                secret[index] = ((high shl 4) or low).toByte()
-            }
-            return DevEndpoint(port, secret)
-        }
-    }
-}
 
 /** What the start extra says: absent, a reachable endpoint, or present but unreadable. */
 internal sealed interface DevExtra {
     data object Absent : DevExtra
-    class Reachable(val endpoint: DevEndpoint) : DevExtra
+    class Reachable(val port: Int, val secret: ByteArray) : DevExtra
     data object Unreadable : DevExtra
 
     companion object {
-        fun parse(text: String?): DevExtra =
-            if (text == null) {
-                Absent
-            } else {
-                DevEndpoint.parse(text)?.let(::Reachable) ?: Unreadable
+        /** Reads `<port>:<64 hex digits>`, as the tool wrote it into the start intent. */
+        fun parse(text: String?): DevExtra {
+            if (text == null) return Absent
+            val colon = text.indexOf(':')
+            if (colon <= 0 || colon != text.lastIndexOf(':')) return Unreadable
+            val port = text.substring(0, colon).toIntOrNull()?.takeIf { it in 1..65535 } ?: return Unreadable
+            val hex = text.substring(colon + 1)
+            if (hex.length != SECRET_BYTES * 2) return Unreadable
+            val secret = ByteArray(SECRET_BYTES)
+            for (index in secret.indices) {
+                val high = hex[index * 2].digitToIntOrNull(16) ?: return Unreadable
+                val low = hex[index * 2 + 1].digitToIntOrNull(16) ?: return Unreadable
+                secret[index] = ((high shl 4) or low).toByte()
             }
+            return Reachable(port, secret)
+        }
     }
 }
 
@@ -159,8 +151,7 @@ internal class DevLine(
     companion object {
         const val CONNECT_TIMEOUT_MS = 3000
 
-        fun connect(port: Int, timeoutMs: Int = CONNECT_TIMEOUT_MS): DevLine {
-            val socket = Socket()
+        fun connect(socket: Socket, port: Int, timeoutMs: Int = CONNECT_TIMEOUT_MS): DevLine {
             try {
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress("127.0.0.1", port), timeoutMs)
@@ -170,10 +161,7 @@ internal class DevLine(
                     socket,
                 )
             } catch (error: IOException) {
-                try {
-                    socket.close()
-                } catch (_: IOException) {
-                }
+                socket.closeQuietly()
                 throw IOException(
                     "ferrux dev: cannot reach the tool on 127.0.0.1:$port; run the tool again and start the app",
                     error,
@@ -223,6 +211,134 @@ internal class DevLine(
             out.write(bytes)
         }
     }
+}
+
+private fun Socket.closeQuietly() {
+    try {
+        close()
+    } catch (_: IOException) {
+    }
+}
+
+/**
+ * The development connection: one socket, one life, the hello and the answer, batches shown on
+ * the main thread and events sent in order. It knows no Android type, so a plain JVM test can
+ * drive it. A failure closes the socket and reports one sentence; nothing is retried.
+ */
+internal class DevSession(
+    private val connect: (Socket) -> DevLine,
+    private val secret: ByteArray,
+    private val contracts: List<DevContract>,
+    private val show: (Batch) -> Unit,
+    private val onMain: (() -> Unit) -> Unit,
+    private val report: (String) -> Unit,
+    private val answerWaitMs: Int = DEV_ANSWER_WAIT_MS,
+) {
+    private enum class Life { Open, Ended, Stopped }
+
+    private val lock = Any()
+    @Volatile private var life = Life.Open
+    private var socket: Socket? = null
+    private var line: DevLine? = null
+    @Volatile private var sender: DevSender? = null
+
+    init {
+        Thread(::readLoop, "ferrux-dev-reader").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    fun send(event: Event) {
+        sender?.send(event)
+    }
+
+    fun stop() {
+        finish(Life.Stopped)
+    }
+
+    private fun isOpen(): Boolean = life == Life.Open
+
+    private fun readLoop() {
+        try {
+            val raw = synchronized(lock) {
+                if (!isOpen()) return
+                Socket().also { socket = it }
+            }
+            val connected = connect(raw)
+            val helloed = synchronized(lock) {
+                if (!isOpen()) {
+                    false
+                } else {
+                    line = connected
+                    connected.sendHello(secret, contracts)
+                    true
+                }
+            }
+            if (!helloed) {
+                connected.close()
+                return
+            }
+            raw.soTimeout = answerWaitMs
+            connected.readAnswer()
+            raw.soTimeout = 0
+            val outbox = DevSender(connected, ::end)
+            val published = synchronized(lock) {
+                if (!isOpen()) {
+                    false
+                } else {
+                    sender = outbox
+                    true
+                }
+            }
+            if (!published) {
+                connected.close()
+                outbox.stop()
+                return
+            }
+            while (isOpen()) {
+                val bytes = connected.readFrame()
+                    ?: throw IOException("ferrux dev: the tool stopped; run the tool again and start the app")
+                if (!isOpen()) return
+                val batch = try {
+                    // Decoded here, on the reader thread, so the main one only applies it.
+                    Batch.read(bytes)
+                } catch (error: WireError) {
+                    throw IOException("ferrux dev: the tool sent a batch that cannot be read: ${error.message}", error)
+                }
+                onMain { if (isOpen()) show(batch) }
+            }
+        } catch (error: Exception) {
+            val sentence = if (error is IOException) {
+                error.message ?: "ferrux dev: the connection to the tool failed"
+            } else {
+                "ferrux dev: the connection failed: ${error.message ?: error.javaClass.simpleName}"
+            }
+            end(sentence)
+        }
+    }
+
+    private fun end(sentence: String) {
+        if (!finish(Life.Ended)) return
+        onMain {
+            if (life == Life.Ended) report(sentence)
+        }
+    }
+
+    /** Changes [life] once and closes the socket before stopping the sender. */
+    private fun finish(next: Life): Boolean =
+        synchronized(lock) {
+            if (life == Life.Stopped) return false
+            if (next == Life.Ended && life != Life.Open) return false
+            life = next
+            line?.close()
+            socket?.closeQuietly()
+            sender?.stop()
+            line = null
+            socket = null
+            sender = null
+            true
+        }
 }
 
 /**

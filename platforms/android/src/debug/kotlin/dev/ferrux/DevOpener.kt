@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import dev.ferrux.custom.Drawing
 import java.io.IOException
+import java.net.Socket
 
 /**
  * The extra of the start intent that carries the dev tool's port and secret:
@@ -25,17 +26,17 @@ internal fun coreOpener(
     return when (val extra = DevExtra.parse(intent?.getStringExtra(DEV_EXTRA))) {
         DevExtra.Absent -> ::Core
         is DevExtra.Reachable -> {
-            val endpoint = extra.endpoint
             val contracts = drawings.map { DevContract(it.component.name, it.component.origin.bindings) }
-            opened(context) {
-                val line = DevLine.connect(endpoint.port)
-                line.sendHello(endpoint.secret, contracts)
-                line
-            }
+            opened(context, extra.secret, contracts) { socket -> DevLine.connect(socket, extra.port) }
         }
-        DevExtra.Unreadable -> opened(context) { throw IOException(DEV_UNREADABLE) }
+        DevExtra.Unreadable -> opened(context, ByteArray(32), emptyList()) { throw IOException(DEV_UNREADABLE) }
     }
 }
 
-private fun opened(context: Context, open: () -> DevLine): (ByteArray?, (Batch) -> Unit) -> Link =
-    { _, show -> DevCore(open, context, show) }
+private fun opened(
+    context: Context,
+    secret: ByteArray,
+    contracts: List<DevContract>,
+    connect: (Socket) -> DevLine,
+): (ByteArray?, (Batch) -> Unit) -> Link =
+    { _, show -> DevCore(connect, secret, contracts, context, show) }
