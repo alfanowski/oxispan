@@ -18,7 +18,6 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 ferrux-bindings.workspace = true
-ferrux-chart.workspace = true
 ferrux-ffi.workspace = true
 ferrux-headless.workspace = true
 ferrux-protocol.workspace = true

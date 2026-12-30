@@ -4,43 +4,29 @@ use std::fmt::Write;
 
 use ferrux::custom::{Contract, Field, Function, Passed, Record, Shape, Spoken};
 
+use crate::Bindings;
 use crate::names::{camel, slashes};
-use crate::{Bindings, Owner};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
-    let mut modules = vec!["Ferrux"];
-    match bindings.owner {
-        Owner::App { libraries } => modules.extend(libraries.iter().map(|(module, _)| *module)),
-        Owner::Library { module } => modules.push(module),
-    }
-    modules.sort_unstable();
-    modules.dedup();
-
     let mut out = bindings.notice();
-    for module in modules {
-        let _ = writeln!(out, "import {module}");
-    }
+    let _ = writeln!(out, "import Ferrux");
     for contract in bindings.contracts {
         component(&mut out, contract, bindings.command);
     }
     for found in bindings.records() {
         record(&mut out, &found, "Datum");
     }
-    if let Owner::App { libraries } = bindings.owner {
-        let own = bindings.contracts.iter();
-        let drawings: String = libraries
-            .iter()
-            .map(|(_, contract)| contract)
-            .chain(own)
-            .map(|contract| format!("        {}View.self,\n", contract.data.name))
-            .collect();
-        let _ = write!(
-            out,
-            "\n/// Everything that draws a component of this app: what `FerruxApp.drawings` returns.\n\
-             enum Drawings {{\n    \
-             @MainActor static let all: [any Drawing.Type] = [\n{drawings}    ]\n}}\n"
-        );
-    }
+    let drawings: String = bindings
+        .contracts
+        .iter()
+        .map(|contract| format!("        {}View.self,\n", contract.data.name))
+        .collect();
+    let _ = write!(
+        out,
+        "\n/// Everything that draws a component of this app: what `FerruxApp.drawings` returns.\n\
+         enum Drawings {{\n    \
+         @MainActor static let all: [any Drawing.Type] = [\n{drawings}    ]\n}}\n"
+    );
     out
 }
 

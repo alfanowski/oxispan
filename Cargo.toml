@@ -14,7 +14,6 @@ publish = false
 
 [workspace.dependencies]
 ferrux-bindings = { path = "tools/bindings" }
-ferrux-chart = { path = "crates/chart" }
 ferrux-core = { path = "crates/core" }
 ferrux-ffi = { path = "crates/ffi" }
 ferrux-headless = { path = "crates/headless" }

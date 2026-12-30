@@ -27,37 +27,17 @@ use ferrux::custom::{Contract, Record, Shape};
 /// What to write, and where.
 #[derive(Clone, Copy, Debug)]
 pub struct Bindings<'a> {
-    /// The components declared here.
+    /// The components the app declares.
     pub contracts: &'a [Contract],
-    /// Who draws them.
-    pub owner: Owner<'a>,
     /// What writes these files again, from the root of the repository. They
     /// say it, and so does a renderer that finds them out of date.
     pub command: &'a str,
-    /// The C header.
+    /// The C header. Its Swift sees this header as its bridging header.
     pub header: &'a Path,
     /// The Swift file.
     pub swift: &'a Path,
     /// The Kotlin file.
     pub kotlin: &'a Path,
-}
-
-/// Who draws some components.
-#[derive(Clone, Copy, Debug)]
-pub enum Owner<'a> {
-    /// An app. It gets a list of every drawing it needs, its own and those of
-    /// the `libraries` it uses, each with its Swift module: one that is
-    /// missing does not compile. Its Swift sees the header as its bridging
-    /// header.
-    App {
-        /// The components that come from elsewhere.
-        libraries: &'a [(&'a str, Contract)],
-    },
-    /// A library, whose header is in the C module of this name.
-    Library {
-        /// The module.
-        module: &'a str,
-    },
 }
 
 impl Bindings<'_> {

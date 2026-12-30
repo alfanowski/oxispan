@@ -1,6 +1,6 @@
 //! The line itself, with no more points than a screen can show.
 
-use crate::window::{below, place};
+use super::window::{below, place};
 
 /// Numbers in a point: across and up.
 const PAIR: usize = 2;

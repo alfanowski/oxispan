@@ -1,7 +1,7 @@
 //! Round numbers and round dates.
 
-use crate::Span;
-use crate::calendar::{first_day, month, number};
+use super::Span;
+use super::calendar::{first_day, month, number};
 
 /// The digits a round step can have, besides zeros.
 const DIGITS: [f64; 3] = [1.0, 2.0, 5.0];
@@ -229,8 +229,8 @@ pub(crate) const fn dates(low: f64, high: f64, ticks: &mut [f64]) -> u32 {
 mod tests {
     use ferrux::Date;
 
+    use super::super::calendar::day;
     use super::{around, dates, ticks};
-    use crate::calendar::day;
 
     fn round(low: f64, high: f64, most: usize) -> Vec<f64> {
         let mut buffer = vec![f64::NAN; most];
