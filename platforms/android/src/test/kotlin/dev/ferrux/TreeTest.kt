@@ -95,6 +95,25 @@ class TreeTest {
     }
 
     @Test
+    fun settlingKeepsCreationOrderWhenIdsAreOutOfOrder() {
+        apply(
+            Op.Create(4, Kind.Row),
+            Op.Create(2, Kind.Field),
+            Op.Create(1, Kind.Field),
+            place(2),
+            place(1, after = 2),
+        )
+        val fields = tree.root.children
+        fields[0].typing!!.state.setTextAndPlaceCursorAtEnd("two")
+        fields[1].typing!!.state.setTextAndPlaceCursorAtEnd("one")
+        tree.settle()
+        assertEquals(
+            listOf(Event.TextEdited(2, "two", 1uL).bytes().toList(), Event.TextEdited(1, "one", 1uL).bytes().toList()),
+            sent.map { it.bytes().toList() },
+        )
+    }
+
+    @Test
     fun aWriteWithItsHighestBitSetIsNotLate() {
         apply(Op.Create(1, Kind.Field), place(1))
         val typing = checkNotNull(tree.root.children.single().typing)
