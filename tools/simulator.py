@@ -1,11 +1,13 @@
-"""Finds an iOS simulator by name or UDID, and starts it. Run as a script, it prints its UDID.
+"""Finds an iOS simulator by name or UDID and starts it, and puts an app on it.
 
-    python3 tools/simulator.py "iPhone 18 Pro"
+    python3 tools/simulator.py "iPhone 18 Pro"                        prints its UDID
+    python3 tools/simulator.py <UDID> <the .app> <its identifier>     opens the app once, and closes it
 """
 
 import re
 import subprocess
 import sys
+import time
 
 BOOT_TIME = 300
 LINE = re.compile(r"(?P<name>.+) \((?P<udid>[^()]+)\) \((?P<state>[^()]+)\)")
@@ -51,10 +53,29 @@ def start(wanted):
     return udid, on
 
 
+def warm(udid, app, identifier):
+    """Opens the app until it does open: on a slow machine the first time can take longer than a test waits."""
+    simctl("install", udid, app, limit=BOOT_TIME)
+    end = time.monotonic() + BOOT_TIME
+    while True:
+        try:
+            simctl("launch", udid, identifier, limit=120)
+            break
+        except (AssertionError, subprocess.TimeoutExpired) as error:
+            if time.monotonic() > end:
+                raise
+            print(f"{identifier} did not open yet: {error}", file=sys.stderr)
+            time.sleep(5)
+    simctl("terminate", udid, identifier)
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
     try:
-        print(start(sys.argv[1])[0])
+        if len(sys.argv) == 2:
+            print(start(sys.argv[1])[0])
+        elif len(sys.argv) == 4:
+            warm(*sys.argv[1:])
+        else:
+            sys.exit(__doc__)
     except (AssertionError, subprocess.SubprocessError, OSError) as error:
         sys.exit(str(error))
