@@ -147,7 +147,7 @@ fn kept_bytes_come_back_though_the_source_is_overwritten_at_once() {
         ferrux_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
     }
     assert_eq!(captured.calls.load(Ordering::SeqCst), 1);
-    assert!(!captured.bytes.is_empty());
+    assert_ne!(captured.bytes, [] as [u8; 0]);
     // SAFETY: the runtime is not used again.
     unsafe { ferrux_stop(runtime) };
 

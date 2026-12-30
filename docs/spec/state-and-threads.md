@@ -98,13 +98,14 @@ input panics. Entries restored but not yet asked for are saved back as they came
 is not lost when another page saves first. The format belongs to the core, not to the screen, and
 changes only with its version byte.
 
-The sealed message is at most 256 KiB, all entries together. Writing an entry stops where the
-room ends, so a value of any size costs no more than that. Entries are taken in name order. In a release build an entry that would take the sealed
-message over 256 KiB is left out, with its name written to stderr, and the entries after it are
-still considered; a debug build panics instead, naming the entry. In a debug build the first entry that takes the message over 50 KiB is reported with its name
-and the total size. No log line ever carries the value. `App::save` takes the app exclusively: call
-it on the core thread between turns, never inside `update` or an effect. It flushes pending effects
-and returns the bytes of the kept values, leaving out those nested too deep, and in a release build
+The sealed message is at most 256 KiB, all entries together. Writing an entry stops at the first
+piece that does not fit in the room left. Entries are taken in name order. In a release build an
+entry that would take the sealed message over 256 KiB is left out, with its name written to stderr,
+and the entries after it are still considered; a debug build panics instead, naming the entry. In a
+debug build the first entry that takes the message over 50 KiB is reported with its name and the
+total size. No log line ever carries the value. `App::save` takes the app exclusively: call it on
+the core thread between turns, never inside `update` or an effect. It flushes pending effects and
+returns the bytes of the kept values, leaving out those nested too deep, and in a release build
 those over the size limit.
 `App::launch_from` adopts them before the builder asks for its signals. `Runtime::save(patience)`
 asks the core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread
