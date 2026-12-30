@@ -264,10 +264,9 @@ fn a_late_save_never_calls_take_and_the_next_one_does() {
     drop(restored);
     // SAFETY: the runtime is not used again.
     unsafe { ferrux_stop(runtime) };
-    loop {
-        match seen.recv_timeout(PATIENCE).expect("the last call") {
-            Some(_) => {}
-            None => break,
-        }
-    }
+    while seen
+        .recv_timeout(PATIENCE)
+        .expect("the last call")
+        .is_some()
+    {}
 }
