@@ -23,7 +23,7 @@ pub use color::Color;
 pub use coordinate::Coordinate;
 pub use event::Event;
 pub use moment::{Date, DateTime, Moment, Time};
-pub use op::{Batch, NodeId, Op};
+pub use op::{Batch, IdOverflow, NodeId, Op};
 pub use prop::{Prop, Range, Source, Span};
 pub use value::Value;
 pub use vocabulary::{

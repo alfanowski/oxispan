@@ -1395,3 +1395,100 @@ fn wire_vectors_match_the_file() {
         assert!(refused.contains(*name), "no refusal names {name}");
     }
 }
+
+fn vector_lines(kind: &str) -> Vec<Vec<u8>> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vectors/wire.txt");
+    fs::read_to_string(path)
+        .expect("the vectors")
+        .lines()
+        .filter(|line| line.starts_with(&format!("{kind} ")))
+        .map(|line| from_hex(line.split_whitespace().nth(1).expect("hex bytes")))
+        .collect()
+}
+
+#[test]
+fn moving_ids_there_and_back_gives_the_same_batch() {
+    let batches: Vec<Batch> = vector_lines("read")
+        .iter()
+        .map(|bytes| Batch::decode(bytes).expect("a read vector is a batch"))
+        .collect();
+    assert!(!batches.is_empty());
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    for batch in &batches {
+        let fixed = [0_i64, 1, -1, 7, -7, 1_000_000, -1_000_000];
+        for by in fixed.into_iter().chain((0..32).map(|_| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            i64::from((state >> 32) as i32)
+        })) {
+            if let Ok(moved) = batch.shifted(by) {
+                if by != 0 {
+                    assert_ne!(moved, *batch, "moving by {by} changed some id");
+                }
+                assert_eq!(
+                    moved.shifted(-by),
+                    Ok(batch.clone()),
+                    "moving by {by} and back"
+                );
+            }
+        }
+    }
+    let largest = Batch {
+        sequence: 1,
+        ops: vec![Op::Remove {
+            id: NodeId(u32::MAX),
+        }],
+    };
+    assert_eq!(largest.shifted(1), Err(ferrux_protocol::IdOverflow));
+    let root = Batch {
+        sequence: 1,
+        ops: vec![Op::Remove { id: NodeId::ROOT }],
+    };
+    assert_eq!(root.shifted(i64::MAX), Ok(root));
+}
+
+#[test]
+fn an_event_reaches_only_the_core_that_made_its_node() {
+    for bytes in vector_lines("write") {
+        let event = Event::decode(&bytes).expect("a write vector is an event");
+        let id = event.id().0;
+        assert_eq!(event.brought_back(0), Some(event.clone()));
+        assert_eq!(event.brought_back(id), None, "the root is no event");
+        assert_eq!(
+            event.brought_back(id + 1),
+            None,
+            "an earlier core's node reaches nobody"
+        );
+        let brought = event
+            .brought_back(id - 1)
+            .expect("the current core hears it");
+        assert_eq!(brought.id(), NodeId(1));
+        assert_eq!(brought.encode(), {
+            let mut other = event.clone();
+            match &mut other {
+                Event::Activated { id }
+                | Event::TextEdited { id, .. }
+                | Event::Toggled { id, .. }
+                | Event::Selected { id, .. }
+                | Event::Picked { id, .. }
+                | Event::Slid { id, .. }
+                | Event::Left { id }
+                | Event::Refreshed { id }
+                | Event::Spanned { id, .. }
+                | Event::PeriodPicked { id, .. }
+                | Event::Chosen { id, .. }
+                | Event::TokensEdited { id, .. }
+                | Event::ColorPicked { id, .. }
+                | Event::FontPicked { id, .. }
+                | Event::Pasted { id, .. }
+                | Event::Navigated { id, .. }
+                | Event::Played { id, .. }
+                | Event::Drawn { id, .. }
+                | Event::Answered { id, .. }
+                | Event::Reported { id, .. } => *id = NodeId(1),
+            }
+            other.encode()
+        });
+    }
+}

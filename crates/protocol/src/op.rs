@@ -1,11 +1,37 @@
 //! What the core tells a renderer.
 
+use std::fmt;
+
 use crate::wire::{Reader, Writer};
 use crate::{DecodeError, Kind, Prop, PropKey};
 
 /// A node's identity, never reused while the app runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NodeId(pub u32);
+
+/// An id that would leave the range of a [`NodeId`], or become the root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IdOverflow;
+
+impl fmt::Display for IdOverflow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("node ids ran out; start the session again")
+    }
+}
+
+impl std::error::Error for IdOverflow {}
+
+fn moved(id: NodeId, by: i64) -> Result<NodeId, IdOverflow> {
+    if id == NodeId::ROOT {
+        return Ok(id);
+    }
+    let moved = i64::from(id.0).checked_add(by).ok_or(IdOverflow)?;
+    let moved = u32::try_from(moved).map_err(|_| IdOverflow)?;
+    if moved == 0 {
+        return Err(IdOverflow);
+    }
+    Ok(NodeId(moved))
+}
 
 impl NodeId {
     /// The node every tree hangs from: a renderer has it before any batch.
@@ -84,6 +110,23 @@ impl Batch {
         out.finish()
     }
 
+    /// The same batch with every node id except the root moved by `by`.
+    ///
+    /// # Errors
+    ///
+    /// When an id would leave `1..=u32::MAX`: ids never wrap.
+    pub fn shifted(&self, by: i64) -> Result<Self, IdOverflow> {
+        let ops = self
+            .ops
+            .iter()
+            .map(|op| op.shifted(by))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            sequence: self.sequence,
+            ops,
+        })
+    }
+
     /// The batch in `bytes`.
     ///
     /// # Errors
@@ -103,6 +146,35 @@ impl Batch {
 }
 
 impl Op {
+    fn shifted(&self, by: i64) -> Result<Self, IdOverflow> {
+        Ok(match self {
+            Self::Create { id, kind } => Self::Create {
+                id: moved(*id, by)?,
+                kind: *kind,
+            },
+            Self::Set { id, prop } => Self::Set {
+                id: moved(*id, by)?,
+                prop: prop.clone(),
+            },
+            Self::Clear { id, key } => Self::Clear {
+                id: moved(*id, by)?,
+                key: *key,
+            },
+            Self::Place {
+                parent,
+                child,
+                after,
+            } => Self::Place {
+                parent: moved(*parent, by)?,
+                child: moved(*child, by)?,
+                after: after.map(|id| moved(id, by)).transpose()?,
+            },
+            Self::Remove { id } => Self::Remove {
+                id: moved(*id, by)?,
+            },
+        })
+    }
+
     fn write(&self, out: &mut Writer) {
         match self {
             Self::Create { id, kind } => {
