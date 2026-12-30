@@ -19,6 +19,7 @@ log, a screenshot and the app's log.
 
 import contextlib
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -53,10 +54,11 @@ def tail(text, length=4000):
 
 
 def parse_simulators(text):
-    """The available iOS simulators as (name, udid, state), ignoring other runtimes and pairs."""
+    """The available iOS simulators as (name, udid, state, version), ignoring other runtimes and pairs."""
     devices = []
     in_devices = False
     in_ios = False
+    version = ()
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("==") and line.endswith("=="):
@@ -65,6 +67,7 @@ def parse_simulators(text):
             continue
         if line.startswith("--") and line.endswith("--"):
             in_ios = in_devices and line.startswith("-- iOS ")
+            version = tuple(int(part) for part in re.findall(r"\d+", line))
             continue
         if not in_ios or not line.endswith(")"):
             continue
@@ -83,7 +86,7 @@ def parse_simulators(text):
         name = head[:udid_open].strip()
         udid = head[udid_open + 1 :].strip()
         if name and udid:
-            devices.append((name, udid, state))
+            devices.append((name, udid, state, version))
     return devices
 
 
@@ -199,15 +202,16 @@ def resolve_simulator(simulator, log_path):
     matches = [device for device in parse_simulators(output) if device[1] == simulator or device[0] == simulator]
     if not matches:
         raise AssertionError(f"step simulator: {simulator!r} is not an available iOS simulator")
+    # The same phone is there once for each system installed: the booted one, or else the newest.
+    matches = [device for device in matches if device[2] == "Booted"] or matches
+    newest = max(device[3] for device in matches)
+    matches = [device for device in matches if device[3] == newest]
     if len(matches) > 1:
-        booted = [device for device in matches if device[2] == "Booted"]
-        if len(booted) != 1:
-            names = ", ".join(f"{name} ({udid})" for name, udid, _ in matches)
-            raise AssertionError(
-                f"step simulator: {simulator!r} matches more than one iOS simulator; give its UDID: {names}"
-            )
-        matches = booted
-    name, udid, state = matches[0]
+        names = ", ".join(f"{name} ({udid})" for name, udid, _, _ in matches)
+        raise AssertionError(
+            f"step simulator: {simulator!r} matches more than one iOS simulator; give its UDID: {names}"
+        )
+    _, udid, state, _ = matches[0]
     return udid, state == "Booted"
 
 
