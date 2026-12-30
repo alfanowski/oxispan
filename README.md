@@ -245,10 +245,10 @@ chart.
 | 67 of the 73 words, in the core | Written and tested |
 | Reference renderer, without a screen | Written and tested |
 | iOS renderer, in UIKit | Compiles and starts; its plain tests pass, the ones that need a simulator have not run |
-| Android renderer, in Jetpack Compose | Compiles; its plain tests pass, and the ones that need a device run on an emulator in CI |
+| Android renderer, in Jetpack Compose | Runs on an emulator in CI, with its own tests and with both example apps and their Rust; not yet on a phone |
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
-| Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity; tested, not yet run on a phone |
+| Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity. On an Android emulator the notes app is closed by the system and comes back with its half-written note; iOS has not been tried |
 | Hot reload | Designed; the tool does not save the old core yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
