@@ -297,13 +297,15 @@ fn snapshot_with(over_limit: OverLimit) -> Vec<u8> {
                 None => {}
             }
             finish_entry(&mut out, length_at, value_start);
-            let total = out.len() + SEAL;
             #[cfg(debug_assertions)]
-            if !warned && total > WARN {
-                warned = true;
-                eprintln!(
-                    "kept({name:?}) took the saved state to {total} bytes, over {WARN}; put large documents in the app's own files"
-                );
+            {
+                let total = out.len() + SEAL;
+                if !warned && total > WARN {
+                    warned = true;
+                    eprintln!(
+                        "kept({name:?}) took the saved state to {total} bytes, over {WARN}; put large documents in the app's own files"
+                    );
+                }
             }
         }
         let seal = Hash::NEW.bytes(&out).finish();
