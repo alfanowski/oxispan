@@ -15,6 +15,8 @@ pub use jni;
 mod component;
 #[doc(hidden)]
 pub mod geometry;
+#[cfg(all(feature = "loader", unix))]
+pub mod loader;
 
 use std::ffi::c_void;
 use std::time::Duration;

@@ -9,6 +9,10 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The child process of `oxispan-dev`; no app enables this.
+loader = []
+
 [dependencies]
 oxispan-protocol.workspace = true
 oxispan.workspace = true

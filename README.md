@@ -252,7 +252,7 @@ chart.
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity. On an Android emulator the notes app is closed by the system and comes back with its half-written note; iOS has not been tried |
-| Hot reload | Designed; the tool does not save the old core yet |
+| Hot reload | The computer's side reloads on save and carries kept state; neither phone has connected yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it
@@ -305,6 +305,7 @@ oxispan
     ├── check-android the same for Android
     ├── come-back-android closes an app as Android does, and opens it again
     ├── bindings      writes the Swift and Kotlin of a custom component
+    ├── dev           runs the core on the computer and reloads it on save
     ├── catalog       looks for native components we forgot
     └── figures       draws the pictures on this page from the real code
 ```

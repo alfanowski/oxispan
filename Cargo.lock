@@ -116,6 +116,15 @@ name = "oxispan-core"
 version = "0.0.1"
 
 [[package]]
+name = "oxispan-dev"
+version = "0.0.1"
+dependencies = [
+ "oxispan-ffi",
+ "oxispan-headless",
+ "oxispan-protocol",
+]
+
+[[package]]
 name = "oxispan-ffi"
 version = "0.0.1"
 dependencies = [

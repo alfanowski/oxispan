@@ -1395,3 +1395,125 @@ fn wire_vectors_match_the_file() {
         assert!(refused.contains(*name), "no refusal names {name}");
     }
 }
+
+fn vector_lines(kind: &str) -> Vec<Vec<u8>> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("vectors/wire.txt");
+    fs::read_to_string(path)
+        .expect("the vectors")
+        .lines()
+        .filter(|line| line.starts_with(&format!("{kind} ")))
+        .map(|line| from_hex(line.split_whitespace().nth(1).expect("hex bytes")))
+        .collect()
+}
+
+#[test]
+fn moving_ids_there_and_back_gives_the_same_batch() {
+    let batches: Vec<Batch> = vector_lines("read")
+        .iter()
+        .map(|bytes| Batch::decode(bytes).expect("a read vector is a batch"))
+        .collect();
+    assert_ne!(batches.len(), 0);
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    for batch in &batches {
+        let down = batch.shifted(-1).expect("every read vector moves down one");
+        assert_eq!(down.shifted(1), Ok(batch.clone()));
+        let fixed = [0_i64, 1, -1, 7, -7, 1_000_000, -1_000_000];
+        for by in fixed.into_iter().chain((0..32).map(|_| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            i64::from((state >> 32) as i32)
+        })) {
+            if let Ok(moved) = batch.shifted(by) {
+                if by != 0 {
+                    assert_ne!(moved, *batch, "moving by {by} changed some id");
+                }
+                assert_eq!(
+                    moved.shifted(-by),
+                    Ok(batch.clone()),
+                    "moving by {by} and back"
+                );
+            }
+        }
+    }
+    let mixed = Batch {
+        sequence: 4,
+        ops: vec![
+            Op::Create {
+                id: NodeId(6),
+                kind: Kind::Page,
+            },
+            Op::Place {
+                parent: NodeId::ROOT,
+                child: NodeId(2),
+                after: Some(NodeId(3)),
+            },
+            Op::Place {
+                parent: NodeId(5),
+                child: NodeId(7),
+                after: None,
+            },
+            Op::Remove { id: NodeId(4) },
+        ],
+    };
+    assert_eq!(
+        mixed.shifted(10),
+        Ok(Batch {
+            sequence: 4,
+            ops: vec![
+                Op::Create {
+                    id: NodeId(16),
+                    kind: Kind::Page,
+                },
+                Op::Place {
+                    parent: NodeId::ROOT,
+                    child: NodeId(12),
+                    after: Some(NodeId(13)),
+                },
+                Op::Place {
+                    parent: NodeId(15),
+                    child: NodeId(17),
+                    after: None,
+                },
+                Op::Remove { id: NodeId(14) },
+            ],
+        })
+    );
+    let largest = Batch {
+        sequence: 1,
+        ops: vec![Op::Remove {
+            id: NodeId(u32::MAX),
+        }],
+    };
+    assert_eq!(largest.shifted(1), Err(oxispan_protocol::IdOverflow));
+    let root = Batch {
+        sequence: 1,
+        ops: vec![Op::Remove { id: NodeId::ROOT }],
+    };
+    assert_eq!(root.shifted(i64::MAX), Ok(root));
+}
+
+#[test]
+fn an_event_reaches_only_the_core_that_made_its_node() {
+    let writes = vector_lines("write");
+    assert_ne!(writes.len(), 0, "the event vectors are there");
+    for bytes in writes {
+        let event = Event::decode(&bytes).expect("a write vector is an event");
+        let id = event.id().0;
+        assert_eq!(event.brought_back(0), Some(event.clone()));
+        assert_eq!(event.brought_back(id), None, "the root is no event");
+        assert_eq!(
+            event.brought_back(id + 1),
+            None,
+            "an earlier core's node reaches nobody"
+        );
+        let brought = event
+            .brought_back(id - 1)
+            .expect("the current core hears it");
+        assert_eq!(brought.id(), NodeId(1));
+        assert_eq!(bytes[2], 7, "every write vector names node 7");
+        let mut expected = bytes;
+        expected[2] = 1;
+        assert_eq!(brought.encode(), expected);
+    }
+}

@@ -170,25 +170,95 @@ before choosing.
 
 ## Hot reload
 
-Prototyped, not in the repository yet, and it decides whether anyone enjoys using this.
+The computer's side works; neither phone has connected to it yet. Run it from the
+repository root:
 
-Pages are already data, so a development build can run the core on the computer and speak the
-same protocol to the app. Changing Rust code then replaces only the core: the app stays open and
-gets one ordinary batch, which removes the old tree and creates the new one. No code is ever
-loaded on the phone, and the renderer does not know that anything happened.
+```sh
+cargo run -p oxispan-dev -- notes
+```
 
-| 20 edits to a page's title, one after the other | Median | Worst |
-| --- | --- | --- |
-| Cargo | 373 ms | 624 ms |
-| New process, up to its first batch | 204 ms | 299 ms |
-| UIKit | 52 ms | 91 ms |
-| From the save to the screen | 634 ms | 889 ms |
+`oxispan-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
+itself again as a child that loads that library through the `loader` feature of
+`oxispan-ffi`, and watches every file cargo's dep-info names by looking every
+50 ms. With no renderer connected, a save only builds the library; the next
+renderer starts from the newest build.
 
-Measured with the notes example as a Mac Catalyst app, on a busy Mac with 10 cores, without the
-delay by which the example pretends to load, and without the 25 ms or so it takes to notice a
-save. Nearly all of the second row is macOS checking a file it has never run. Simulators, phones
-and Android have not been tried.
+A renderer gets a core for as long as that connection lives. A good hello starts
+a new core from the last kept bytes, with node ids and batch numbers from 1, and
+the ids, batch numbers and tree belong to that connection. When its renderer
+leaves, its core is asked for its kept bytes and stopped. There is no history
+replayed to a later renderer.
 
-**Kept state:** the core owns the value from the first call and writes and restores one sealed
-message; the renderers save and restore it in the system's own state. Still to do: the tool must
-ask the old core before a reload kills it.
+When a new library is built while a renderer connected, its child process loads
+the library and says it is ready while the old core keeps answering. Only then
+is the old core asked for its kept bytes and stopped, and the new core starts
+from them. A library that does not load leaves the old core running, as a failed
+build does: cargo's message is shown, and the old app stays as it is. A core
+that stops says why on the terminal; the next save starts another. Kept bytes
+are saved twice on every reload: when the change is noticed, in case the core
+dies, and again at the swap. A save costs about 15 µs.
+
+**Ids and the splice.** Each core counts its ids from 1, so `oxispan-protocol`
+moves every id of a batch into the renderer's range and brings an event for the
+current core back to its local id. An event for an earlier core reaches nobody.
+Ids never wrap; running out ends the session with a sentence. The first batch of a
+new core becomes one ordinary batch: `Remove` for what the old tree had under the
+root, then the new tree with its moved ids. The renderer sees no difference, and
+whatever the old page had open ends as it does when a page goes. Batch numbers go
+on across cores of one connection without a gap.
+
+**The wire to a renderer.** The tool listens on TCP `127.0.0.1` only, on a port it
+prints on standard error with a fresh 32-byte secret:
+
+```text
+oxispan dev: listening on 127.0.0.1:54321 secret <64 hex digits>
+```
+
+The newest renderer with the right secret takes the place of the one before, so
+a restarted app does not wait for a dead socket to be noticed. Until its secret
+is right a connection holds nothing and keeps nobody out; at most 16 unproven
+connections are kept, the oldest closed when another arrives. The renderer
+speaks first. Its hello is the 32 raw secret bytes, then `WIRE_VERSION` as one
+byte, then a little-endian `u16` count of contracts and, for each, a little-endian
+`u16` name length, the UTF-8 name and the little-endian `u64` fingerprint of its
+bindings. A wrong secret closes the connection without a word, and the secret is
+compared in constant time before anything after it is read. The whole hello has
+one 5 second deadline, not one for each read. A wrong version or contract gets
+one length-prefixed UTF-8 sentence naming what to run and that the app is rebuilt
+in Android Studio or Xcode, then the connection closes. Contracts are asked of
+the loaded library before its core starts, so nothing starts for a refused
+renderer. After a good hello both ways are frames: a little-endian `u32` length,
+at most 16 MiB, then those bytes unchanged (a batch one way, an event the other).
+A frame over the limit closes the connection. A write to a renderer that does not
+read within 500 ms fails, disconnects it, and says so on the terminal, so a phone
+stopped in a debugger cannot hold up the session.
+
+**Measured on this Mac, with the headless renderer.** Twenty title edits of a
+small test app, one after the other, at 1-minute load 2.5. The gap is from the
+last event the old core answered to the first batch of the new one, while
+events keep being sent during the reload:
+
+| 20 reloads, ms | Median | Worst |
+| --- | ---: | ---: |
+| Gap, old answer to first new batch | 3.6 | 3.7 |
+| Noticing the save (50 ms poll) | 27 | 36 |
+| Cargo (`cargo rustc`, cdylib, debug) | 136 | 145 |
+| New process, load, first batch | 184 | 232 |
+| **From save to applied** | **352** | **395** |
+
+Then twenty title edits of `notes`, its page title in the source, from save to
+applied, at 1-minute load 2.5:
+
+| 20 reloads of `notes`, ms | Median | Worst |
+| --- | ---: | ---: |
+| Noticing the save (50 ms poll) | 33 | 55 |
+| Cargo (`cargo rustc`, cdylib, debug) | 217 | 223 |
+| New process, load, first batch | 210 | 290 |
+| **From save to applied** | **469** | **527** |
+
+Nearly all of the load row is macOS checking a library it has not seen before.
+The tests build the app in a temporary copy of the workspace and run the real
+tool and real socket; run them with
+`cargo test -p oxispan-dev --test reloads -- --ignored --nocapture` (about 9 and
+12 s on a quiet Mac). Both phones are still to connect: nothing here has been
+tried on a simulator, an emulator or a device.
