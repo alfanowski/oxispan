@@ -67,13 +67,28 @@ fn devices() -> Result<Vec<Device>, String> {
     Ok(parse_devices(&String::from_utf8_lossy(&output.stdout)))
 }
 
-/// Reads the simulator lines of `simctl list devices booted`:
+/// Reads the iOS simulator lines of `simctl list devices booted`:
 /// `    Name (UDID) (Booted)`. Names may contain parentheses, so the last two
-/// parenthesised pieces are the state and the UDID.
+/// parenthesised pieces are the state and the UDID. Other runtimes have their
+/// own `-- ... --` subsections under `== Devices ==`.
 fn parse_devices(text: &str) -> Vec<Device> {
     let mut devices = Vec::new();
+    let mut in_devices = false;
+    let mut in_ios = false;
     for line in text.lines() {
         let line = line.trim();
+        if line.starts_with("==") && line.ends_with("==") {
+            in_devices = line == "== Devices ==";
+            in_ios = false;
+            continue;
+        }
+        if line.starts_with("--") && line.ends_with("--") {
+            in_ios = in_devices && line.starts_with("-- iOS ");
+            continue;
+        }
+        if !in_ios {
+            continue;
+        }
         let Some(rest) = line.strip_suffix(')') else {
             continue;
         };
@@ -342,7 +357,7 @@ esac
 
     #[test]
     fn the_booted_lines_are_read_to_the_name_and_udid() {
-        let text = "== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (ONE) (Booted) \n    iPad (Pro) (TWO) (Booted)\n-- iOS 18.0 --\n    Old Phone (THREE) (Shutdown)\n";
+        let text = "== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (ONE) (Booted) \n    iPad (Pro) (TWO) (Booted)\n-- iOS 18.0 --\n    Old Phone (THREE) (Shutdown)\n-- watchOS 12.0 --\n    Apple Watch (WATCH) (Booted)\n-- tvOS 21.0 --\n    Apple TV (TV) (Booted)\n-- visionOS 3.0 --\n    Apple Vision Pro (VISION) (Booted)\n== Device Pairs ==\n-- iOS 27.2 --\n    Paired Phone (FOUR) (Booted)\n";
         assert_eq!(
             parse_devices(text),
             vec![
@@ -356,6 +371,32 @@ esac
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_paired_watch_is_not_a_second_ios_simulator() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_LOG"
+case "$2" in
+  list) printf '== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (ONE) (Booted) \n-- watchOS 12.0 --\n    Apple Watch (WATCH) (Booted)\n-- visionOS 3.0 --\n    Apple Vision Pro (VISION) (Booted)\n' ;;
+  launch)
+    printf 'env %s\n' "$SIMCTL_CHILD_FERRUX_DEV" >> "$FAKE_LOG"
+    printf 'dev.ferrux.notes: 1234\n'
+    ;;
+esac
+"#;
+        let log = run_scenario(
+            "paired",
+            script,
+            &[],
+            Ok(()),
+            &[
+                "simctl list devices booted",
+                "simctl launch --terminate-running-process ONE dev.ferrux.notes",
+            ],
+        );
+        assert!(!log.contains("WATCH dev.ferrux.notes"), "{log}");
+        assert!(!log.contains("VISION dev.ferrux.notes"), "{log}");
     }
 
     #[test]
