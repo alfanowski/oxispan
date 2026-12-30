@@ -51,6 +51,8 @@ open class FerruxActivity : ComponentActivity() {
         super.onCreate(savedInstanceState.takeIf { lastNonConfigurationInstance != null })
         AskFiles.prepare(applicationContext)
         renderer.attach(this)
+        // The renderer has its copy now.
+        kept = null
         setContent { Theme { Screen(renderer) } }
     }
 

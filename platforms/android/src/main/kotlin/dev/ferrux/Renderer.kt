@@ -26,7 +26,7 @@ internal class Renderer(
     /** The view words shown now, by their node. */
     private val views = hashMapOf<NodeId, ViewSlot>()
     private var host: ComponentActivity? = null
-    private var saved: ByteArray? = null
+    private var saved: ByteArray? = kept
 
     init {
         check(this.drawings.size == drawings.size) { "two drawings are of the same component" }
@@ -52,7 +52,7 @@ internal class Renderer(
 
     /**
      * Settles every field, asks the core for the bytes, and returns them. A late save keeps the
-     * bytes of the one before, if any.
+     * bytes the app started from, or the one before, if any.
      */
     fun save(): ByteArray? {
         tree.settle()

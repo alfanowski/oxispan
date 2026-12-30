@@ -52,7 +52,7 @@ class KeepTest {
                 ),
             ),
         )
-        return renderer.start!!.children.single()
+        return checkNotNull(renderer.start)
     }
 
     @Test
@@ -73,7 +73,6 @@ class KeepTest {
     @Test
     fun aLateSaveKeepsTheBytesOfTheOneBefore() = rule.runOnUiThread {
         val renderer = renderer()
-        field(renderer)
         assertNull(renderer.save())
 
         next = byteArrayOf(1)
@@ -82,5 +81,18 @@ class KeepTest {
         assertArrayEquals(byteArrayOf(1), renderer.save())
         next = byteArrayOf(2)
         assertArrayEquals(byteArrayOf(2), renderer.save())
+    }
+
+    @Test
+    fun aRestoredAppKeepsItsStartingBytesWhenTheFirstSaveIsLate() = rule.runOnUiThread {
+        val restored = byteArrayOf(1, 2, 3)
+        val renderer = renderer(restored)
+        next = null
+        assertArrayEquals(restored, renderer.save())
+
+        next = byteArrayOf(4)
+        assertArrayEquals(byteArrayOf(4), renderer.save())
+        next = null
+        assertArrayEquals(byteArrayOf(4), renderer.save())
     }
 }
