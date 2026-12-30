@@ -1,21 +1,17 @@
-//! Writes the Swift and Kotlin sides of the seating plan. Xcode and Gradle run
-//! it before they compile.
+//! Writes the Swift and Kotlin sides of the theatre's components. Xcode and
+//! Gradle run it before they compile.
 
 use std::path::Path;
 use std::process::ExitCode;
 
 use ferrux::custom::Component;
-use ferrux_bindings::{Bindings, Owner};
-use ferrux_chart::Chart;
-use theatre::SeatingPlan;
+use ferrux_bindings::Bindings;
+use theatre::{Chart, SeatingPlan};
 
 fn main() -> ExitCode {
     let app = Path::new(env!("CARGO_MANIFEST_DIR"));
     Bindings {
-        contracts: &[SeatingPlan::CONTRACT],
-        owner: Owner::App {
-            libraries: &[("FerruxChart", Chart::CONTRACT)],
-        },
+        contracts: &[SeatingPlan::CONTRACT, Chart::CONTRACT],
         command: "cargo run -p theatre --bin bindings",
         header: &app.join("ios/App/Bindings.h"),
         swift: &app.join("ios/App/Bindings.swift"),

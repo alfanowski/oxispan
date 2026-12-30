@@ -21,6 +21,3 @@ rootProject.name = "theatre"
 
 include(":ferrux")
 project(":ferrux").projectDir = file("../../../platforms/android")
-
-include(":ferrux-chart")
-project(":ferrux-chart").projectDir = file("../../../platforms/android/chart")

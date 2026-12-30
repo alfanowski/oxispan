@@ -1,37 +1,34 @@
 //! The Kotlin side. It is always in `dev.ferrux.custom`, because the names of
 //! JNI functions contain the package.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use ferrux::custom::{Contract, Function, Passed, Record, Shape, Spoken};
 
+use crate::Bindings;
 use crate::names::{camel, lines};
-use crate::{Bindings, Owner};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
     let mut functions = bindings.contracts.iter().flat_map(|it| it.geometry);
-    let mut imports = Vec::new();
+    let mut imports = BTreeSet::new();
     if functions.any(crosses_buffers) {
-        imports.push("import java.nio.DoubleBuffer\n".to_owned());
+        imports.insert("import java.nio.DoubleBuffer\n".to_owned());
     }
     let mut drawings = String::new();
-    if let Owner::App { libraries } = bindings.owner {
-        let of_libraries = libraries.iter().map(|(_, contract)| contract);
-        for contract in of_libraries.chain(bindings.contracts) {
-            imports.extend(import(contract));
-            let _ = writeln!(drawings, "        {}View,", contract.data.name);
-        }
-        drawings = format!(
-            "\n/** Everything that draws a component of this app. */\n\
-             object Drawings {{\n    \
-             val all: List<Drawing<*, *>> = listOf(\n{drawings}    )\n}}\n"
-        );
+    for contract in bindings.contracts {
+        imports.extend(import(contract));
+        let _ = writeln!(drawings, "        {}View,", contract.data.name);
     }
-    imports.sort_unstable();
+    let drawings = format!(
+        "\n/** Everything that draws a component of this app. */\n\
+         object Drawings {{\n    \
+         val all: List<Drawing<*, *>> = listOf(\n{drawings}    )\n}}\n"
+    );
+    let mut imports: String = imports.into_iter().collect();
     if !imports.is_empty() {
-        imports.insert(0, "\n".to_owned());
+        imports.insert(0, '\n');
     }
-    let imports = imports.concat();
     let mut out = format!(
         "{}package dev.ferrux.custom\n{imports}{drawings}",
         bindings.notice()

@@ -1,5 +1,4 @@
 import Accessibility
-import CFerruxChart
 import Ferrux
 import UIKit
 

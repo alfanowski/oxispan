@@ -232,7 +232,8 @@ component! {
 From it come the Swift and the Kotlin types, and both drawings ask the same Rust where a seat is
 and which one is under a finger. If one of the two files is missing, the app does not build.
 [The guide](docs/spec/custom-components.md) goes through the whole of
-[the example](examples/theatre), and the [line chart](crates/chart) is made the same way.
+[the example](examples/theatre), which has two components of its own: a seating plan and a line
+chart.
 
 ## Where it stands
 
@@ -244,7 +245,7 @@ and which one is under a finger. If one of the two files is missing, the app doe
 | Reference renderer, without a screen | Written and tested |
 | iOS renderer, in UIKit | Compiles and starts; its plain tests pass, the ones that need a simulator have not run |
 | Android renderer, in Jetpack Compose | Compiles; its plain tests pass, the ones that need a device have not run |
-| Custom components, and a line chart made of one | Written, tested in the core |
+| Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Kept state across reloads and killed apps | Store writes and restores one sealed message, tested; no renderer, tool or ffi asks yet |
 | Hot reload | Designed; the tool does not save the old core yet |
@@ -282,14 +283,13 @@ ferrux
 │   ├── core          signals and effects
 │   ├── protocol      what crosses to the renderers
 │   ├── ffi           the way across, and the only unsafe code
-│   ├── chart         a line chart, as a component of its own
 │   └── headless      the reference renderer, without a screen
 ├── platforms
 │   ├── ios           UIKit, as a Swift package
 │   └── android       Jetpack Compose, as a Gradle library
 ├── examples
 │   ├── notes         the app above
-│   └── theatre       a component of its own, and a chart
+│   └── theatre       two components of its own: a seating plan and a chart
 ├── docs
 │   ├── catalog       every native component, and where it goes
 │   ├── spec          precise enough to write a renderer from

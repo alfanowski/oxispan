@@ -1,8 +1,8 @@
 use ferrux::Date;
 
-use crate::Chart;
-use crate::calendar::day;
-use crate::ticks::around;
+use super::Chart;
+use super::calendar::day;
+use super::ticks::around;
 
 /// Values in order, and what they mean.
 #[derive(Clone, Debug, PartialEq)]

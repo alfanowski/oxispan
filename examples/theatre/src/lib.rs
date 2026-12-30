@@ -1,14 +1,15 @@
-//! A small Ferrux app that draws a component of its own: the seats of a
-//! theatre. How many were sold is the framework's chart.
+//! A small Ferrux app with two custom components of its own: the seats of a
+//! theatre and a chart of how many were sold.
 //!
-//! `seating_plan` is all the Rust that a custom component takes.
-//! `docs/spec/custom-components.md` goes through it.
+//! `seating_plan` and `chart` are all the Rust that a custom component takes.
+//! `docs/spec/custom-components.md` goes through them.
 
+mod chart;
 mod seating_plan;
 
 use ferrux::{App, Date, Page, Role, Signal, action, custom, page, section, stack};
-use ferrux_chart::{Line, chart};
 
+pub use chart::{Chart, ChartEvent, Line, chart};
 pub use seating_plan::{Seat, SeatingPlan, SeatingPlanEvent};
 
 ferrux_ffi::export!(launch);

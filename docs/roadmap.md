@@ -48,8 +48,9 @@ there may be a better use of the time.
 
 *Is "Rust thinks, native draws" worth its boundary?*
 
-One line series, native axes and labels, scrubbing with a finger, a real audio description,
-and data that updates live.
+The line chart of [the example](../examples/theatre) — a custom component of the app, not of
+Ferrux: one line series, native axes and labels, scrubbing with a finger, a real audio
+description, and data that updates live.
 
 | Measure | Target |
 | --- | --- |
