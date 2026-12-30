@@ -83,23 +83,21 @@ def run_bounded(words, log_path, timeout, what):
     return output
 
 
+# What macOS answers for a group that is gone, and for one that has only just ended.
+GONE = (ProcessLookupError, PermissionError)
+
+
 def stop(process):
+    """Ends the process and all that it started, asking first."""
     if process is None:
         return
-    try:
+    with contextlib.suppress(*GONE):
         os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        process.poll()
-        return
-    end = time.monotonic() + 5
-    while time.monotonic() < end:
-        process.poll()
-        try:
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            process.poll()
             os.killpg(process.pid, 0)
-        except ProcessLookupError:
-            return
-        time.sleep(0.05)
-    with contextlib.suppress(ProcessLookupError):
+            time.sleep(0.05)
         os.killpg(process.pid, signal.SIGKILL)
     with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=5)

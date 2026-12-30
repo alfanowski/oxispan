@@ -47,7 +47,7 @@ final class ReloadTests: XCTestCase {
         }
         try "ready".write(to: directory.appendingPathComponent("ready"), atomically: true, encoding: .utf8)
 
-        guard waitForApp() else { return }
+        guard waitForApp(startedIn: directory.appendingPathComponent("tool.log")) else { return }
         guard waitFor(
             "notes",
             "the notes list to load with Add enabled",
@@ -131,15 +131,20 @@ final class ReloadTests: XCTestCase {
         )
     }
 
+    /// The tool starts the app, so the test runner does not know that it runs until it is told to look:
+    /// `activate` finds the running app. Before that it would start one of its own, without the tool.
     @MainActor
-    private func waitForApp() -> Bool {
-        let timeout: TimeInterval = 240
-        let deadline = Date().addingTimeInterval(timeout)
+    private func waitForApp(startedIn log: URL) -> Bool {
+        let deadline = Date().addingTimeInterval(240)
         while Date() < deadline {
-            if app.state == .runningForeground { return true }
+            let said = (try? Data(contentsOf: log)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            if said.contains("oxispan dev: started ") {
+                app.activate()
+                return true
+            }
             Thread.sleep(forTimeInterval: 0.1)
         }
-        XCTFail(failed("app", "waited \(Int(timeout)) s for the app to be running in the foreground (it was \(app.state.rawValue))"))
+        XCTFail("step app: waited 240 s for the tool to say in \(log.path) that it started the app")
         return false
     }
 
