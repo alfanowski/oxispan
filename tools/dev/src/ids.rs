@@ -2,52 +2,39 @@
 
 use ferrux_protocol::{Batch, Event, IdOverflow, NodeId, Op};
 
-/// The ids the renderer has seen so far, and the window of the current core.
+#[derive(Default)]
 pub(crate) struct IdSpace {
     offset: u32,
     highest: u32,
 }
 
 impl IdSpace {
-    /// Before any core has spoken.
-    pub(crate) const fn new() -> Self {
-        Self {
-            offset: 0,
-            highest: 0,
-        }
+    #[cfg(test)]
+    pub(crate) fn new() -> Self {
+        Self::default()
     }
 
-    /// Starts a new core above every id any earlier core used.
+    /// A new core starts above every id an earlier one used.
     pub(crate) const fn restart(&mut self) {
         self.offset = self.highest;
     }
 
-    /// Moves `batch` into the renderer's ids, remembering the highest used.
-    ///
-    /// # Errors
-    ///
-    /// When any id would leave `1..=u32::MAX`.
+    /// Moves `batch` into the renderer's ids, or says that they ran out.
     pub(crate) fn admit(&mut self, batch: &Batch) -> Result<Batch, IdOverflow> {
         let shifted = batch.shifted(i64::from(self.offset))?;
-        if let Some(highest) = highest(&shifted) {
-            self.highest = self.highest.max(highest);
-        }
+        self.highest = self.highest.max(highest(&shifted).unwrap_or(0));
         Ok(shifted)
     }
 
-    /// Brings a renderer event back; `None` when it names an earlier core.
+    /// `None` when the event names a node of an earlier core.
     pub(crate) fn event(&self, event: &Event) -> Option<Event> {
         event.brought_back(self.offset)
     }
 }
 
 fn highest(batch: &Batch) -> Option<u32> {
-    let mut highest: Option<u32> = None;
-    let mut note = |id: NodeId| {
-        if id != NodeId::ROOT {
-            highest = Some(highest.map_or(id.0, |current| current.max(id.0)));
-        }
-    };
+    let mut highest = 0_u32;
+    let mut note = |id: NodeId| highest = highest.max(id.0);
     for op in &batch.ops {
         match op {
             Op::Create { id, .. }
@@ -67,7 +54,7 @@ fn highest(batch: &Batch) -> Option<u32> {
             }
         }
     }
-    highest
+    (highest != 0).then_some(highest)
 }
 
 #[cfg(test)]

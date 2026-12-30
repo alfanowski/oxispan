@@ -147,3 +147,70 @@ fn twenty_reloads_from_save_to_applied_batch() {
             .join(", ")
     );
 }
+
+#[test]
+#[ignore = "builds notes twenty times in a temporary workspace; run with cargo test -p ferrux-dev --test reloads -- --ignored --nocapture"]
+fn twenty_reloads_of_notes_from_save_to_applied() {
+    let mut tool = Tool::launch("notes-reloads");
+    let mut screen = tool.connect();
+    screen.wait_notes();
+    let path = "examples/notes/src/pages.rs";
+    let mut source = tool.work.read(path);
+    let mut title = "Notes".to_owned();
+    let mut totals = Vec::new();
+    let mut notice_samples = Vec::new();
+    let mut build_samples = Vec::new();
+    let mut core_samples = Vec::new();
+
+    for round in 1..=20 {
+        let next = format!("Notes {round}");
+        let swapped = source.replace(&format!("page(\"{title}\")"), &format!("page(\"{next}\")"));
+        assert_ne!(swapped, source, "the page title was in the source");
+        source = swapped;
+        let saved = Instant::now();
+        tool.work.write(path, &source);
+        let deadline = saved + WAIT;
+        let applied = loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            assert!(
+                !remaining.is_zero(),
+                "no reloaded title; tree:\n{}",
+                screen.tree
+            );
+            let _ = screen.read_batch(remaining).expect("a batch");
+            if has_page(&screen.tree, &next) {
+                break Instant::now();
+            }
+        };
+        let sensed = tool.logs.wait_for("ferrux dev: change noticed", WAIT);
+        let built = tool.logs.wait_for("ferrux dev: built in ", WAIT);
+        let core = tool
+            .logs
+            .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
+        totals.push((applied - saved).as_secs_f64() * 1000.0);
+        notice_samples.push(sensed.at.duration_since(saved).as_secs_f64() * 1000.0);
+        build_samples.push(millis(&built.text, "built in "));
+        core_samples.push(millis(&core.text, "core ready in "));
+        title = next;
+    }
+
+    println!(
+        "20 notes reloads (ms): save to applied median {:.1} worst {:.1}; notice median {:.1} worst {:.1}; build median {:.1} worst {:.1}; core median {:.1} worst {:.1}",
+        median(&totals),
+        worst(&totals),
+        median(&notice_samples),
+        worst(&notice_samples),
+        median(&build_samples),
+        worst(&build_samples),
+        median(&core_samples),
+        worst(&core_samples)
+    );
+    println!(
+        "notes totals: {}",
+        totals
+            .iter()
+            .map(|value| format!("{value:.0}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+}

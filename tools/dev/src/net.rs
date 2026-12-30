@@ -7,49 +7,22 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::frame::{self, FrameRead};
-use crate::hello::{self, Greeting, Proven};
-use crate::message::Message;
+use crate::hello::{self, Greeting};
 use crate::secret::Secret;
+use crate::session::Message;
 
-/// How long one hello, including its decision and any refusal drain, may take.
+/// For the whole hello, not for each read: a byte now and then buys no time.
 const HELLO_PATIENCE: Duration = Duration::from_secs(5);
-/// How long a write to a renderer may take before it is disconnected.
+/// A renderer that reads nothing for so long, stopped in a debugger maybe, is let go.
 pub(crate) const WRITE_PATIENCE: Duration = Duration::from_millis(500);
-/// How long a refused connection gets to read its sentence and leave.
 const REFUSAL_DRAIN: Duration = Duration::from_millis(200);
-/// How many bytes a refused connection may still send while leaving.
 const DRAIN_LIMIT: usize = 4096;
 
-/// What a renderer connection tells the main loop.
 pub(crate) enum NetEvent {
-    /// Its secret was right and its hello depends on the main loop's answer.
-    Hello {
-        /// Which connection.
-        id: u64,
-        /// What was read after a right secret.
-        greeting: Proven,
-        /// Where the answer goes.
-        decide: Sender<Decision>,
-    },
-    /// One event frame arrived.
-    Event {
-        /// Which connection.
-        id: u64,
-        /// The bytes of one event.
-        bytes: Vec<u8>,
-    },
-    /// A frame's length was over the limit (or zero).
-    BadFrame {
-        /// Which connection.
-        id: u64,
-        /// The length it claimed.
-        length: u32,
-    },
-    /// The connection closed before it was accepted.
-    Closed {
-        /// Which connection.
-        id: u64,
-    },
+    Hello(u64, Greeting, Sender<Decision>),
+    Event(u64, Vec<u8>),
+    BadFrame(u64, u32),
+    Closed(u64),
 }
 
 /// The answer to a good hello: one payload byte 0.
@@ -63,15 +36,12 @@ pub(crate) fn refusal(sentence: &str) -> Vec<u8> {
     bytes
 }
 
-/// What the main loop tells a connection's reader after its hello.
 pub(crate) enum Decision {
-    /// The hello was right: read event frames.
     Accept,
-    /// Refuse with this sentence and close.
     Refuse(String),
 }
 
-/// Reads from the stream while the one hello deadline still has time left.
+/// Reads until one moment, however many reads it takes.
 struct Until<'a> {
     stream: &'a mut TcpStream,
     deadline: Instant,
@@ -89,8 +59,6 @@ impl Read for Until<'_> {
     }
 }
 
-/// Accepts one connection if one is waiting, starts its reader and returns
-/// the writing side.
 pub(crate) fn accept(
     listener: &TcpListener,
     id: u64,
@@ -101,26 +69,23 @@ pub(crate) fn accept(
         Ok(accepted) => accepted,
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return None,
         Err(error) => {
-            eprintln!("ferrux dev: cannot accept a renderer: {error}");
+            say!("cannot accept a renderer: {error}");
             return None;
         }
     };
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_nodelay(true);
     let _ = stream.set_write_timeout(Some(WRITE_PATIENCE));
-    let writer = match stream.try_clone() {
-        Ok(writer) => writer,
-        Err(error) => {
-            eprintln!("ferrux dev: cannot clone the renderer socket: {error}");
-            return None;
-        }
-    };
+    let writer = stream
+        .try_clone()
+        .inspect_err(|error| say!("cannot clone the renderer socket: {error}"))
+        .ok()?;
     let secret = secret.clone();
     let spawned = thread::Builder::new()
         .name(format!("renderer-{id}"))
         .spawn(move || read(id, stream, &secret, &tx));
     if let Err(error) = spawned {
-        eprintln!("ferrux dev: cannot start a renderer reader: {error}");
+        say!("cannot start a renderer reader: {error}");
         return None;
     }
     Some(writer)
@@ -128,51 +93,39 @@ pub(crate) fn accept(
 
 fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
     let deadline = Instant::now() + HELLO_PATIENCE;
-    let greeting = {
-        let mut until = Until {
-            stream: &mut stream,
-            deadline,
-        };
-        hello::read_for(&mut until, secret)
+    let mut until = Until {
+        stream: &mut stream,
+        deadline,
     };
-    let greeting = match greeting {
-        Greeting::Good(contracts) => Proven::Good(contracts),
-        Greeting::Version(found) => Proven::Version(found),
-        Greeting::WrongSecret | Greeting::Malformed => {
-            let _ = tx.send(Message::Net(NetEvent::Closed { id }));
-            return;
-        }
-    };
+    let greeting = hello::read_for(&mut until, secret);
+    if matches!(greeting, Greeting::WrongSecret | Greeting::Malformed) {
+        let _ = tx.send(Message::Net(NetEvent::Closed(id)));
+        return;
+    }
     let (decide, answer) = mpsc::channel();
     if tx
-        .send(Message::Net(NetEvent::Hello {
-            id,
-            greeting,
-            decide,
-        }))
+        .send(Message::Net(NetEvent::Hello(id, greeting, decide)))
         .is_err()
     {
         return;
     }
     let remaining = deadline.saturating_duration_since(Instant::now());
-    let decision = answer.recv_timeout(remaining).ok();
-    match decision {
+    match answer.recv_timeout(remaining).ok() {
         Some(Decision::Accept) => {
             if frame::write(&mut stream, ACCEPT).is_err() {
-                let _ = tx.send(Message::Net(NetEvent::Closed { id }));
+                let _ = tx.send(Message::Net(NetEvent::Closed(id)));
                 return;
             }
         }
         Some(Decision::Refuse(sentence)) => {
             let _ = frame::write(&mut stream, &refusal(&sentence));
             let _ = stream.shutdown(Shutdown::Write);
-            let _ = tx.send(Message::Net(NetEvent::Closed { id }));
-            let drain_deadline = Instant::now() + REFUSAL_DRAIN;
+            let _ = tx.send(Message::Net(NetEvent::Closed(id)));
             let mut drained = [0_u8; 512];
             let mut total = 0_usize;
             let mut until = Until {
                 stream: &mut stream,
-                deadline: drain_deadline,
+                deadline: Instant::now() + REFUSAL_DRAIN,
             };
             while total < DRAIN_LIMIT {
                 match until.read(&mut drained) {
@@ -183,30 +136,26 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
             return;
         }
         None => {
-            let _ = tx.send(Message::Net(NetEvent::Closed { id }));
+            let _ = tx.send(Message::Net(NetEvent::Closed(id)));
             return;
         }
     }
     let _ = stream.set_read_timeout(None);
     loop {
-        match frame::read(&mut stream) {
-            Ok(FrameRead::Frame(bytes)) => {
-                if tx
-                    .send(Message::Net(NetEvent::Event { id, bytes }))
-                    .is_err()
-                {
-                    break;
-                }
-            }
+        let event = match frame::read(&mut stream) {
+            Ok(FrameRead::Frame(bytes)) => NetEvent::Event(id, bytes),
             Ok(FrameRead::TooLong(length)) => {
-                let _ = tx.send(Message::Net(NetEvent::BadFrame { id, length }));
+                let _ = tx.send(Message::Net(NetEvent::BadFrame(id, length)));
                 break;
             }
             Ok(FrameRead::Closed) | Err(_) => break,
+        };
+        if tx.send(Message::Net(event)).is_err() {
+            break;
         }
     }
     drop(stream);
-    let _ = tx.send(Message::Net(NetEvent::Closed { id }));
+    let _ = tx.send(Message::Net(NetEvent::Closed(id)));
 }
 
 #[cfg(test)]

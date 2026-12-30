@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-/// The source files named after the colon of a cargo dep-info file.
 pub(crate) fn parse(text: &str) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     let mut logical = String::new();
@@ -23,21 +22,20 @@ pub(crate) fn parse(text: &str) -> Vec<PathBuf> {
 }
 
 fn rule(line: &str, out: &mut Vec<PathBuf>) {
-    let bytes = line.as_bytes();
-    let mut at = 0;
-    let mut colon = None;
-    while at < bytes.len() {
-        if bytes[at] == b'\\' {
-            at += 2;
-            continue;
+    let mut escaped = false;
+    let Some(colon) = line.char_indices().find_map(|(at, ch)| {
+        if escaped {
+            escaped = false;
+            None
+        } else if ch == '\\' {
+            escaped = true;
+            None
+        } else {
+            (ch == ':').then_some(at)
         }
-        if bytes[at] == b':' {
-            colon = Some(at);
-            break;
-        }
-        at += 1;
-    }
-    let Some(colon) = colon else { return };
+    }) else {
+        return;
+    };
     let mut path = String::new();
     let mut chars = line[colon + 1..].chars();
     while let Some(ch) = chars.next() {
