@@ -37,7 +37,6 @@ TEST = "NotesUITests/ReloadTests/testASaveReloadsTheApp"
 READY = "ready"
 SECONDS = "reload-seconds"
 BUILD_TIME = 600
-INSTALL_TIME = 120
 READY_TIME = 240
 TOOL_START = 180
 TEST_TIME = 600
@@ -309,12 +308,7 @@ def main(name, directory):
             "step build: xcodebuild build-for-testing",
         )
         # Xcode puts the app on the simulator when a test launches it, and this one never does: the tool does.
-        run_bounded(
-            ["xcrun", "simctl", "install", udid, str(DERIVED / "Build/Products/Debug-iphonesimulator/Notes.app")],
-            directory / "install.log",
-            INSTALL_TIME,
-            "step install: putting the notes app on the simulator",
-        )
+        simulator.warm(udid, str(DERIVED / "Build/Products/Debug-iphonesimulator/Notes.app"), APP)
         test = start_test(udid, directory, test_log_path)
         wait_ready(test, directory, test_log_path)
         tool = start_tool(udid, tool_log_path)
