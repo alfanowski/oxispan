@@ -4,9 +4,9 @@ plugins {
 }
 
 android {
-    namespace = "dev.ferrux"
+    namespace = "dev.oxispan"
     compileSdk { version = release(37) }
-    resourcePrefix = "ferrux_"
+    resourcePrefix = "oxispan_"
     defaultConfig {
         minSdk = 26
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

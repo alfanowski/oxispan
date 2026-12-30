@@ -2,15 +2,15 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.compose)
-    id("dev.ferrux.rust")
+    id("dev.oxispan.rust")
 }
 
 android {
-    namespace = "dev.ferrux.theatre"
+    namespace = "dev.oxispan.theatre"
     compileSdk { version = release(37) }
     ndkVersion = libs.versions.ndk.get()
     defaultConfig {
-        applicationId = "dev.ferrux.theatre"
+        applicationId = "dev.oxispan.theatre"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
@@ -26,7 +26,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":ferrux"))
+    implementation(project(":oxispan"))
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.test)
     androidTestImplementation(libs.test.runner)

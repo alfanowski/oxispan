@@ -28,7 +28,7 @@ Formatting a number or a date is native too: each system knows the user's langua
 This is the seating plan of [`examples/theatre`](../../examples/theatre):
 
 ```rust
-ferrux::record! {
+oxispan::record! {
     /// One place to sit.
     pub struct Seat {
         pub name: String,
@@ -36,7 +36,7 @@ ferrux::record! {
     }
 }
 
-ferrux_ffi::component! {
+oxispan_ffi::component! {
     /// A theatre seen from above, to choose a seat.
     pub struct SeatingPlan {
         pub seats: Vec<Seat>,
@@ -46,7 +46,7 @@ ferrux_ffi::component! {
 
     drawn {
         ios: "../ios/App/SeatingPlanView.swift",
-        android: "../android/src/main/kotlin/dev/ferrux/theatre/SeatingPlanView.kt",
+        android: "../android/src/main/kotlin/dev/oxispan/theatre/SeatingPlanView.kt",
     }
 
     /// Each seat: its name, and whether it is free. A free one can be chosen.
@@ -97,17 +97,17 @@ growing on one system alone, and the third does the rest when each system is bui
 
 The last one is there because C and JNI do not notice that a function has got other parameters. So
 each contract has a **fingerprint**: a hash of its names, its types and their order, without the
-comments. The library exports its own, `ferrux_contract_SeatingPlan`, the bindings hold the one they
+comments. The library exports its own, `oxispan_contract_SeatingPlan`, the bindings hold the one they
 were written from, and the renderer compares the two before it uses anything of the component.
 
 ## A component of your own
 
 1. **Declare it**, as above, and write the geometry as `const fn`s of the same names.
 
-2. **Write the bindings.** Add a binary that calls `ferrux_bindings`, as
+2. **Write the bindings.** Add a binary that calls `oxispan_bindings`, as
    [`bindings.rs`](../../examples/theatre/src/bin/bindings.rs) does, and run it. It writes a C
    header, a Swift file and a Kotlin file. Keep them in the repository, and have Xcode and Gradle
-   run the binary before they compile. In Gradle the `dev.ferrux.rust` plugin does it, when
+   run the binary before they compile. In Gradle the `dev.oxispan.rust` plugin does it, when
    `rust { bindings = "bindings" }` names the binary. With `--check` the binary only says whether
    the files are up to date.
 
@@ -124,13 +124,13 @@ were written from, and the renderer compares the two before it uses anything of 
    app needs, so one that is missing does not compile.
 
    ```swift
-   @main final class TheatreApp: FerruxApp {
+   @main final class TheatreApp: OxispanApp {
        override var drawings: [any Drawing.Type] { Drawings.all }
    }
    ```
 
    ```kotlin
-   class MainActivity : FerruxActivity() {
+   class MainActivity : OxispanActivity() {
        override val drawings get() = Drawings.all
    }
    ```
@@ -162,7 +162,7 @@ Custom "Seats" SeatingPlan [[["A1", yes], ["A2", yes], … 40 in all], 8, []]
 ## Geometry
 
 Native code calls Rust, on its own frame clock. Rust never pushes frames. Each function becomes a
-C function, `ferrux_SeatingPlan_place`, with a typed one in front of it in Swift and in Kotlin.
+C function, `oxispan_SeatingPlan_place`, with a typed one in front of it in Swift and in Kotlin.
 
 A geometry function is a **`const fn`**, and the compiler refuses any other. So nobody has to
 promise that it is pure: a `const fn` cannot allocate, lock, do I/O or read a clock. It can still
@@ -197,8 +197,8 @@ A component that reaches a screen reader as a picture is not finished.
 
 ## In the framework or in the app?
 
-Nothing that draws belongs to Ferrux: every pixel, touch and movement comes from a component
+Nothing that draws belongs to Oxispan: every pixel, touch and movement comes from a component
 whose look and behaviour Apple or Google decided
-([decision 10](../decisions/0010-ferrux-draws-nothing.md)). What an app needs and no system
+([decision 10](../decisions/0010-oxispan-draws-nothing.md)). What an app needs and no system
 has, such as a chart or a gauge, is a custom component of that app. The contract is the same:
 the chart and the seating plan of the example use nothing that an app cannot use.

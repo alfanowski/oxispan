@@ -1,14 +1,14 @@
 //! Components of the app's own: Rust thinks, native draws.
 //!
-//! `ferrux_ffi::component!` declares one. What it declares is described here
+//! `oxispan_ffi::component!` declares one. What it declares is described here
 //! as plain data, from which the Swift protocol and the Kotlin interface are
 //! written.
 
-pub use ferrux_protocol::Value;
+pub use oxispan_protocol::Value;
 
 /// A component drawn by native code of its own. The type is what it shows.
 ///
-/// Do not implement it by hand: `ferrux_ffi::component!` does, and makes sure
+/// Do not implement it by hand: `oxispan_ffi::component!` does, and makes sure
 /// that both systems draw it.
 pub trait Component: Datum + Clone + PartialEq + 'static {
     /// What it reports.
@@ -260,7 +260,7 @@ pub enum Passed {
 /// Declares a `struct` that a component can hold, or hold many of.
 ///
 /// ```
-/// ferrux::record! {
+/// oxispan::record! {
 ///     /// One place to sit.
 ///     #[derive(Debug)]
 ///     pub struct Seat {

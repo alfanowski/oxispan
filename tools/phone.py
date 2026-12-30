@@ -11,12 +11,12 @@ import uuid
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-APP = "dev.ferrux.notes"
+APP = "dev.oxispan.notes"
 DRAFT = "Half a thought"
 SHEET = "New note"
 LIST = "Shopping list"
 PATIENCE = 60
-WINDOW = f"/data/local/tmp/ferrux-{uuid.uuid4()}.xml"
+WINDOW = f"/data/local/tmp/oxispan-{uuid.uuid4()}.xml"
 
 
 class Phone:

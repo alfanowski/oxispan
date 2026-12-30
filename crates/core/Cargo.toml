@@ -1,6 +1,6 @@
 [package]
-name = "ferrux-core"
-description = "Fine-grained reactive state for Ferrux."
+name = "oxispan-core"
+description = "Fine-grained reactive state for Oxispan."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

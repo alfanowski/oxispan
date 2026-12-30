@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use ferrux_core::Signal;
+use oxispan_core::Signal;
 
 /// A property that is either fixed or computed again when the state it reads
 /// changes.

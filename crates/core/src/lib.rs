@@ -1,4 +1,4 @@
-//! Fine-grained reactive state for Ferrux.
+//! Fine-grained reactive state for Oxispan.
 //!
 //! A [`Signal`] holds a value; an [`Effect`] runs a closure again whenever a
 //! signal it read has changed. Nothing runs at the moment of a change: effects
@@ -6,7 +6,7 @@
 //! together, and a half-updated state is never observed.
 //!
 //! ```
-//! use ferrux_core::{Effect, Signal, flush};
+//! use oxispan_core::{Effect, Signal, flush};
 //!
 //! let name = Signal::new("Ada");
 //! let seen = Signal::new(String::new());

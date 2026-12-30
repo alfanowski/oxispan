@@ -1,6 +1,6 @@
 # Decision records
 
-Why Ferrux is the way it is. A record is not edited once accepted: a new one replaces it,
+Why Oxispan is the way it is. A record is not edited once accepted: a new one replaces it,
 and says so.
 
 | | Decision | Status |
@@ -14,7 +14,7 @@ and says so.
 | [7](0007-every-native-component.md) | Every native component | Accepted, replaces the admission rule of 1 |
 | [8](0008-asking-the-system.md) | Ask the system for something | Accepted |
 | [9](0009-one-declaration.md) | One declaration, by a macro and a generator | Accepted, its chart clause replaced by 10 |
-| [10](0010-ferrux-draws-nothing.md) | Ferrux draws nothing | Accepted, replaces the chart clause of 9 |
+| [10](0010-oxispan-draws-nothing.md) | Oxispan draws nothing | Accepted, replaces the chart clause of 9 |
 
 A record has four parts: the context, the decision, what it costs, and what would make us
 change our mind. The last one is not optional.

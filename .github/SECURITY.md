@@ -1,9 +1,9 @@
 # Security
 
-Ferrux is not ready for production, and no version is supported yet. A hole in it is still
+Oxispan is not ready for production, and no version is supported yet. A hole in it is still
 worth knowing about now.
 
-**Do not open a public issue.** [Report it privately](https://github.com/alfanowski/ferrux/security/advisories/new):
+**Do not open a public issue.** [Report it privately](https://github.com/alfanowski/oxispan/security/advisories/new):
 only the maintainer sees it.
 
 ## What matters most

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ferrux_ffi::loader::{
+use oxispan_ffi::loader::{
     BATCH, CONTRACT, CONTRACT_VALUE, EVENT, LOAD_FAILED, NO_SAVE, READY, SAVE, SAVED, START,
     read_message, write_message,
 };

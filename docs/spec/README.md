@@ -1,6 +1,6 @@
 # Specification
 
-What Ferrux is, precise enough to write a renderer from.
+What Oxispan is, precise enough to write a renderer from.
 
 | Document | Answers |
 | --- | --- |

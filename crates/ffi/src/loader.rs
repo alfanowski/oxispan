@@ -1,4 +1,4 @@
-//! The child process that loads an app's library for `ferrux dev`.
+//! The child process that loads an app's library for `oxispan dev`.
 //!
 //! The tool starts itself again with a hidden argument; that child calls
 //! [`run`], which duplicates the original standard input and output for the
@@ -178,14 +178,14 @@ impl Symbols {
         }
         let result = (|| {
             // SAFETY: the library is open and each call names an exported symbol.
-            let start: Start = unsafe { std::mem::transmute(symbol(library, "ferrux_start")?) };
+            let start: Start = unsafe { std::mem::transmute(symbol(library, "oxispan_start")?) };
             // SAFETY: as above.
             let dispatch: Dispatch =
-                unsafe { std::mem::transmute(symbol(library, "ferrux_dispatch")?) };
+                unsafe { std::mem::transmute(symbol(library, "oxispan_dispatch")?) };
             // SAFETY: as above.
-            let save: Save = unsafe { std::mem::transmute(symbol(library, "ferrux_save")?) };
+            let save: Save = unsafe { std::mem::transmute(symbol(library, "oxispan_save")?) };
             // SAFETY: as above.
-            let stop: Stop = unsafe { std::mem::transmute(symbol(library, "ferrux_stop")?) };
+            let stop: Stop = unsafe { std::mem::transmute(symbol(library, "oxispan_stop")?) };
             Ok(Self {
                 library,
                 start,
@@ -209,7 +209,7 @@ impl Symbols {
         {
             return None;
         }
-        let pointer = symbol(self.library, &format!("ferrux_contract_{name}")).ok()?;
+        let pointer = symbol(self.library, &format!("oxispan_contract_{name}")).ok()?;
         // SAFETY: component! exports this symbol with this signature.
         let fingerprint: Contract = unsafe { std::mem::transmute(pointer) };
         // SAFETY: the symbol comes from the app's component! declaration.

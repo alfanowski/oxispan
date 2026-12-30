@@ -74,7 +74,7 @@ mod tests {
 
     fn scratch(name: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("ferrux-dev-watch-{}-{name}", std::process::id()));
+            std::env::temp_dir().join(format!("oxispan-dev-watch-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("a scratch directory");
         dir.join("file.rs")

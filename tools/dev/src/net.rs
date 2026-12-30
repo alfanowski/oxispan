@@ -222,7 +222,7 @@ mod tests {
         assert_eq!(&written, accepted);
         let refused = vectors.get("refuse").expect("a refusal vector");
         let mut written = Vec::new();
-        frame::write(&mut written, &refusal("ferrux dev: refused")).expect("writes the refusal");
+        frame::write(&mut written, &refusal("oxispan dev: refused")).expect("writes the refusal");
         assert_eq!(&written, refused);
     }
 
@@ -235,7 +235,7 @@ mod tests {
         let mut client = TcpStream::connect(address).expect("connects");
         let mut writer = super::accept(&listener, 1, &secret, tx).expect("accepted");
         let mut hello = [7_u8; LEN].to_vec();
-        hello.push(ferrux_protocol::WIRE_VERSION);
+        hello.push(oxispan_protocol::WIRE_VERSION);
         hello.extend_from_slice(&0_u16.to_le_bytes());
         client.write_all(&hello).expect("writes the hello");
         let Message::Net(NetEvent::Hello(id, Greeting::Good(contracts), decide)) =
@@ -291,7 +291,7 @@ mod tests {
         let mut client = TcpStream::connect(address).expect("connects");
         let mut writer = super::accept(&listener, 2, &secret, tx).expect("accepted");
         let mut hello = [7_u8; LEN].to_vec();
-        hello.push(ferrux_protocol::WIRE_VERSION + 1);
+        hello.push(oxispan_protocol::WIRE_VERSION + 1);
         hello.extend_from_slice(&0_u16.to_le_bytes());
         client.write_all(&hello).expect("writes the hello");
         let Message::Net(NetEvent::Hello(id, Greeting::Version(_), decide)) =
@@ -316,7 +316,7 @@ mod tests {
             ),
             "the reader wrote the refusal itself"
         );
-        frame::write(&mut writer, &refusal("ferrux dev: refused")).expect("writes the refusal");
+        frame::write(&mut writer, &refusal("oxispan dev: refused")).expect("writes the refusal");
         writer
             .shutdown(std::net::Shutdown::Write)
             .expect("shuts down writing");
@@ -327,7 +327,7 @@ mod tests {
         let length = u32::from_le_bytes(length) as usize;
         let mut bytes = vec![0_u8; length];
         client.read_exact(&mut bytes).expect("reads the refusal");
-        assert_eq!(bytes, refusal("ferrux dev: refused"));
+        assert_eq!(bytes, refusal("oxispan dev: refused"));
         drop(writer);
     }
 
@@ -340,7 +340,7 @@ mod tests {
         let mut client = TcpStream::connect(address).expect("connects");
         let mut writer = super::accept(&listener, 4, &secret, tx).expect("accepted");
         let mut hello = [7_u8; LEN].to_vec();
-        hello.push(ferrux_protocol::WIRE_VERSION);
+        hello.push(oxispan_protocol::WIRE_VERSION);
         hello.extend_from_slice(&0_u16.to_le_bytes());
         client.write_all(&hello).expect("writes the hello");
         let Message::Net(NetEvent::Hello(id, Greeting::Good(_), decide)) =
@@ -354,7 +354,7 @@ mod tests {
             rx.try_recv().is_err(),
             "the reader answered before the main loop did"
         );
-        super::refuse(&mut writer, &decide, "ferrux dev: refused late");
+        super::refuse(&mut writer, &decide, "oxispan dev: refused late");
         client
             .set_read_timeout(Some(Duration::from_secs(2)))
             .expect("a read timeout");
@@ -365,7 +365,7 @@ mod tests {
         let length = u32::from_le_bytes(length) as usize;
         let mut bytes = vec![0_u8; length];
         client.read_exact(&mut bytes).expect("reads the refusal");
-        assert_eq!(bytes, refusal("ferrux dev: refused late"));
+        assert_eq!(bytes, refusal("oxispan dev: refused late"));
         drop(writer);
         drop(client);
     }

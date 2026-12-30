@@ -8,7 +8,7 @@ use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt;
 use std::time::{Duration, Instant};
 
-use ferrux_protocol::{Event, Kind, WIRE_VERSION};
+use oxispan_protocol::{Event, Kind, WIRE_VERSION};
 
 use common::{
     Client, FRAME_LIMIT, Screen, Tool, WAIT, Workspace, half_is_there, has_page, kill_pid,
@@ -62,7 +62,7 @@ fn wait_reload(tool: &mut Tool, screen: &mut Screen, title: &str) {
 }
 
 #[test]
-#[ignore = "builds notes in a temporary workspace; run with cargo test -p ferrux-dev -- --ignored"]
+#[ignore = "builds notes in a temporary workspace; run with cargo test -p oxispan-dev -- --ignored"]
 fn the_computer_side_reloads_a_running_app() {
     let mut tool = Tool::launch("loop");
     let (port, secret) = (tool.port, tool.secret.clone());
@@ -101,7 +101,7 @@ fn the_computer_side_reloads_a_running_app() {
 
     let broken = format!("{titled}\nfn broken( {{\n");
     tool.work.write(path, &broken);
-    tool.logs.wait_for("ferrux dev: change noticed", WAIT);
+    tool.logs.wait_for("oxispan dev: change noticed", WAIT);
     tool.logs.wait_for("build failed", WAIT);
     assert!(
         tool.logs
@@ -196,7 +196,7 @@ fn the_real_contracts_of_theatre_are_asked_before_a_core_starts() {
 
     let mut wrong = Client::connect(tool.port);
     let bad: Vec<(&str, u64)> = vec![(refs[0].0, refs[0].1 ^ 1), (refs[1].0, refs[1].1)];
-    wrong.send_hello(&tool.secret, ferrux_protocol::WIRE_VERSION, &bad);
+    wrong.send_hello(&tool.secret, oxispan_protocol::WIRE_VERSION, &bad);
     let sentence = refusal(&mut wrong, Duration::from_secs(5));
     assert!(sentence.contains("SeatingPlan"), "{sentence}");
     assert!(
@@ -219,7 +219,7 @@ fn an_app_that_prints_does_not_enter_the_frame_stream() {
         let source = work.read(path);
         let with_print = source.replace(
             "pub fn launch() -> App {\n",
-            "pub fn launch() -> App {\n    println!(\"ferrux-dev-print-marker\");\n",
+            "pub fn launch() -> App {\n    println!(\"oxispan-dev-print-marker\");\n",
         );
         assert_ne!(with_print, source);
         work.write(path, &with_print);
@@ -229,8 +229,8 @@ fn an_app_that_prints_does_not_enter_the_frame_stream() {
     screen.wait_notes();
     let line = tool
         .logs
-        .wait_for("ferrux-dev-print-marker", Duration::from_secs(5));
-    assert!(line.text.contains("ferrux-dev-print-marker"));
+        .wait_for("oxispan-dev-print-marker", Duration::from_secs(5));
+    assert!(line.text.contains("oxispan-dev-print-marker"));
 }
 
 #[test]
@@ -286,7 +286,7 @@ fn a_library_that_does_not_load_leaves_the_old_app_running() {
     screen.wait_notes();
     let path = "examples/notes/src/lib.rs";
     let original = tool.work.read(path);
-    let broken = original.replace("ferrux_ffi::export!(launch);\n", "");
+    let broken = original.replace("oxispan_ffi::export!(launch);\n", "");
     assert_ne!(broken, original);
     tool.work.write(path, &broken);
     let failed = tool.logs.wait_for("the new library did not load", WAIT);
@@ -311,7 +311,7 @@ fn a_library_that_does_not_load_leaves_the_old_app_running() {
 
 const STUCK: &str = r#"use std::time::Duration;
 
-use ferrux::{App, Signal, action, kept, page, stack};
+use oxispan::{App, Signal, action, kept, page, stack};
 
 fn launch() -> App {
     App::launch(|| {
@@ -342,7 +342,7 @@ fn launch() -> App {
     })
 }
 
-ferrux_ffi::export!(launch);
+oxispan_ffi::export!(launch);
 "#;
 
 #[test]
@@ -416,7 +416,7 @@ fn a_build_that_is_already_old_is_not_shown() {
     );
     assert_ne!(endless, original);
     tool.work.write(path, &endless);
-    tool.logs.wait_for("ferrux dev: change noticed", WAIT);
+    tool.logs.wait_for("oxispan dev: change noticed", WAIT);
     let deadline = Instant::now() + Duration::from_secs(30);
     while !done.exists() {
         assert!(
@@ -435,7 +435,7 @@ fn a_build_that_is_already_old_is_not_shown() {
     assert!(screen.tree.find(Kind::Page, "Notes").is_none());
 }
 
-const BIG: &str = r#"use ferrux::{App, Signal, action, page, section, stack};
+const BIG: &str = r#"use oxispan::{App, Signal, action, page, section, stack};
 
 const MARK: &str = "One";
 
@@ -468,7 +468,7 @@ fn launch() -> App {
     })
 }
 
-ferrux_ffi::export!(launch);
+oxispan_ffi::export!(launch);
 "#;
 
 #[test]
@@ -493,8 +493,8 @@ fn a_late_renderer_is_disconnected_and_the_tool_keeps_noticing_saves() {
     let original = tool.work.read(path);
     let next = original.replace("const MARK: &str = \"One\";", "const MARK: &str = \"Two\";");
     tool.work.write(path, &next);
-    tool.logs.wait_for("ferrux dev: change noticed", WAIT);
-    tool.logs.wait_for("ferrux dev: built in ", WAIT);
+    tool.logs.wait_for("oxispan dev: change noticed", WAIT);
+    tool.logs.wait_for("oxispan dev: built in ", WAIT);
 
     let mut fresh = tool.connect();
     fresh.wait_for("the new library", WAIT, |tree| has_page(tree, "Two 0"));
@@ -522,7 +522,7 @@ fn a_core_that_does_not_read_its_input_does_not_stop_the_tool() {
     let changed = original.replace("page(\"Notes\")", "page(\"Recovered\")");
     assert_ne!(changed, original);
     tool.work.write(path, &changed);
-    tool.logs.wait_for("ferrux dev: change noticed", WAIT);
+    tool.logs.wait_for("oxispan dev: change noticed", WAIT);
     tool.wait_ready(WAIT);
     screen.wait_for("the recovered title", Duration::from_secs(10), |tree| {
         has_page(tree, "Recovered")

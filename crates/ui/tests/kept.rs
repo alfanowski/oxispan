@@ -8,14 +8,14 @@ use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use ferrux::__kept::{Kept, Shape};
-use ferrux::{App, Batch, Effect, Event, Runtime, Signal, action, kept, page, stack};
-use ferrux_core::flush;
-use ferrux_protocol::{Color, Coordinate, Date, DateTime, Kind, Moment, Op, Time};
+use oxispan::__kept::{Kept, Shape};
+use oxispan::{App, Batch, Effect, Event, Runtime, Signal, action, kept, page, stack};
+use oxispan_core::flush;
+use oxispan_protocol::{Color, Coordinate, Date, DateTime, Kind, Moment, Op, Time};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     enum Mode {
         Off,
@@ -25,7 +25,7 @@ ferrux::kept! {
         Nested(u8, Option<String>),
     }
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     enum Tree {
         Leaf(u8),
@@ -35,47 +35,47 @@ ferrux::kept! {
         },
     }
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct OldName {
         x: u32,
     }
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct NewName {
         x: u32,
     }
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct Meters(u32);
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct Other(u32);
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     enum Only {
         One(u32),
     }
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     enum Only2 {
         One(u32),
     }
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct Noisy(u32);
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct Reentrant(u8);
 }
-ferrux::kept! {
+oxispan::kept! {
     #[derive(Clone, Debug, PartialEq)]
     struct Closing(u8);
 }
@@ -98,7 +98,7 @@ impl Drop for Reentrant {
                 let handle = kept("x", Reentrant(1));
                 TAKEN.with_borrow_mut(|slot| *slot = Some(handle));
             }
-            1 => ferrux::forget("other"),
+            1 => oxispan::forget("other"),
             _ => {}
         }
     }
@@ -119,7 +119,7 @@ impl Drop for Closing {
 mod outer {
     use super::inner;
 
-    ferrux::kept! {
+    oxispan::kept! {
         #[derive(Clone, Debug, PartialEq)]
         pub struct Node {
             pub child: inner::Node,
@@ -128,7 +128,7 @@ mod outer {
 }
 
 mod inner {
-    ferrux::kept! {
+    oxispan::kept! {
         #[derive(Clone, Debug, PartialEq)]
         pub struct Node {
             pub x: u8,
@@ -139,7 +139,7 @@ mod inner {
 mod outer_changed {
     use super::inner_changed;
 
-    ferrux::kept! {
+    oxispan::kept! {
         #[derive(Clone, Debug, PartialEq)]
         pub struct Node {
             pub child: inner_changed::Node,
@@ -148,7 +148,7 @@ mod outer_changed {
 }
 
 mod inner_changed {
-    ferrux::kept! {
+    oxispan::kept! {
         #[derive(Clone, Debug, PartialEq)]
         pub struct Node {
             pub x: i8,
@@ -159,7 +159,7 @@ mod inner_changed {
 macro_rules! kmod {
     ($name:ident $($decl:tt)*) => {
         mod $name {
-            ferrux::kept! { $($decl)* }
+            oxispan::kept! { $($decl)* }
         }
     };
 }
@@ -171,7 +171,7 @@ macro_rules! pair {
     };
 }
 
-fn root() -> ferrux::Stack {
+fn root() -> oxispan::Stack {
     stack(page("K"), &Signal::new(Vec::<()>::new()), |()| page(""))
 }
 
@@ -346,12 +346,12 @@ fn every_shape_token_changes_the_shape() {
     pair!(nt1 nt2 [pub enum E { V { a: u8 } }] [pub enum E { V { a: bool } }]);
     pair!(tf1 tf2 [pub enum E { V(u8) }] [pub enum E { V(bool) }]);
     pair!(eo1 eo2 [pub enum E { A, B }] [pub enum E { B, A }]);
-    ferrux::kept! {
+    oxispan::kept! {
         struct A {
             a: u32,
         }
     }
-    ferrux::kept! {
+    oxispan::kept! {
         struct B {
             a: u32,
         }
@@ -424,13 +424,13 @@ fn a_recursive_shape_follows_types_not_names() {
 }
 
 mod to_the_outer {
-    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct A { b: B } }
-    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct B { next: Vec<A> } }
+    oxispan::kept! { #[derive(Clone, PartialEq)] pub struct A { b: B } }
+    oxispan::kept! { #[derive(Clone, PartialEq)] pub struct B { next: Vec<A> } }
 }
 
 mod to_itself {
-    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct A { b: B } }
-    ferrux::kept! { #[derive(Clone, PartialEq)] pub struct B { next: Vec<B> } }
+    oxispan::kept! { #[derive(Clone, PartialEq)] pub struct A { b: B } }
+    oxispan::kept! { #[derive(Clone, PartialEq)] pub struct B { next: Vec<B> } }
 }
 
 #[test]
@@ -570,7 +570,7 @@ fn kept_before_the_app_is_refused_at_launch() {
         app(|| {});
     });
     assert!(message.contains("builder"), "{message}");
-    ferrux::forget("early");
+    oxispan::forget("early");
     app(|| {
         assert_eq!(kept("early", 0_u8).get(), 0);
     });
@@ -582,7 +582,7 @@ fn forgetting_drops_outside_the_borrow() {
         kept("noisy", Noisy(1));
         kept("noise-other", 0_u8);
     });
-    ferrux::forget("noisy");
+    oxispan::forget("noisy");
     assert_eq!(kept("noise-other", 0_u8).get(), 1);
 }
 
@@ -684,7 +684,7 @@ fn saving_does_not_follow_signals() {
     drop(app);
 }
 
-fn action_id(batch: &Batch) -> ferrux_protocol::NodeId {
+fn action_id(batch: &Batch) -> oxispan_protocol::NodeId {
     batch
         .ops
         .iter()

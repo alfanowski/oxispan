@@ -7,10 +7,10 @@
 //! cargo run -p notes
 //! ```
 
-use ferrux::App;
-use ferrux_headless::Headless;
-use ferrux_protocol::{Event, Kind};
 use notes::Note;
+use oxispan::App;
+use oxispan_headless::Headless;
+use oxispan_protocol::{Event, Kind};
 
 fn main() {
     let (state, mut app) = notes::open_from(&[]);

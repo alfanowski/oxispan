@@ -10,7 +10,7 @@ mod violation;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ferrux_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
+use oxispan_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
 
 pub use violation::Violation;
 

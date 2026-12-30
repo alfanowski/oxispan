@@ -2,7 +2,7 @@
 
 use std::any::TypeId;
 
-use ferrux_protocol::{Color, Coordinate, Date, DateTime, Moment, Time};
+use oxispan_protocol::{Color, Coordinate, Date, DateTime, Moment, Time};
 
 use crate::fingerprint::Hash;
 

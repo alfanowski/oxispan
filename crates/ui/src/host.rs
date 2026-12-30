@@ -4,8 +4,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
+use oxispan_core::{Effect, Signal, untracked};
+use oxispan_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
 
 use crate::dynamic::Dynamic;
 

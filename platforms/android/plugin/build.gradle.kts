@@ -10,7 +10,7 @@ dependencies {
 
 gradlePlugin {
     plugins.register("rust") {
-        id = "dev.ferrux.rust"
-        implementationClass = "dev.ferrux.gradle.RustPlugin"
+        id = "dev.oxispan.rust"
+        implementationClass = "dev.oxispan.gradle.RustPlugin"
     }
 }

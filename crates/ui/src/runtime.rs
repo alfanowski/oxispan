@@ -8,8 +8,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
-use ferrux_core::flush;
-use ferrux_protocol::{Batch, Event};
+use oxispan_core::flush;
+use oxispan_protocol::{Batch, Event};
 
 use crate::App;
 
@@ -97,7 +97,7 @@ impl Runtime {
         let (outbox, inbox) = channel();
         let results = outbox.clone();
         let spawned = thread::Builder::new()
-            .name("ferrux".into())
+            .name("oxispan".into())
             .spawn(move || {
                 if let Some(bytes) = bytes {
                     crate::store::restore_next(bytes);
@@ -150,7 +150,7 @@ impl Runtime {
         match bytes.recv_timeout(patience) {
             Ok(answer) => answer,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                eprintln!("ferrux: the core did not answer a save within {patience:?}");
+                eprintln!("oxispan: the core did not answer a save within {patience:?}");
                 None
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
@@ -214,7 +214,7 @@ fn take_waiting(number: u64) -> Option<Continuation> {
 /// thread, where signals can be changed.
 ///
 /// ```no_run
-/// use ferrux::{Load, Signal, spawn};
+/// use oxispan::{Load, Signal, spawn};
 ///
 /// fn load(names: &Signal<Load<Vec<String>>>) {
 ///     let names = names.clone();
@@ -257,7 +257,7 @@ pub fn spawn<T: Send + 'static>(
         (local.outbox.clone(), number)
     });
     thread::Builder::new()
-        .name("ferrux work".into())
+        .name("oxispan work".into())
         .spawn(
             move || match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
                 Ok(result) => {
@@ -276,7 +276,7 @@ pub fn spawn<T: Send + 'static>(
 mod tests {
     use std::time::Duration;
 
-    use ferrux_protocol::Kind;
+    use oxispan_protocol::Kind;
 
     use super::*;
     use crate::{Signal, action, kept, page, stack};
@@ -320,7 +320,7 @@ mod tests {
             });
         });
         let initial = shown.recv_timeout(PATIENCE).expect("the first turn");
-        let mut screen = ferrux_headless::Headless::new();
+        let mut screen = oxispan_headless::Headless::new();
         screen.apply(&initial).expect("a valid batch");
         let a = screen.find(Kind::Action, "A").expect("A");
         let b = screen.find(Kind::Action, "B").expect("B");

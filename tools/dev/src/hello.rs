@@ -2,7 +2,7 @@
 
 use std::io::Read;
 
-use ferrux_protocol::WIRE_VERSION;
+use oxispan_protocol::WIRE_VERSION;
 
 use crate::secret::{LEN as SECRET_LEN, Secret};
 
@@ -72,7 +72,7 @@ pub(crate) fn read_for(input: &mut impl Read, expected: &Secret) -> Greeting {
 mod tests {
     use std::io::Cursor;
 
-    use ferrux_protocol::WIRE_VERSION;
+    use oxispan_protocol::WIRE_VERSION;
 
     use super::{Greeting, MAX_NAME, read_for};
     use crate::secret::{LEN, Secret};

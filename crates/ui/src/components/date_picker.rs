@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::Signal;
-use ferrux_protocol::{Date, Event, Kind, Moment, Prop, PropKey, Time};
+use oxispan_core::Signal;
+use oxispan_protocol::{Date, Event, Kind, Moment, Prop, PropKey, Time};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};

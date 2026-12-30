@@ -4,15 +4,15 @@
 //! cargo run -p theatre
 //! ```
 
-use ferrux::custom::Value;
-use ferrux_headless::Headless;
-use ferrux_protocol::{Event, Kind};
+use oxispan::custom::Value;
+use oxispan_headless::Headless;
+use oxispan_protocol::{Event, Kind};
 use theatre::State;
 
 fn main() {
     let mut app = theatre::app(&State::new());
     let mut screen = Headless::new();
-    let mut show = |app: &mut ferrux::App, what: &str| {
+    let mut show = |app: &mut oxispan::App, what: &str| {
         let batch = app.turn().expect("something changed");
         screen
             .apply(&batch)
