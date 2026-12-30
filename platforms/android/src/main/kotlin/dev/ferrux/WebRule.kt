@@ -20,7 +20,8 @@ internal sealed interface WebEffect {
 /**
  * The parts of an address a navigation is matched on, already parsed by the system. It compares
  * the same page across callbacks that spell the URL slightly differently (a missing trailing slash,
- * a host's case) without parsing anything. [address] is the exact string the WebView is asked to
+ * a host's case) without parsing anything. [path] and [query] keep their escapes: decoded, `/a%2Fb`
+ * and `/a/b` would be one page. [address] is the exact string the WebView is asked to
  * load again; it is never used for matching.
  */
 internal data class WebPage(
@@ -102,21 +103,8 @@ internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
     }
 }
 
-/** The outcome of a page finish. Only a readable, matched page settles onto the screen with an owner. */
-internal sealed interface WebFinish {
-    /** No pending navigation matched this finish. */
-    data object Stale : WebFinish
-
-    /** The navigation ended without a readable address: nothing joined, nothing reported. */
-    data object Unreadable : WebFinish
-
-    /** The navigation ended on a readable page. [own] says whether it was the app's address load. */
-    data class Ended(val own: Boolean) : WebFinish
-}
-
-/** The address a finish reports to the app, if any: unreadable finishes never invent one. */
-internal fun WebFinish.navigated(url: String?, reported: String?): String? =
-    if (this is WebFinish.Ended && !own) url?.takeIf { it != reported } else null
+/** A navigation that ended on the screen. [navigated] is the address the app has to hear about, if any. */
+internal data class WebFinish(val navigated: String?)
 
 /**
  * The navigation state of one `Web`: one pending main-frame navigation, whose navigation it is and
@@ -156,6 +144,9 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     private var safe: WebPage? = null
     private var address: WebPage? = null
     private var retryTarget: Load? = null
+
+    /** The last address the app gave or heard about. */
+    private var reported: String? = null
     private var paused = false
     private var detached = false
 
@@ -173,17 +164,14 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         shown = null
         safe = null
         retryTarget = null
+        reported = null
         val valid = page?.takeIf { WebNavigation.isWebAddress(it.scheme, it.host) }
         address = valid
         rule.setAddress(valid?.host)
     }
 
-    /**
-     * The app asked the WebView to load [page]. An address load starts one pending own navigation;
-     * a reload of another page leaves through the same judgment as any other load.
-     */
-    fun start(page: WebPage, own: Boolean): WebEffect =
-        issue(Load(page, if (own) Source.Own else Source.Page))
+    /** Loads the app's address, the one navigation that is its own; none without a web address. */
+    fun start(): WebEffect = address?.let { issue(Load(it, Source.Own)) } ?: WebEffect.None
 
     /**
      * The one way a load leaves this machine. A load that is not the app's own is judged with the
@@ -323,41 +311,53 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     }
 
     /**
-     * `onPageFinished`: ends the pending navigation for its page. An unreadable finish joins
-     * nothing and reports nothing; a readable finish shows the page and, when it was a known GET,
-     * becomes the page a later fallback may load again.
+     * `onPageFinished`: ends the pending navigation for its page, or answers null when it was not
+     * the one that ended. An unreadable finish joins nothing and reports nothing; a readable finish
+     * shows the page and, when it was a known GET, becomes the page a later fallback may load again.
      */
-    fun finished(page: WebPage?): WebFinish {
-        if (paused || detached) return WebFinish.Stale
-        val current = pending ?: return WebFinish.Stale
-        if (page != null && !current.page.same(page)) return WebFinish.Stale
+    fun finished(page: WebPage?): WebFinish? {
+        if (paused || detached) return null
+        val current = pending ?: return null
+        if (page != null && !current.page.same(page)) return null
         pending = null
-        if (page == null) return WebFinish.Unreadable
+        if (page == null) return WebFinish(null)
         if (current.own && current.redirects) rule.join(current.page)
         shown = current.page
         if (current.repeats) safe = current.page
         retryTarget = null
-        return WebFinish.Ended(current.own)
+        val news = page.address.takeIf { !current.own && it != reported }
+        reported = page.address
+        return WebFinish(news)
     }
 
     /**
-     * A main-frame load error, matched against the pending navigation: a readable page other than
-     * the pending one is stale and changes nothing. With nothing pending, an error inside is shown
-     * and proves nothing about the method, so retry uses [fallback]. Returns whether it was accepted.
+     * A load error, matched against the pending navigation: any other page is stale and changes
+     * nothing. With nothing pending, an error inside is shown and proves nothing about the method,
+     * so retry uses [fallback]. Returns whether it was accepted.
+     *
+     * A certificate error does not say which frame it is about ([frameKnown] is false): with nothing
+     * pending it counts only for the page on the screen, never for one of its images.
      */
-    fun failed(page: WebPage?): Boolean {
+    fun failed(page: WebPage, frameKnown: Boolean = true): Boolean {
         if (paused || detached) return false
         val current = pending
-        if (page != null) {
-            if (current != null) {
-                if (!current.page.same(page)) return false
-            } else if (rule.decide(page.scheme, page.host, WebFrame.Main, isLink = false) != WebDecision.Allow) {
-                return false
-            }
-        }
+        val expected = current?.page ?: if (frameKnown) null else shown ?: return false
+        val accepted = expected?.same(page)
+            ?: (rule.decide(page.scheme, page.host, WebFrame.Main, isLink = false) == WebDecision.Allow)
+        if (!accepted) return false
         pending = null
         retryTarget = current?.again() ?: fallback()
         return true
+    }
+
+    /**
+     * The process that drew the page ended, on the screen or away from it. Nothing loads by itself
+     * any more: what was loading or held waits for [retry].
+     */
+    fun lost() {
+        retryTarget = pending?.again() ?: held ?: retryTarget ?: fallback()
+        pending = null
+        held = null
     }
 
     /** Left the screen: stop loading and keep what may be asked again for the return. */

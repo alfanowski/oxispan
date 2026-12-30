@@ -23,13 +23,18 @@ class WebNavigationRuleTest {
     private fun follow(nav: WebNavigation, url: String): WebDecision =
         nav.request(page(url), WebFrame.Main, hasGesture = true, isRedirect = false)
 
-    /** The app's own address load finishes showing [url]. */
+    /** The app gives [url] as its address, and the machine loads it. */
+    private fun open(nav: WebNavigation, url: String): WebEffect {
+        nav.setAddress(page(url))
+        return nav.start()
+    }
+
+    /** A link inside finishes showing [url]. */
     private fun shown(nav: WebNavigation, url: String) {
-        nav.start(page(url), own = true)
+        assertEquals(WebDecision.Allow, follow(nav, url))
         assertEquals(WebDecision.Allow, nav.started(page(url)))
-        assertTrue(nav.isLoadingAddress)
         nav.commit(page(url))
-        assertEquals(WebFinish.Ended(own = true), nav.finished(page(url)))
+        assertEquals(WebFinish(url), nav.finished(page(url)))
     }
 
     private data class Case(
@@ -186,7 +191,7 @@ class WebNavigationRuleTest {
     @Test
     fun addressWithTwoRedirects() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertTrue(nav.isLoadingAddress)
         assertEquals(
             WebDecision.Allow,
@@ -210,7 +215,7 @@ class WebNavigationRuleTest {
         )
         nav.commit(page("https://final.example/"))
         assertFalse(nav.isLoadingAddress)
-        assertEquals(WebFinish.Ended(own = true), nav.finished(page("https://final.example/")))
+        assertEquals(WebFinish(null), nav.finished(page("https://final.example/")))
 
         assertEquals(
             WebDecision.OpenInBrowser,
@@ -229,7 +234,7 @@ class WebNavigationRuleTest {
     @Test
     fun oldPageScriptBeforeAddressAnswersAndItsRedirect() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         val script = nav.request(
             page("https://example.com/scripted"),
             WebFrame.Main,
@@ -254,7 +259,7 @@ class WebNavigationRuleTest {
     @Test
     fun oldPageScriptToOutsideBeforeAddressAnswersIsCancelled() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         val script = nav.request(
             page("https://outside.example/"),
             WebFrame.Main,
@@ -268,7 +273,7 @@ class WebNavigationRuleTest {
     @Test
     fun scriptDuringTheLoad() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -293,7 +298,7 @@ class WebNavigationRuleTest {
     @Test
     fun scriptInsideDuringTheLoadEndsAddressTrust() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -318,7 +323,7 @@ class WebNavigationRuleTest {
     @Test
     fun formPostWithoutAnOverrideIsJudgedAtTheStart() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -331,7 +336,7 @@ class WebNavigationRuleTest {
     @Test
     fun formPostInsideItsRedirectIsCancelled() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -351,7 +356,7 @@ class WebNavigationRuleTest {
     @Test
     fun linkTappedBeforeTheFirstLoadEnded() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -369,7 +374,7 @@ class WebNavigationRuleTest {
     @Test
     fun insideLinkTappedBeforeTheFirstLoadEndedKeepsItsLinkNature() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -399,7 +404,7 @@ class WebNavigationRuleTest {
     @Test
     fun backIsAnOrdinaryNonLinkNavigation() {
         val nav = WebNavigation("example.com", listOf("docs.example.com"))
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         nav.started(page("https://example.com/"))
         nav.commit(page("https://example.com/"))
         nav.finished(page("https://example.com/"))
@@ -429,7 +434,7 @@ class WebNavigationRuleTest {
     @Test
     fun backDuringAnAddressLoadLeavesThatLoad() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -442,7 +447,7 @@ class WebNavigationRuleTest {
     @Test
     fun rotationInTheMiddle() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -456,7 +461,7 @@ class WebNavigationRuleTest {
             WebDecision.Cancel,
             nav.request(page("https://stray.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
         )
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
@@ -467,7 +472,7 @@ class WebNavigationRuleTest {
         )
         nav.commit(page("https://hop.example/"))
         assertFalse(nav.isLoadingAddress)
-        assertEquals(WebFinish.Ended(own = true), nav.finished(page("https://hop.example/")))
+        assertEquals(WebFinish(null), nav.finished(page("https://hop.example/")))
         assertEquals(
             WebDecision.Allow,
             nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = true, isRedirect = false),
@@ -477,7 +482,7 @@ class WebNavigationRuleTest {
     @Test
     fun commitThenRedirect() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         nav.started(page("https://example.com/"))
         assertEquals(
             WebDecision.Allow,
@@ -496,7 +501,7 @@ class WebNavigationRuleTest {
             isRedirect = true,
         )
         assertEquals(WebDecision.Cancel, late)
-        assertEquals(WebFinish.Ended(own = true), nav.finished(page("https://hop.example/")))
+        assertEquals(WebFinish(null), nav.finished(page("https://hop.example/")))
     }
 
     @Test
@@ -515,7 +520,7 @@ class WebNavigationRuleTest {
     @Test
     fun aRedirectToAnotherSchemeIsCancelled() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         nav.started(page("https://example.com/"))
         val ftp = nav.request(
             WebPage("ftp", "example.com", -1, "/", null),
@@ -530,7 +535,7 @@ class WebNavigationRuleTest {
     @Test
     fun repeatedStartOfTheAddressRefusesOwnTrust() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.started(page("https://example.com/")),
@@ -550,13 +555,13 @@ class WebNavigationRuleTest {
     @Test
     fun aHostReachedBeforeARotationIsForgotten() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         nav.started(page("https://example.com/"))
         nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
         nav.detach()
         assertFalse(nav.isLoadingAddress)
 
-        nav.start(page("https://example.com/"), own = true)
+        nav.start()
         nav.started(page("https://example.com/"))
         nav.commit(page("https://example.com/"))
         nav.finished(page("https://example.com/"))
@@ -567,11 +572,11 @@ class WebNavigationRuleTest {
     @Test
     fun aRotationResumesWhereTheRedirectLed() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://hop.example/"), own = true)
-        nav.started(page("https://hop.example/"))
-        nav.commit(page("https://hop.example/"))
-
-        assertEquals(WebDecision.Allow, follow(nav, "https://hop.example/"))
+        open(nav, "https://example.com/")
+        nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        nav.detach()
+        assertEquals(WebEffect.Load("https://hop.example/"), nav.resume())
+        assertTrue(nav.isLoadingAddress)
     }
 
     @Test
@@ -592,7 +597,7 @@ class WebNavigationRuleTest {
     @Test
     fun anErrorOfThePageBeforeDoesNotFailTheAddress() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertFalse(nav.failed(page("https://old.example/")))
         assertTrue(nav.isLoadingAddress)
         assertTrue(nav.failed(page("https://example.com/")))
@@ -602,7 +607,7 @@ class WebNavigationRuleTest {
     @Test
     fun anErrorOnTheAddressKeepsTheHostItEndedOn() {
         val before = WebNavigation("example.com", emptyList())
-        before.start(page("https://example.com/"), own = true)
+        open(before, "https://example.com/")
         before.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
         assertTrue(before.isLoadingAddress)
         assertTrue(before.failed(page("https://hop.example/")))
@@ -611,7 +616,7 @@ class WebNavigationRuleTest {
         assertEquals(WebDecision.OpenInBrowser, follow(before, "https://hop.example/"))
 
         val after = WebNavigation("example.com", emptyList())
-        after.start(page("https://example.com/"), own = true)
+        open(after, "https://example.com/")
         after.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
         after.commit(page("https://hop.example/"))
         assertTrue(after.failed(page("https://hop.example/")))
@@ -631,23 +636,11 @@ class WebNavigationRuleTest {
     @Test
     fun aLateCommitOfAnotherPageEndsNothing() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         nav.commit(page("https://old.example/"))
         assertTrue(nav.isLoadingAddress)
-        assertEquals(WebFinish.Stale, nav.finished(page("https://old.example/")))
+        assertEquals(null, nav.finished(page("https://old.example/")))
         assertTrue(nav.isLoadingAddress)
-    }
-
-    @Test
-    fun aReloadIsNotTheAddress() {
-        val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
-        nav.start(page("https://example.com/other"), own = false)
-        assertFalse(nav.isLoadingAddress)
-        assertEquals(
-            WebDecision.Allow,
-            nav.started(page("https://example.com/other")),
-        )
     }
 
     @Test
@@ -663,7 +656,7 @@ class WebNavigationRuleTest {
     fun hostsChangeWhileLoading() {
         val nav = WebNavigation("example.com", emptyList())
         assertFalse(nav.isLoadingAddress)
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertTrue(nav.isLoadingAddress)
         nav.setHosts(listOf("docs.example.com"))
         assertTrue(nav.isLoadingAddress)
@@ -690,7 +683,7 @@ class WebNavigationRuleTest {
     @Test
     fun newAddressForgetsTheHostTheOldOneReached() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertEquals(
             WebDecision.Allow,
             nav.request(page("https://redirect.example/"), WebFrame.Main, false, isRedirect = true),
@@ -706,7 +699,7 @@ class WebNavigationRuleTest {
             WebDecision.Allow,
             nav.request(page("https://example.org/"), WebFrame.Main, false, isRedirect = false),
         )
-        nav.start(page("https://example.org/"), own = true)
+        open(nav, "https://example.org/")
         nav.setAddress(page("https://example.net/"))
         assertFalse(nav.isLoadingAddress)
     }
@@ -714,9 +707,9 @@ class WebNavigationRuleTest {
     @Test
     fun finishedWithNoPendingNavigationEndsNothing() {
         val nav = WebNavigation("example.com", emptyList())
-        assertEquals(WebFinish.Stale, nav.finished(page("https://example.com/")))
+        assertEquals(null, nav.finished(page("https://example.com/")))
         shown(nav, "https://example.com/")
-        assertEquals(WebFinish.Stale, nav.finished(page("https://example.com/")))
+        assertEquals(null, nav.finished(page("https://example.com/")))
     }
 
     @Test
@@ -733,41 +726,32 @@ class WebNavigationRuleTest {
         )
         assertFalse(nav.isLoadingAddress)
         nav.commit(page("https://example.com/"))
-        assertEquals(WebFinish.Ended(own = false), nav.finished(page("https://example.com/")))
+        assertEquals(WebFinish("https://example.com/"), nav.finished(page("https://example.com/")))
         assertEquals("https://example.com/", nav.shownPage?.address)
     }
 
     @Test
     fun anUnreadableCommitRevokesTrustButKeepsTheNavigationForItsFinish() {
         val committed = WebNavigation("example.com", emptyList())
-        committed.start(page("https://example.com/"), own = true)
+        open(committed, "https://example.com/")
         committed.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
         committed.commit(null)
         assertFalse(committed.isLoadingAddress)
-        assertEquals(WebFinish.Ended(own = false), committed.finished(page("https://hop.example/")))
+        assertEquals(WebFinish("https://hop.example/"), committed.finished(page("https://hop.example/")))
         assertEquals("https://hop.example/", committed.shownPage?.address)
         assertEquals(WebDecision.OpenInBrowser, follow(committed, "https://hop.example/"))
     }
 
     @Test
     fun anUnreadableFinishEndsWithoutJoiningOrShowing() {
-        val finished = WebNavigation("example.com", emptyList())
-        shown(finished, "https://example.com/a")
-        finished.start(page("https://hop.example/"), own = true)
-        finished.started(page("https://hop.example/"))
-        assertEquals(WebFinish.Unreadable, finished.finished(null))
-        assertFalse(finished.isLoadingAddress)
-        assertEquals("https://example.com/a", finished.shownPage?.address)
-        assertEquals(WebDecision.OpenInBrowser, follow(finished, "https://hop.example/"))
-    }
-
-    @Test
-    fun aNullFinishReportsNoAddress() {
-        assertEquals(null, WebFinish.Unreadable.navigated("https://example.com/c", null))
-        assertEquals(null, WebFinish.Ended(own = true).navigated("https://example.com/a", null))
-        assertEquals("https://example.com/b", WebFinish.Ended(own = false).navigated("https://example.com/b", null))
-        assertEquals(null, WebFinish.Ended(own = false).navigated("https://example.com/b", "https://example.com/b"))
-        assertEquals(null, WebFinish.Stale.navigated("https://example.com/c", null))
+        val nav = WebNavigation("example.com", emptyList())
+        open(nav, "https://example.com/")
+        nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
+        nav.started(page("https://hop.example/"))
+        assertEquals(WebFinish(null), nav.finished(null))
+        assertFalse(nav.isLoadingAddress)
+        assertEquals(null, nav.shownPage)
+        assertEquals(WebDecision.OpenInBrowser, follow(nav, "https://hop.example/"))
     }
 
     @Test
@@ -871,7 +855,7 @@ class WebNavigationRuleTest {
         // - AwContentsClientShouldOverrideUrlLoadingTest.doTestCalledOnRedirect shows a followed
         //   link carries the gesture and its redirect does not.
         val own = WebNavigation("example.com", emptyList())
-        assertEquals(WebEffect.Load("https://example.com/"), own.start(page("https://example.com/"), own = true))
+        assertEquals(WebEffect.Load("https://example.com/"), open(own, "https://example.com/"))
         assertEquals(
             WebDecision.Allow,
             own.request(page("https://redirect.example/"), WebFrame.Main, hasGesture = false, isRedirect = true),
@@ -882,7 +866,7 @@ class WebNavigationRuleTest {
         )
         own.commit(page("https://redirect.example/"))
         assertEquals(
-            WebFinish.Ended(own = true),
+            WebFinish(null),
             own.finished(page("https://redirect.example/")),
         )
         assertEquals(WebDecision.Allow, follow(own, "https://redirect.example/"))
@@ -903,7 +887,7 @@ class WebNavigationRuleTest {
         )
         link.commit(page("https://example.com/final"))
         assertEquals(
-            WebFinish.Ended(own = false),
+            WebFinish("https://example.com/final"),
             link.finished(page("https://example.com/final")),
         )
 
@@ -916,7 +900,7 @@ class WebNavigationRuleTest {
             form.started(page("https://example.com/form")),
         )
         form.commit(page("https://example.com/form"))
-        assertEquals(WebFinish.Ended(own = false), form.finished(page("https://example.com/form")))
+        assertEquals(WebFinish("https://example.com/form"), form.finished(page("https://example.com/form")))
     }
 
     @Test
@@ -941,7 +925,7 @@ class WebNavigationRuleTest {
         shown(nav, "https://example.com/a")
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/pay")))
         nav.commit(page("https://example.com/pay"))
-        assertEquals(WebFinish.Ended(own = false), nav.finished(page("https://example.com/pay")))
+        assertEquals(WebFinish("https://example.com/pay"), nav.finished(page("https://example.com/pay")))
         assertEquals("https://example.com/pay", nav.shownPage?.address)
         nav.detach()
         assertEquals(WebEffect.Load("https://example.com/a"), nav.restoreShown())
@@ -953,8 +937,8 @@ class WebNavigationRuleTest {
         shown(nav, "https://example.com/a")
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/pay")))
         nav.commit(page("https://example.com/pay"))
-        assertEquals(WebFinish.Ended(own = false), nav.finished(page("https://example.com/pay")))
-        assertTrue(nav.failed(page = null))
+        assertEquals(WebFinish("https://example.com/pay"), nav.finished(page("https://example.com/pay")))
+        nav.lost()
         assertEquals(WebEffect.Load("https://example.com/a"), nav.retry())
     }
 
@@ -972,21 +956,13 @@ class WebNavigationRuleTest {
     @Test
     fun restorationAfterAJoinedHostIsForgottenFallsBackToTheAddress() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.setAddress(page("https://example.com/"))
-        nav.start(page("https://hop.example/"), own = true)
+        open(nav, "https://example.com/")
+        nav.request(page("https://hop.example/"), WebFrame.Main, hasGesture = false, isRedirect = true)
         nav.started(page("https://hop.example/"))
         nav.commit(page("https://hop.example/"))
         nav.finished(page("https://hop.example/"))
         nav.detach()
         assertEquals(WebEffect.Load("https://example.com/"), nav.restoreShown())
-    }
-
-    @Test
-    fun aReloadOutsideTheHostsFallsBackToTheSafePage() {
-        val nav = WebNavigation("example.com", emptyList())
-        nav.setAddress(page("https://example.com/"))
-        shown(nav, "https://example.com/a")
-        assertEquals(WebEffect.Load("https://example.com/a"), nav.start(page("https://outside.example/"), own = false))
     }
 
     @Test
@@ -1025,7 +1001,7 @@ class WebNavigationRuleTest {
         assertEquals(WebEffect.Stop, nav.pause())
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/other")))
         nav.commit(page("https://example.com/b"))
-        assertEquals(WebFinish.Stale, nav.finished(page("https://example.com/b")))
+        assertEquals(null, nav.finished(page("https://example.com/b")))
         assertFalse(nav.failed(page("https://example.com/b")))
         assertEquals("https://example.com/a", nav.shownPage?.address)
         assertEquals(WebEffect.Load("https://example.com/b"), nav.resume())
@@ -1044,7 +1020,7 @@ class WebNavigationRuleTest {
         nav.detach()
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/b")))
         nav.commit(page("https://example.com/b"))
-        assertEquals(WebFinish.Stale, nav.finished(page("https://example.com/b")))
+        assertEquals(null, nav.finished(page("https://example.com/b")))
         assertFalse(nav.failed(page("https://example.com/b")))
         assertEquals("https://example.com/a", nav.shownPage?.address)
         assertEquals(WebEffect.Load("https://example.com/b"), nav.resume())
@@ -1063,7 +1039,7 @@ class WebNavigationRuleTest {
         nav.detach()
         assertEquals(WebEffect.Held, nav.restoreShown())
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/a")))
-        assertEquals(WebFinish.Stale, nav.finished(page("https://example.com/a")))
+        assertEquals(null, nav.finished(page("https://example.com/a")))
         assertEquals(WebEffect.Load("https://example.com/a"), nav.resume())
     }
 
@@ -1076,7 +1052,7 @@ class WebNavigationRuleTest {
         nav.detach()
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/a")))
         nav.commit(page("https://example.com/a"))
-        assertEquals(WebFinish.Stale, nav.finished(page("https://example.com/a")))
+        assertEquals(null, nav.finished(page("https://example.com/a")))
         assertFalse(nav.failed(page("https://example.com/a")))
         assertEquals("https://example.com/a", nav.shownPage?.address)
         assertEquals(WebEffect.None, nav.resume())
@@ -1095,21 +1071,21 @@ class WebNavigationRuleTest {
     fun pauseAndRetryUseTheAddressWhenNothingCanBeAskedAgain() {
         val paused = WebNavigation("example.com", emptyList())
         paused.setAddress(page("https://example.com/start"))
-        paused.start(page("https://example.com/start"), own = true)
+        open(paused, "https://example.com/start")
         assertEquals(WebDecision.Allow, paused.started(page("https://example.com/form")))
         assertEquals(WebEffect.Stop, paused.pause())
         assertEquals(WebEffect.Load("https://example.com/start"), paused.resume())
 
         val retried = WebNavigation("example.com", emptyList())
         retried.setAddress(page("https://example.com/start"))
-        assertTrue(retried.failed(page = null))
+        retried.lost()
         assertEquals(WebEffect.Load("https://example.com/start"), retried.retry())
     }
 
     @Test
     fun retryAndResumeAnswerNoneWithoutAnAddress() {
         val retried = WebNavigation(null, emptyList())
-        assertTrue(retried.failed(page = null))
+        retried.lost()
         assertEquals(WebEffect.None, retried.retry())
 
         val resumed = WebNavigation(null, emptyList())
@@ -1118,9 +1094,104 @@ class WebNavigationRuleTest {
     }
 
     @Test
+    fun onlyNewsIsReported() {
+        val nav = WebNavigation(null, emptyList())
+        open(nav, "https://example.com/")
+        nav.started(page("https://example.com/"))
+        assertEquals(WebFinish(null), nav.finished(page("https://example.com/")))
+        nav.started(page("https://example.com/"))
+        assertEquals(WebFinish(null), nav.finished(page("https://example.com/")))
+        nav.started(page("https://example.com/b"))
+        assertEquals(WebFinish("https://example.com/b"), nav.finished(page("https://example.com/b")))
+        nav.started(page("https://example.com/"))
+        assertEquals(WebFinish("https://example.com/"), nav.finished(page("https://example.com/")))
+        nav.setAddress(page("https://example.com/other"))
+        nav.started(page("https://example.com/"))
+        assertEquals(WebFinish("https://example.com/"), nav.finished(page("https://example.com/")))
+    }
+
+    @Test
+    fun aCertificateErrorOfAnImageDoesNotHideThePage() {
+        val nav = WebNavigation("example.com", listOf("cdn.example"))
+        assertFalse(nav.failed(page("https://example.com/a"), frameKnown = false))
+        shown(nav, "https://example.com/a")
+        assertFalse(nav.failed(page("https://cdn.example/image"), frameKnown = false))
+        assertTrue(nav.failed(page("https://example.com/a"), frameKnown = false))
+    }
+
+    @Test
+    fun aCertificateErrorCountsForThePendingPageBeforeTheOneOnTheScreen() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/a")
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/b"))
+        assertFalse(nav.failed(page("https://example.com/a"), frameKnown = false))
+        assertTrue(nav.failed(page("https://example.com/b"), frameKnown = false))
+        assertEquals(WebEffect.Load("https://example.com/b"), nav.retry())
+    }
+
+    @Test
+    fun aProcessLostWhileAwayWaitsForARetry() {
+        val nav = WebNavigation("example.com", listOf("docs.example"))
+        shown(nav, "https://example.com/a")
+        assertEquals(WebDecision.Allow, follow(nav, "https://docs.example/b"))
+        assertEquals(WebEffect.Stop, nav.pause())
+        nav.lost()
+        nav.detach()
+        assertEquals(WebEffect.None, nav.resume())
+        assertEquals(WebEffect.Load("https://docs.example/b"), nav.retry())
+
+        nav.pause()
+        nav.lost()
+        nav.detach()
+        nav.setHosts(emptyList())
+        assertEquals(WebEffect.None, nav.resume())
+        assertEquals(WebEffect.Load("https://example.com/a"), nav.retry())
+    }
+
+    @Test
+    fun aProcessLostUnderAFailureKeepsWhatToTryAgain() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/a")
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/b"))
+        assertTrue(nav.failed(page("https://example.com/b")))
+        nav.lost()
+        assertEquals(WebEffect.Load("https://example.com/b"), nav.retry())
+    }
+
+    @Test
+    fun aFinishAfterAFailureChangesNothing() {
+        val nav = WebNavigation("example.com", emptyList())
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/b"))
+        nav.started(page("https://example.com/b"))
+        assertTrue(nav.failed(page("https://example.com/b")))
+        assertEquals(null, nav.finished(page("https://example.com/b")))
+        assertEquals(null, nav.finished(null))
+    }
+
+    @Test
+    fun aSecondFormCutShortGoesBackToTheLastPageThatWasAsked() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/a")
+        for (form in listOf("https://example.com/pay", "https://example.com/confirm")) {
+            assertEquals(WebDecision.Allow, nav.started(page(form)))
+            if (form.endsWith("pay")) assertEquals(WebFinish(form), nav.finished(page(form)))
+        }
+        assertEquals(WebEffect.Stop, nav.pause())
+        assertEquals(WebEffect.Load("https://example.com/a"), nav.resume())
+    }
+
+    @Test
+    fun anAddressThatIsNotOfTheWebLoadsNothing() {
+        val nav = WebNavigation(null, emptyList())
+        assertEquals(WebEffect.None, nav.start())
+        nav.setAddress(WebPage("file", null, -1, "/etc/hosts", null, "file:///etc/hosts"))
+        assertEquals(WebEffect.None, nav.start())
+    }
+
+    @Test
     fun theFastStartPathKeepsThePendingNavigationTrust() {
         val nav = WebNavigation("example.com", emptyList())
-        nav.start(page("https://example.com/"), own = true)
+        open(nav, "https://example.com/")
         assertTrue(nav.isLoadingAddress)
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/")))
         assertTrue(nav.isLoadingAddress)
