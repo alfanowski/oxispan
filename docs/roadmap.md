@@ -66,7 +66,7 @@ this part.
 *Would someone choose it?*
 
 - The six words left in the [catalogue](catalog/README.md)
-- Hot reload
+- Hot reload: the computer's side works; neither phone has connected to it yet
 - Deep links, state restored after the system kills the app
 - Errors that name the page and the component
 
@@ -75,6 +75,6 @@ components it needed.
 
 ## 4. Public release
 
-- Name and trademark check, since `oxispan` is already taken on crates.io
-- Published crates, Swift package and Maven artifact
+- A trademark check of the name
+- Crates that can be relied on, a Swift package and a Maven artifact
 - A guide, and a policy for new OS versions

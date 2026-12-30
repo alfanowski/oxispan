@@ -16,8 +16,8 @@ by itself, once `rustup target add aarch64-linux-android` has been run. For the 
 that is not ARM, add `x86_64-linux-android` too: Android Studio says which device a debug build is for,
 and on the command line `-Poxispan.abi=x86_64` does. A release is for phones, and all of them are ARM.
 
-**Run on an emulator, not yet on a phone.** CI runs the renderer's own tests there, then the example
-apps with their Rust.
+**Run on an emulator, not yet on a phone.** CI runs the renderer's own tests there, the example
+apps with their Rust, and the debug `notes` app through `oxispan dev` as source files are saved.
 
 ## How it is made
 
@@ -75,6 +75,16 @@ Beside the library there are two more things, each for who needs it:
   last keystroke is dropped.
 - **Turning the device keeps the app running.** When Android ends the process, the app starts again
   from Rust, and the state saved by the views is let go: it was kept by node, and the nodes are new.
+- **A debug build can run its core on the computer.** With one phone or emulator connected and the
+  debug build installed, run from the repository root:
+
+  ```sh
+  cargo run -p oxispan-dev -- notes --android dev.oxispan.notes
+  ```
+
+  Each save shows on the device, with the open sheet and the text in it still there. Without the
+  extra the tool passes, a debug app runs its own core, as a release build always does. More than
+  one device needs `ANDROID_SERIAL`.
 - **A view word in a section has one height from the renderer**, and alone in a filled page it takes
   the whole room, inside the page's padding, without the lazy grid or pull to refresh: the web page
   and the video stay clear of the bars, and the map fills the page and gives the padding to its
@@ -268,5 +278,7 @@ License 2.0.
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
 in the settings. In the theatre it takes a seat, and goes through the values of the chart. CI does
-the same on an emulator. Then `tools/come-back-android` does what no test inside an app can: it types half
-a note, lets Android close the app from behind, opens it, and looks for the text.
+the same on an emulator. Then `tools/come-back-android` does what no test inside an app can: it
+types half a note, lets Android close the app from behind, opens it, and looks for the text.
+`tools/reload-android` saves a change in the source while the notes app runs and looks for it on
+the screen with the sheet and its draft still there.

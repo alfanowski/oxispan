@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Shows that a save reloads the notes app on a phone or emulator, as a person sees it.
+
+Needs `adb`, one device, the debug build of `notes` on it, and cargo. The tool is started with
+`--android dev.oxispan.notes`, so it builds the Rust side on this computer, makes `adb reverse` for
+its port, stops the app and starts it with the port and secret. Then this script opens the sheet,
+types half a note, changes a title in the source, sees it on the screen with the draft still in the
+sheet, breaks the source and sees the app still answer, then mends it. The source is put back in
+`finally` and everything this script started is stopped.
+
+    tools/reload-android <directory>
+"""
+
+import contextlib
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from phone import APP, DRAFT, LIST, Phone, SHEET, WINDOW
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "examples/notes/src/pages.rs"
+OLD_TITLE = 'page("New note")'
+NEW_TITLE = 'page("Draft note")'
+NEW_TEXT = "Draft note"
+MORE = "More"
+TOOL_START = 180
+
+
+def read(path):
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def wait_tool(phone, tool, log_path):
+    """The tool's log once it has joined the device and started the app, or an error saying why not."""
+    end = time.monotonic() + TOOL_START
+    while time.monotonic() < end:
+        text = read(log_path)
+        if "oxispan dev: listening on 127.0.0.1:" in text and "oxispan dev: started " in text:
+            return text
+        if tool.poll() is not None:
+            raise AssertionError(f"the tool stopped before it could start the app:\n{text[-4000:]}")
+        time.sleep(0.2)
+    raise AssertionError(f"the tool did not start the app within {TOOL_START} s:\n{read(log_path)[-4000:]}")
+
+
+def wait_log(phone, log_path, needle):
+    def look():
+        text = read(log_path)
+        return text if needle in text else None
+
+    return phone.until(f"“{needle}” in the tool's log", look)
+
+
+def listening_port(text):
+    match = re.search(r"listening on 127\.0\.0\.1:(\d+) secret [0-9a-f]{64}", text)
+    return int(match.group(1)) if match else None
+
+
+def stop(tool):
+    if tool is None or tool.poll() is not None:
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(tool.pid, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            tool.wait(timeout=5)
+            return
+
+
+def main(directory):
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    original = SOURCE.read_text()
+    changed = original.replace(OLD_TITLE, NEW_TITLE)
+    assert changed != original, f"{OLD_TITLE} is not in {SOURCE}"
+    phone = Phone(app=APP, window=WINDOW)
+    log_path = directory / "tool.log"
+    tool = None
+    try:
+        phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
+        phone.shell("wm", "dismiss-keyguard")
+        phone.adb("logcat", "-c")
+        with log_path.open("w") as log:
+            tool = subprocess.Popen(
+                ["cargo", "run", "--quiet", "-p", "oxispan-dev", "--", "notes", "--android", APP],
+                cwd=str(ROOT),
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        wait_tool(phone, tool, log_path)
+        phone.tap(phone.shown(LIST, "Add")["Add"])
+        phone.tap(phone.shown(SHEET, "Name")["Name"])
+        phone.shell("input", "text", DRAFT.replace(" ", "%s"))
+        before = phone.shown(SHEET, DRAFT)
+        assert NEW_TEXT not in before, "the new title was there before the save"
+
+        SOURCE.write_text(changed)
+        saved = time.monotonic()
+        found = phone.shown(NEW_TEXT, DRAFT)
+        observed = time.monotonic()
+        assert "New note" not in found, "the old title is still there"
+        elapsed = observed - saved
+        print(f"reload: {elapsed:.2f} s from the save to the new title on the screen")
+        print(
+            "  this includes the tool's 50 ms watch, cargo build, core swap, the batch over adb reverse,"
+            " Compose drawing, up to 0.2 s of screen polling and the uiautomator dump"
+        )
+
+        SOURCE.write_text(changed + "\nfn broken( {{\n")
+        wait_log(phone, log_path, "build failed")
+        phone.tap(phone.shown(NEW_TEXT, "Save")["Save"])
+        saved = phone.shown(LIST, DRAFT)
+        assert NEW_TEXT not in saved, "the sheet did not close after saving"
+        phone.tap(phone.shown(LIST, "Add")["Add"])
+        phone.tap(phone.shown(NEW_TEXT, "Name")["Name"])
+        phone.shell("input", "text", MORE)
+        phone.shown(NEW_TEXT, MORE)
+
+        SOURCE.write_text(original)
+        mended = phone.shown(SHEET, MORE)
+        assert NEW_TEXT not in mended, "the old title did not come back"
+        assert tool.poll() is None, f"the tool stopped:\n{read(log_path)[-4000:]}"
+        phone.nothing_broke(("oxispan-dev",))
+        print("ok  reload, broken source and mended source")
+    except (AssertionError, subprocess.SubprocessError, OSError) as error:
+        phone.keep(directory)
+        sys.exit(f"reload failed: {error}")
+    finally:
+        try:
+            stop(tool)
+        finally:
+            SOURCE.write_text(original)
+            text = read(log_path)
+            port = listening_port(text)
+            if port is not None:
+                phone.run("reverse", "--remove", f"tcp:{port}")
+            phone.run("shell", "am", "force-stop", APP)
+            phone.run("shell", "rm", "-f", WINDOW)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]))

@@ -179,6 +179,42 @@ impl Event {
         }
     }
 
+    /// The event as a core whose ids were moved by `offset` hears it.
+    ///
+    /// `None` when the node is the root or belongs to an earlier core.
+    #[must_use]
+    pub fn brought_back(&self, offset: u32) -> Option<Self> {
+        let local = self
+            .id()
+            .0
+            .checked_sub(offset)
+            .filter(|local| *local != NodeId::ROOT.0)?;
+        let mut event = self.clone();
+        match &mut event {
+            Self::Activated { id }
+            | Self::TextEdited { id, .. }
+            | Self::Toggled { id, .. }
+            | Self::Selected { id, .. }
+            | Self::Picked { id, .. }
+            | Self::Slid { id, .. }
+            | Self::Left { id }
+            | Self::Refreshed { id }
+            | Self::Spanned { id, .. }
+            | Self::PeriodPicked { id, .. }
+            | Self::Chosen { id, .. }
+            | Self::TokensEdited { id, .. }
+            | Self::ColorPicked { id, .. }
+            | Self::FontPicked { id, .. }
+            | Self::Pasted { id, .. }
+            | Self::Navigated { id, .. }
+            | Self::Played { id, .. }
+            | Self::Drawn { id, .. }
+            | Self::Answered { id, .. }
+            | Self::Reported { id, .. } => *id = NodeId(local),
+        }
+        Some(event)
+    }
+
     /// The event as bytes.
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Writer::new();

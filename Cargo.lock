@@ -19,7 +19,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "figures"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "oxispan",
  "oxispan-protocol",
@@ -87,7 +87,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "notes"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "oxispan",
  "oxispan-ffi",
@@ -97,7 +97,7 @@ dependencies = [
 
 [[package]]
 name = "oxispan"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "oxispan-core",
  "oxispan-headless",
@@ -106,18 +106,27 @@ dependencies = [
 
 [[package]]
 name = "oxispan-bindings"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "oxispan",
 ]
 
 [[package]]
 name = "oxispan-core"
-version = "0.0.0"
+version = "0.0.1"
+
+[[package]]
+name = "oxispan-dev"
+version = "0.0.1"
+dependencies = [
+ "oxispan-ffi",
+ "oxispan-headless",
+ "oxispan-protocol",
+]
 
 [[package]]
 name = "oxispan-ffi"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "jni",
  "oxispan",
@@ -127,14 +136,14 @@ dependencies = [
 
 [[package]]
 name = "oxispan-headless"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "oxispan-protocol",
 ]
 
 [[package]]
 name = "oxispan-protocol"
-version = "0.0.0"
+version = "0.0.1"
 
 [[package]]
 name = "proc-macro2"
@@ -208,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "theatre"
-version = "0.0.0"
+version = "0.0.1"
 dependencies = [
  "oxispan",
  "oxispan-bindings",

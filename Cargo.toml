@@ -1,23 +1,23 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/*", "tools/bindings", "tools/figures"]
+members = ["crates/*", "examples/*", "tools/bindings", "tools/dev", "tools/figures"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.90"
 authors = ["Andrea Alfano"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/alfanowski/oxispan"
-# Nothing is published until the first milestone passes (docs/roadmap.md).
+# Only what an app depends on is published: `oxispan` and the two crates under it.
 publish = false
 
 [workspace.dependencies]
 oxispan-bindings = { path = "tools/bindings" }
-oxispan-core = { path = "crates/core" }
+oxispan-core = { path = "crates/core", version = "0.0.1" }
 oxispan-ffi = { path = "crates/ffi" }
 oxispan-headless = { path = "crates/headless" }
-oxispan-protocol = { path = "crates/protocol" }
+oxispan-protocol = { path = "crates/protocol", version = "0.0.1" }
 oxispan = { path = "crates/ui" }
 
 [workspace.lints.rust]
