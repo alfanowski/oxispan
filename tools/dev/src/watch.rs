@@ -51,18 +51,29 @@ impl Watch {
     }
 
     /// Replaces the set with a new dep-info, keeping their current state.
-    pub(crate) fn replace(&mut self, paths: Vec<PathBuf>) {
+    /// True when a file new in this build was saved since `started`.
+    pub(crate) fn replace(&mut self, paths: Vec<PathBuf>, started: SystemTime) -> bool {
         let old = std::mem::take(&mut self.files);
+        let mut late = false;
         for path in paths {
             if self.files.contains_key(&path) {
                 continue;
             }
-            let state = match old.get(&path) {
-                Some(state) => *state,
-                None => stamp(&path),
+            let state = if let Some(state) = old.get(&path) {
+                *state
+            } else {
+                let state = stamp(&path);
+                if state
+                    .and_then(|state| state.modified)
+                    .is_some_and(|modified| modified >= started)
+                {
+                    late = true;
+                }
+                state
             };
             self.files.insert(path, state);
         }
+        late
     }
 }
 
@@ -80,6 +91,21 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("a scratch directory");
         dir.join("file.rs")
+    }
+
+    #[test]
+    fn a_new_file_saved_since_the_build_started_counts_as_changed() {
+        let path = scratch("new");
+        let started = SystemTime::now();
+        let mut watch = Watch::new(Vec::new());
+        let later = started + Duration::from_millis(10);
+        fs::write(&path, "one").expect("writes");
+        let file = fs::File::options().write(true).open(&path).expect("opens");
+        file.set_modified(later).expect("sets a later time");
+        assert!(watch.replace(vec![path.clone()], started));
+        assert!(!watch.replace(vec![path.clone()], started));
+        assert!(!watch.changed());
+        fs::remove_dir_all(path.parent().expect("a parent")).expect("cleans up");
     }
 
     #[test]

@@ -22,20 +22,11 @@ pub(crate) struct Contract {
     pub fingerprint: u64,
 }
 
-/// What a renderer said first.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Hello {
-    /// The wire version the renderer speaks.
-    pub version: u8,
-    /// Every contract its bindings hold.
-    pub contracts: Vec<Contract>,
-}
-
 /// What reading a hello found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Greeting {
     /// A matching secret and version, with the contracts read.
-    Good(Hello),
+    Good(Vec<Contract>),
     /// A wrong secret, or bytes before the secret ended.
     WrongSecret,
     /// The stream ended or was malformed after the secret.
@@ -96,10 +87,7 @@ pub(crate) fn read_for(input: &mut impl Read, expected: &Secret) -> Greeting {
             fingerprint: u64::from_le_bytes(fingerprint),
         });
     }
-    Greeting::Good(Hello {
-        version: version[0],
-        contracts,
-    })
+    Greeting::Good(contracts)
 }
 
 #[cfg(test)]
@@ -142,13 +130,10 @@ mod tests {
         let mut input = Cursor::new(hello(&[3; LEN], WIRE_VERSION, &rest));
         assert_eq!(
             read_for(&mut input, &expected),
-            Greeting::Good(super::Hello {
-                version: WIRE_VERSION,
-                contracts: vec![super::Contract {
-                    name: "Chart".into(),
-                    fingerprint: 7,
-                }],
-            })
+            Greeting::Good(vec![super::Contract {
+                name: "Chart".into(),
+                fingerprint: 7,
+            }])
         );
     }
 

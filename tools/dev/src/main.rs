@@ -8,9 +8,12 @@ mod hello;
 mod ids;
 mod message;
 mod net;
+mod renderer;
+mod screen;
 mod secret;
 mod session;
 mod splice;
+mod view;
 mod watch;
 
 use std::path::Path;
@@ -32,7 +35,7 @@ fn main() -> ExitCode {
         };
     }
     match arguments.as_slice() {
-        [app] if !app.starts_with("--") => match session::run(app.clone()) {
+        [app] if !app.starts_with('-') => match session::run(app.clone()) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("ferrux dev: {error}");

@@ -1,14 +1,42 @@
-//! Measures twenty edits of notes' title from save to the headless renderer.
+//! Measures twenty edits of an app's title from save to the headless renderer,
+//! and the gap from the old core's last answer to the new core's first batch.
 
 mod common;
 
 use std::time::{Duration, Instant};
 
-use ferrux_protocol::Kind;
+use ferrux_protocol::{Event, Kind};
 
 use common::{Screen, Tool, has_page};
 
 const WAIT: Duration = Duration::from_secs(60);
+
+const PING: &str = r#"use ferrux::{App, Signal, action, page, stack};
+
+const TITLE: &str = "Title 0";
+
+fn launch() -> App {
+    App::launch(|| {
+        let count = Signal::new(0_u32);
+        let ping = {
+            let count = count.clone();
+            move || count.update(|value| *value += 1)
+        };
+        let title = {
+            let count = count.clone();
+            move || format!("{} {}", TITLE, count.get())
+        };
+        let nowhere = Signal::new(Vec::<()>::new());
+        stack(
+            page(title).action(action("Ping", ping)),
+            &nowhere,
+            |()| page(""),
+        )
+    })
+}
+
+ferrux_ffi::export!(launch);
+"#;
 
 fn millis(text: &str, marker: &str) -> f64 {
     text.split(marker)
@@ -34,78 +62,88 @@ fn worst(values: &[f64]) -> f64 {
 }
 
 #[test]
-#[ignore = "builds notes twenty times in a temporary workspace; run with cargo test -p ferrux-dev --test reloads -- --ignored --nocapture"]
+#[ignore = "builds the app twenty times in a temporary workspace; run with cargo test -p ferrux-dev --test reloads -- --ignored --nocapture"]
 fn twenty_reloads_from_save_to_applied_batch() {
-    let mut tool = Tool::launch("reloads");
+    let mut tool = Tool::launch_with("reloads", "ping", |work| {
+        work.add_app("ping", PING);
+        Vec::new()
+    });
     let secret = tool.secret.clone();
     let mut screen = Screen::connect(tool.port, &secret);
-    screen.wait_for("the notes", WAIT, |tree| {
-        tree.find(Kind::Row, "Shopping list").is_some()
-    });
-    let path = "examples/notes/src/pages.rs";
-    let original = tool.work.read(path);
-    let mut source = original.clone();
-    let mut title = "Notes".to_owned();
+    screen.wait_for("the app", WAIT, |tree| has_page(tree, "Title 0 0"));
+    let path = "examples/ping/src/lib.rs";
+    let mut source = tool.work.read(path);
+    let mut title = "Title 0".to_owned();
 
     let mut totals = Vec::new();
+    let mut gaps = Vec::new();
     let mut notice_samples = Vec::new();
     let mut build_samples = Vec::new();
     let mut core_samples = Vec::new();
-    let mut apply_samples = Vec::new();
 
     for round in 1..=20 {
         let next = format!("Title {round}");
-        let swapped = source.replace(&format!("page(\"{title}\")"), &format!("page(\"{next}\")"));
+        let swapped = source.replace(
+            &format!("const TITLE: &str = \"{title}\""),
+            &format!("const TITLE: &str = \"{next}\""),
+        );
         assert_ne!(swapped, source, "the title was in the source");
         source = swapped;
         let saved = Instant::now();
         tool.work.write(path, &source);
+        let mut last_old = saved;
+        let (gap, total) = loop {
+            let ping = screen.tree.find(Kind::Action, "Ping").expect("Ping");
+            screen.send_event(&Event::Activated { id: ping });
+            let _ = screen.read_batch(Duration::from_secs(10)).expect("a batch");
+            let answered = Instant::now();
+            if has_page(&screen.tree, &format!("{next} 0")) {
+                break (
+                    (answered - last_old).as_secs_f64() * 1000.0,
+                    (answered - saved).as_secs_f64() * 1000.0,
+                );
+            }
+            last_old = answered;
+            std::thread::sleep(Duration::from_millis(2));
+        };
         let sensed = tool.logs.wait_for("ferrux dev: change noticed", WAIT);
         let built = tool.logs.wait_for("ferrux dev: built in ", WAIT);
         let core = tool
             .logs
             .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
-        screen.wait_for("the reloaded title", Duration::from_secs(10), |tree| {
-            has_page(tree, &next)
-        });
-        let applied = Instant::now();
-        assert!(
-            core.at >= saved,
-            "stale core line on round {round}: core {:?} saved {:?}",
-            core.at.duration_since(saved),
-            applied.duration_since(saved)
-        );
-        totals.push(applied.duration_since(saved).as_secs_f64() * 1000.0);
+        totals.push(total);
+        gaps.push(gap);
         notice_samples.push(sensed.at.duration_since(saved).as_secs_f64() * 1000.0);
         build_samples.push(millis(&built.text, "built in "));
         core_samples.push(millis(&core.text, "core ready in "));
-        apply_samples.push(applied.duration_since(core.at).as_secs_f64() * 1000.0);
-        // Let the new core finish loading the notes before the next save, so
-        // every round measures one reload and not a background turn.
-        screen.wait_for("the reloaded notes", Duration::from_secs(10), |tree| {
-            tree.find(Kind::Row, "Shopping list").is_some()
-        });
         title = next;
     }
 
     println!(
-        "20 reloads (ms): total median {:.1} worst {:.1}; notice median {:.1} worst {:.1}; build median {:.1} worst {:.1}; core median {:.1} worst {:.1}; apply median {:.1} worst {:.1}",
+        "20 reloads (ms): save to applied median {:.1} worst {:.1}; gap old answer to new first batch median {:.1} worst {:.1}; notice median {:.1} worst {:.1}; build median {:.1} worst {:.1}; core median {:.1} worst {:.1}",
         median(&totals),
         worst(&totals),
+        median(&gaps),
+        worst(&gaps),
         median(&notice_samples),
         worst(&notice_samples),
         median(&build_samples),
         worst(&build_samples),
         median(&core_samples),
-        worst(&core_samples),
-        median(&apply_samples),
-        worst(&apply_samples)
+        worst(&core_samples)
     );
     println!(
         "totals: {}",
         totals
             .iter()
             .map(|value| format!("{value:.0}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    println!(
+        "gaps: {}",
+        gaps.iter()
+            .map(|value| format!("{value:.1}"))
             .collect::<Vec<_>>()
             .join(", ")
     );

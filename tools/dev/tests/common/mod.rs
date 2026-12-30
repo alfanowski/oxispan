@@ -1,7 +1,10 @@
+#![allow(
+    dead_code,
+    reason = "each test binary uses its own part of the harness"
+)]
+
 //! A copy of the repository for a test, and the tool, its logs and a headless
 //! renderer talking to it over the real socket.
-
-#![allow(dead_code, reason = "each test uses its own part of the harness")]
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -60,16 +63,25 @@ impl Workspace {
         Self { root, target }
     }
 
-    pub(crate) fn source(&self, path: &str) -> PathBuf {
-        self.root.join(path)
-    }
-
     pub(crate) fn read(&self, path: &str) -> String {
         fs::read_to_string(self.root.join(path)).expect("a source file")
     }
 
     pub(crate) fn write(&self, path: &str, text: &str) {
         fs::write(self.root.join(path), text).expect("writes a source file");
+    }
+
+    pub(crate) fn add_app(&self, name: &str, source: &str) {
+        let dir = self.root.join("examples").join(name);
+        fs::create_dir_all(dir.join("src")).expect("an app directory");
+        fs::write(
+            dir.join("Cargo.toml"),
+            format!(
+                "[package]\nname = \"{name}\"\ndescription = \"A dev test app.\"\nversion.workspace = true\nedition.workspace = true\nrust-version.workspace = true\nauthors.workspace = true\nlicense.workspace = true\nrepository.workspace = true\npublish.workspace = true\n\n[lints]\nworkspace = true\n\n[lib]\ncrate-type = [\"rlib\", \"staticlib\"]\n\n[dependencies]\nferrux-ffi.workspace = true\nferrux-protocol.workspace = true\nferrux-ui.workspace = true\n"
+            ),
+        )
+        .expect("the app manifest");
+        fs::write(dir.join("src").join("lib.rs"), source).expect("the app source");
     }
 }
 
@@ -163,10 +175,6 @@ impl Logs {
             .collect::<Vec<_>>()
             .join("\n")
     }
-
-    pub(crate) fn any(&self, needle: &str) -> bool {
-        self.lines.iter().any(|line| line.text.contains(needle))
-    }
 }
 
 pub(crate) struct Tool {
@@ -180,12 +188,26 @@ pub(crate) struct Tool {
 
 impl Tool {
     pub(crate) fn launch(name: &str) -> Self {
+        Self::launch_with(name, "notes", |_| Vec::new())
+    }
+
+    pub(crate) fn launch_app(name: &str, app: &str) -> Self {
+        Self::launch_with(name, app, |_| Vec::new())
+    }
+
+    pub(crate) fn launch_with(
+        name: &str,
+        app: &str,
+        setup: impl FnOnce(&Workspace) -> Vec<(String, String)>,
+    ) -> Self {
         let work = Workspace::new(name);
+        let env = setup(&work);
         let mut child = Command::new(env!("CARGO_BIN_EXE_ferrux-dev"))
-            .arg("notes")
+            .arg(app)
             .current_dir(&work.root)
             .env("CARGO_TARGET_DIR", &work.target)
             .env("CARGO_BUILD_JOBS", "2")
+            .envs(env)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -297,6 +319,14 @@ pub(crate) fn kill_pid(pid: u32) {
         .status();
 }
 
+pub(crate) fn stop_pid(pid: u32) {
+    let _ = Command::new("kill")
+        .args(["-STOP", &pid.to_string()])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
 fn hex(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -331,6 +361,11 @@ impl Client {
             .write_all(&length.to_le_bytes())
             .expect("writes a length");
         self.stream.write_all(bytes).expect("writes a frame");
+        self.stream.flush().expect("flushes");
+    }
+
+    pub(crate) fn send_bytes(&mut self, bytes: &[u8]) {
+        self.stream.write_all(bytes).expect("writes bytes");
         self.stream.flush().expect("flushes");
     }
 
@@ -392,8 +427,12 @@ pub(crate) struct Screen {
 
 impl Screen {
     pub(crate) fn connect(port: u16, secret: &str) -> Self {
+        Self::connect_contracts(port, secret, &[])
+    }
+
+    pub(crate) fn connect_contracts(port: u16, secret: &str, contracts: &[(&str, u64)]) -> Self {
         let mut client = Client::connect(port);
-        client.send_hello(secret, WIRE_VERSION, &[]);
+        client.send_hello(secret, WIRE_VERSION, contracts);
         Self {
             client,
             tree: Headless::new(),
@@ -441,10 +480,6 @@ impl Screen {
 
 pub(crate) fn has_page(tree: &Headless, title: &str) -> bool {
     tree.find(Kind::Page, title).is_some()
-}
-
-pub(crate) fn secret_from_hex(secret: &str) -> Vec<u8> {
-    secret_bytes(secret)
 }
 
 pub(crate) fn wrong_secret_hex() -> String {

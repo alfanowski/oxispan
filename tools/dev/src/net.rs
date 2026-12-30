@@ -1,21 +1,28 @@
-//! The socket a renderer connects to, one at a time.
+//! The socket a renderer connects to, one connection per reader thread.
 
 use std::io::{self, Read};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::frame::{self, FrameRead};
 use crate::hello::{self, Greeting};
 use crate::message::Message;
 use crate::secret::Secret;
 
+/// How long one hello, including its decision and any refusal drain, may take.
 const HELLO_PATIENCE: Duration = Duration::from_secs(5);
+/// How long a write to a renderer may take before it is disconnected.
+pub(crate) const WRITE_PATIENCE: Duration = Duration::from_millis(500);
+/// How long a refused connection gets to read its sentence and leave.
+const REFUSAL_DRAIN: Duration = Duration::from_millis(200);
+/// How many bytes a refused connection may still send while leaving.
+const DRAIN_LIMIT: usize = 4096;
 
 /// What a renderer connection tells the main loop.
 pub(crate) enum NetEvent {
-    /// Its hello was read and waits for the main loop's answer.
+    /// Its secret was right and its hello depends on the main loop's answer.
     Hello {
         /// Which connection.
         id: u64,
@@ -38,7 +45,7 @@ pub(crate) enum NetEvent {
         /// The length it claimed.
         length: u32,
     },
-    /// The connection closed.
+    /// The connection closed before it was accepted.
     Closed {
         /// Which connection.
         id: u64,
@@ -51,6 +58,24 @@ pub(crate) enum Decision {
     Accept,
     /// Refuse with this sentence and close.
     Refuse(String),
+}
+
+/// Reads from the stream while the one hello deadline still has time left.
+struct Until<'a> {
+    stream: &'a mut TcpStream,
+    deadline: Instant,
+}
+
+impl Read for Until<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let remaining = self
+            .deadline
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "the hello ran out of time"))?;
+        self.stream.set_read_timeout(Some(remaining))?;
+        self.stream.read(buffer)
+    }
 }
 
 /// Accepts one connection if one is waiting, starts its reader and returns
@@ -71,6 +96,7 @@ pub(crate) fn accept(
     };
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_nodelay(true);
+    let _ = stream.set_write_timeout(Some(WRITE_PATIENCE));
     let writer = match stream.try_clone() {
         Ok(writer) => writer,
         Err(error) => {
@@ -90,8 +116,14 @@ pub(crate) fn accept(
 }
 
 fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
-    let _ = stream.set_read_timeout(Some(HELLO_PATIENCE));
-    let greeting = hello::read_for(&mut stream, secret);
+    let deadline = Instant::now() + HELLO_PATIENCE;
+    let greeting = {
+        let mut until = Until {
+            stream: &mut stream,
+            deadline,
+        };
+        hello::read_for(&mut until, secret)
+    };
     let decision = match greeting {
         Greeting::WrongSecret | Greeting::Malformed => {
             let _ = tx.send(Message::Net(NetEvent::Closed { id }));
@@ -109,7 +141,8 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
             {
                 return;
             }
-            answer.recv_timeout(HELLO_PATIENCE).ok()
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            answer.recv_timeout(remaining).ok()
         }
     };
     match decision {
@@ -118,14 +151,22 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
             let _ = frame::write(&mut stream, sentence.as_bytes());
             let _ = stream.shutdown(Shutdown::Write);
             let _ = tx.send(Message::Net(NetEvent::Closed { id }));
-            let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+            let drain_deadline = Instant::now() + REFUSAL_DRAIN;
             let mut drained = [0_u8; 512];
-            while matches!(stream.read(&mut drained), Ok(count) if count > 0) {}
-            drop(stream);
+            let mut total = 0_usize;
+            let mut until = Until {
+                stream: &mut stream,
+                deadline: drain_deadline,
+            };
+            while total < DRAIN_LIMIT {
+                match until.read(&mut drained) {
+                    Ok(0) | Err(_) => break,
+                    Ok(count) => total += count,
+                }
+            }
             return;
         }
         None => {
-            drop(stream);
             let _ = tx.send(Message::Net(NetEvent::Closed { id }));
             return;
         }

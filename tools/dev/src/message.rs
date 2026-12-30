@@ -9,6 +9,11 @@ use crate::net::NetEvent;
 pub(crate) enum Message {
     /// A renderer connection changed.
     Net(NetEvent),
+    /// A child loaded its library and is ready to be checked and started.
+    CoreReady {
+        /// Which core.
+        core_id: u64,
+    },
     /// A core showed a batch.
     CoreBatch {
         /// Which core.

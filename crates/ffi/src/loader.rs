@@ -12,16 +12,14 @@ use std::fs::File;
 use std::io::{self, BufReader, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd};
 use std::path::Path;
-use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use crate::{Handle, Show, Take};
 
 /// The largest payload of one message between the tool and this child.
 pub const MESSAGE_LIMIT: usize = 16 * 1024 * 1024;
 
-/// Tool to child: `[u32 payload length][u8 kind][payload]`.
+/// Tool to child: begin the core from these kept bytes.
 pub const START: u8 = 0;
 /// Tool to child: an event for the current core.
 pub const EVENT: u8 = 1;
@@ -29,8 +27,6 @@ pub const EVENT: u8 = 1;
 pub const SAVE: u8 = 2;
 /// Tool to child: ask for a contract's fingerprint; request number and name.
 pub const CONTRACT: u8 = 3;
-/// Tool to child: stop the core and leave.
-pub const STOP: u8 = 4;
 
 /// Child to tool: a batch from the core.
 pub const BATCH: u8 = 0;
@@ -40,8 +36,10 @@ pub const SAVED: u8 = 1;
 pub const NO_SAVE: u8 = 2;
 /// Child to tool: a contract's fingerprint, or none; request number and flag.
 pub const CONTRACT_VALUE: u8 = 3;
-/// Child to tool: the core ended and its last `show` was made.
-pub const ENDED: u8 = 4;
+/// Child to tool: the library is loaded and its symbols are resolved.
+pub const READY: u8 = 4;
+/// Child to tool: the library could not be loaded; payload is the reason.
+pub const LOAD_FAILED: u8 = 5;
 
 /// Writes one framed message.
 ///
@@ -101,7 +99,7 @@ unsafe extern "C" {
     fn dlsym(library: *mut c_void, name: *const c_char) -> *mut c_void;
     fn dlclose(library: *mut c_void) -> c_int;
     fn dlerror() -> *mut c_char;
-    fn dup(fd: c_int) -> c_int;
+    fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
     fn dup2(old: c_int, new: c_int) -> c_int;
 }
 
@@ -110,8 +108,29 @@ const NOW_LOCAL: c_int = 0x2 | 0x4;
 #[cfg(not(target_os = "macos"))]
 const NOW_LOCAL: c_int = 0x2;
 
+// Darwin (macOS and iOS) and Linux number this command differently.
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "tvos",
+    target_os = "watchos"
+))]
+const F_DUPFD_CLOEXEC: c_int = 67;
+#[cfg(target_os = "linux")]
+const F_DUPFD_CLOEXEC: c_int = 1030;
+
 fn last_error() -> io::Error {
     io::Error::last_os_error()
+}
+
+fn duplicate(fd: c_int) -> io::Result<File> {
+    // SAFETY: fd is open in this process and fcntl only reads its table.
+    let copy = unsafe { fcntl(fd, F_DUPFD_CLOEXEC, 0) };
+    if copy < 0 {
+        return Err(last_error());
+    }
+    // SAFETY: the new descriptor belongs to this File and no other owner exists.
+    Ok(unsafe { File::from_raw_fd(copy) })
 }
 
 fn load_error() -> io::Error {
@@ -123,6 +142,19 @@ fn load_error() -> io::Error {
     // SAFETY: dlerror returns a null-terminated string owned by the loader.
     let message = unsafe { CStr::from_ptr(pointer) }.to_string_lossy();
     io::Error::other(message.into_owned())
+}
+
+fn symbol(library: *mut c_void, name: &str) -> io::Result<*mut c_void> {
+    let name = CString::new(name).expect("a symbol name");
+    // SAFETY: the library is open and name is a C string.
+    let pointer = unsafe {
+        dlerror();
+        dlsym(library, name.as_ptr())
+    };
+    if pointer.is_null() {
+        return Err(load_error());
+    }
+    Ok(pointer)
 }
 
 struct Symbols {
@@ -145,14 +177,15 @@ impl Symbols {
             return Err(load_error());
         }
         let result = (|| {
-            // SAFETY: the library is open and the name is a C string.
-            let start = unsafe { symbol(library, "ferrux_start")? };
+            // SAFETY: the library is open and each call names an exported symbol.
+            let start: Start = unsafe { std::mem::transmute(symbol(library, "ferrux_start")?) };
             // SAFETY: as above.
-            let dispatch = unsafe { symbol(library, "ferrux_dispatch")? };
+            let dispatch: Dispatch =
+                unsafe { std::mem::transmute(symbol(library, "ferrux_dispatch")?) };
             // SAFETY: as above.
-            let save = unsafe { symbol(library, "ferrux_save")? };
+            let save: Save = unsafe { std::mem::transmute(symbol(library, "ferrux_save")?) };
             // SAFETY: as above.
-            let stop = unsafe { symbol(library, "ferrux_stop")? };
+            let stop: Stop = unsafe { std::mem::transmute(symbol(library, "ferrux_stop")?) };
             Ok(Self {
                 library,
                 start,
@@ -176,60 +209,22 @@ impl Symbols {
         {
             return None;
         }
-        let symbol = CString::new(format!("ferrux_contract_{name}")).ok()?;
-        // SAFETY: the library is open and symbol is a C string.
-        let pointer = unsafe {
-            dlerror();
-            dlsym(self.library, symbol.as_ptr())
-        };
-        if pointer.is_null() {
-            return None;
-        }
+        let pointer = symbol(self.library, &format!("ferrux_contract_{name}")).ok()?;
         // SAFETY: component! exports this symbol with this signature.
-        let fingerprint: Contract = unsafe { std::mem::transmute_copy(&pointer) };
+        let fingerprint: Contract = unsafe { std::mem::transmute(pointer) };
         // SAFETY: the symbol comes from the app's component! declaration.
         Some(unsafe { fingerprint() })
     }
 }
 
-impl Drop for Symbols {
-    fn drop(&mut self) {
-        // SAFETY: no call into the library is made after this point.
-        unsafe { dlclose(self.library) };
-    }
-}
-
-unsafe fn symbol<T: Copy>(library: *mut c_void, name: &str) -> io::Result<T> {
-    let name = CString::new(name).expect("a symbol name");
-    // SAFETY: the library is open and name is a C string.
-    let pointer = unsafe {
-        dlerror();
-        dlsym(library, name.as_ptr())
-    };
-    if pointer.is_null() {
-        return Err(load_error());
-    }
-    assert_eq!(std::mem::size_of::<T>(), std::mem::size_of::<*mut c_void>());
-    // SAFETY: the caller names a function exported with this C signature.
-    Ok(unsafe { std::mem::transmute_copy(&pointer) })
-}
-
 struct Shown {
     writer: Arc<Mutex<File>>,
-    ended: Sender<()>,
 }
 
 unsafe extern "C" fn show(context: *mut c_void, bytes: *const u8, length: usize) {
     if bytes.is_null() {
         // SAFETY: the last call gives the context back once.
-        let shown = unsafe { Box::from_raw(context.cast::<Shown>()) };
-        let mut out = shown
-            .writer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let _ = write_message(&mut *out, ENDED, &[]);
-        let _ = out.flush();
-        let _ = shown.ended.send(());
+        drop(unsafe { Box::from_raw(context.cast::<Shown>()) });
         return;
     }
     // SAFETY: the context lives until the last call, and bytes is readable for length during it.
@@ -258,12 +253,6 @@ fn reply(writer: &Arc<Mutex<File>>, kind: u8, payload: &[u8]) -> io::Result<()> 
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     write_message(&mut *out, kind, payload)?;
     out.flush()
-}
-
-fn stop(runtime: *mut Handle, symbols: &Symbols, ended: &std::sync::mpsc::Receiver<()>) {
-    // SAFETY: the runtime came from start and is stopped once.
-    unsafe { (symbols.stop)(runtime) };
-    let _ = ended.recv_timeout(Duration::from_secs(1));
 }
 
 fn request_number(payload: &[u8]) -> io::Result<u64> {
@@ -308,30 +297,25 @@ fn contract(symbols: &Symbols, writer: &Arc<Mutex<File>>, payload: &[u8]) -> io:
     reply(writer, CONTRACT_VALUE, &reply_payload)
 }
 
-/// Redirects the app's own standard streams, then runs the library until
+fn stop(runtime: &mut Option<*mut Handle>, symbols: &Symbols) {
+    if let Some(runtime) = runtime.take() {
+        // SAFETY: the runtime came from start and is stopped once.
+        unsafe { (symbols.stop)(runtime) };
+    }
+}
+
+/// Loads the library, tells the tool it is ready, then runs the core until
 /// stopped or the tool goes away.
 ///
 /// # Errors
 ///
-/// When the streams cannot be prepared, the library cannot be loaded, or a
-/// message is malformed.
+/// When the streams cannot be prepared, a message is malformed, or the core
+/// fails after it started.
 pub fn run(library: &Path) -> io::Result<()> {
-    // SAFETY: dup duplicates the descriptors the parent gave this process.
-    let input_fd = unsafe { dup(0) };
-    if input_fd < 0 {
-        return Err(last_error());
-    }
-    // SAFETY: as above, for standard output.
-    let output_fd = unsafe { dup(1) };
-    if output_fd < 0 {
-        // SAFETY: input_fd was created by dup and is not owned elsewhere.
-        drop(unsafe { File::from_raw_fd(input_fd) });
-        return Err(last_error());
-    }
-    // SAFETY: both descriptors are new and owned by these File values.
-    let input = unsafe { File::from_raw_fd(input_fd) };
-    // SAFETY: as above.
-    let output = unsafe { File::from_raw_fd(output_fd) };
+    // Keep the framing descriptors from the app's own children. The copies
+    // live in File values and are close-on-exec; the app only sees fds 0..2.
+    let input = duplicate(0)?;
+    let output = duplicate(1)?;
     // An app that prints must not put its words among the frames: its stdout
     // goes to stderr, where the person at the terminal reads it.
     // SAFETY: fd 2 is standard error for this child.
@@ -347,65 +331,79 @@ pub fn run(library: &Path) -> io::Result<()> {
 
     let writer = Arc::new(Mutex::new(output));
     let mut input = BufReader::new(input);
-    let Some((kind, kept)) = read_message(&mut input)? else {
-        return Ok(());
+    let symbols = match Symbols::open(library) {
+        Ok(symbols) => symbols,
+        Err(error) => {
+            let _ = reply(&writer, LOAD_FAILED, error.to_string().as_bytes());
+            return Ok(());
+        }
     };
-    if kind == STOP {
-        return Ok(());
-    }
-    if kind != START {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "the first message is not a start",
-        ));
-    }
-    let symbols = Symbols::open(library)?;
-    let (ended_tx, ended_rx) = channel();
-    let context = Box::into_raw(Box::new(Shown {
-        writer: Arc::clone(&writer),
-        ended: ended_tx,
-    }));
-    let (pointer, length) = if kept.is_empty() {
-        (std::ptr::null(), 0)
-    } else {
-        (kept.as_ptr(), kept.len())
-    };
-    // SAFETY: show accepts the context on another thread until its last call,
-    // and kept is readable for length through the call, which copies it.
-    let runtime = unsafe { (symbols.start)(context.cast(), show, pointer, length) };
+    reply(&writer, READY, &[])?;
 
+    let mut runtime: Option<*mut Handle> = None;
     loop {
         let message = read_message(&mut input);
         let (kind, payload) = match message {
             Ok(Some(message)) => message,
             Ok(None) => break,
             Err(error) => {
-                stop(runtime, &symbols, &ended_rx);
+                stop(&mut runtime, &symbols);
                 return Err(error);
             }
         };
         let handled = match kind {
-            EVENT => {
-                // SAFETY: the runtime is live and the payload is the event bytes.
-                unsafe { (symbols.dispatch)(runtime, payload.as_ptr(), payload.len()) };
-                Ok(())
-            }
-            SAVE => save(runtime, &symbols, &writer, &payload),
             CONTRACT => contract(&symbols, &writer, &payload),
-            STOP => {
-                stop(runtime, &symbols, &ended_rx);
-                return Ok(());
+            START => {
+                if runtime.is_some() {
+                    Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "the core has already started",
+                    ))
+                } else {
+                    let (pointer, length) = if payload.is_empty() {
+                        (std::ptr::null(), 0)
+                    } else {
+                        (payload.as_ptr(), payload.len())
+                    };
+                    let context = Box::into_raw(Box::new(Shown {
+                        writer: Arc::clone(&writer),
+                    }));
+                    // SAFETY: show accepts the context on another thread until
+                    // its last call, and payload lives through this call, which
+                    // copies the kept bytes before returning.
+                    runtime =
+                        Some(unsafe { (symbols.start)(context.cast(), show, pointer, length) });
+                    Ok(())
+                }
             }
+            EVENT => match runtime {
+                Some(runtime) => {
+                    // SAFETY: the runtime is live and the payload is the event bytes.
+                    unsafe { (symbols.dispatch)(runtime, payload.as_ptr(), payload.len()) };
+                    Ok(())
+                }
+                None => Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "an event arrived before the start",
+                )),
+            },
+            SAVE => match runtime {
+                Some(runtime) => save(runtime, &symbols, &writer, &payload),
+                None => Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "a save arrived before the start",
+                )),
+            },
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "an unknown message for the core",
             )),
         };
         if let Err(error) = handled {
-            stop(runtime, &symbols, &ended_rx);
+            stop(&mut runtime, &symbols);
             return Err(error);
         }
     }
-    stop(runtime, &symbols, &ended_rx);
+    stop(&mut runtime, &symbols);
     Ok(())
 }

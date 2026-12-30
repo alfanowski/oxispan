@@ -1412,9 +1412,11 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
         .iter()
         .map(|bytes| Batch::decode(bytes).expect("a read vector is a batch"))
         .collect();
-    assert_ne!(batches.len(), 0);
+    assert!(!batches.is_empty());
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
     for batch in &batches {
+        let down = batch.shifted(-1).expect("every read vector moves down one");
+        assert_eq!(down.shifted(1), Ok(batch.clone()));
         let fixed = [0_i64, 1, -1, 7, -7, 1_000_000, -1_000_000];
         for by in fixed.into_iter().chain((0..32).map(|_| {
             state = state
@@ -1434,6 +1436,49 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
             }
         }
     }
+    let mixed = Batch {
+        sequence: 4,
+        ops: vec![
+            Op::Create {
+                id: NodeId(6),
+                kind: Kind::Page,
+            },
+            Op::Place {
+                parent: NodeId::ROOT,
+                child: NodeId(2),
+                after: Some(NodeId(3)),
+            },
+            Op::Place {
+                parent: NodeId(5),
+                child: NodeId(7),
+                after: None,
+            },
+            Op::Remove { id: NodeId(4) },
+        ],
+    };
+    assert_eq!(
+        mixed.shifted(10),
+        Ok(Batch {
+            sequence: 4,
+            ops: vec![
+                Op::Create {
+                    id: NodeId(16),
+                    kind: Kind::Page,
+                },
+                Op::Place {
+                    parent: NodeId::ROOT,
+                    child: NodeId(12),
+                    after: Some(NodeId(13)),
+                },
+                Op::Place {
+                    parent: NodeId(15),
+                    child: NodeId(17),
+                    after: None,
+                },
+                Op::Remove { id: NodeId(14) },
+            ],
+        })
+    );
     let largest = Batch {
         sequence: 1,
         ops: vec![Op::Remove {
@@ -1450,7 +1495,9 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
 
 #[test]
 fn an_event_reaches_only_the_core_that_made_its_node() {
-    for bytes in vector_lines("write") {
+    let writes = vector_lines("write");
+    assert!(!writes.is_empty(), "the event vectors are there");
+    for bytes in writes {
         let event = Event::decode(&bytes).expect("a write vector is an event");
         let id = event.id().0;
         assert_eq!(event.brought_back(0), Some(event.clone()));
@@ -1464,31 +1511,9 @@ fn an_event_reaches_only_the_core_that_made_its_node() {
             .brought_back(id - 1)
             .expect("the current core hears it");
         assert_eq!(brought.id(), NodeId(1));
-        assert_eq!(brought.encode(), {
-            let mut other = event.clone();
-            match &mut other {
-                Event::Activated { id }
-                | Event::TextEdited { id, .. }
-                | Event::Toggled { id, .. }
-                | Event::Selected { id, .. }
-                | Event::Picked { id, .. }
-                | Event::Slid { id, .. }
-                | Event::Left { id }
-                | Event::Refreshed { id }
-                | Event::Spanned { id, .. }
-                | Event::PeriodPicked { id, .. }
-                | Event::Chosen { id, .. }
-                | Event::TokensEdited { id, .. }
-                | Event::ColorPicked { id, .. }
-                | Event::FontPicked { id, .. }
-                | Event::Pasted { id, .. }
-                | Event::Navigated { id, .. }
-                | Event::Played { id, .. }
-                | Event::Drawn { id, .. }
-                | Event::Answered { id, .. }
-                | Event::Reported { id, .. } => *id = NodeId(1),
-            }
-            other.encode()
-        });
+        assert_eq!(bytes[2], 7, "every write vector names node 7");
+        let mut expected = bytes;
+        expected[2] = 1;
+        assert_eq!(brought.encode(), expected);
     }
 }

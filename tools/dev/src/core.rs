@@ -1,21 +1,28 @@
-//! The parent's side of the child process that holds a core.
+//! The parent's side of the child process that loads and holds a core.
 
 use std::collections::HashMap;
 use std::io::{self, BufReader, Write as _};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use ferrux_ffi::loader::{
-    BATCH, CONTRACT, CONTRACT_VALUE, EVENT, NO_SAVE, SAVE, SAVED, START, STOP, read_message,
-    write_message,
+    BATCH, CONTRACT, CONTRACT_VALUE, EVENT, LOAD_FAILED, NO_SAVE, READY, SAVE, SAVED, START,
+    read_message, write_message,
 };
 
 use crate::message::Message;
+
+/// How long a child gets to leave after its input pipe is closed.
+const STOP_LIMIT: Duration = Duration::from_millis(500);
+/// How many frames may wait for a core that is not reading its input.
+const QUEUE_LIMIT: usize = 64;
 
 /// What the library says about one component contract.
 pub(crate) enum ContractAnswer {
@@ -35,39 +42,35 @@ enum Reply {
 /// One child process and the core it holds.
 pub(crate) struct Core {
     id: u64,
-    stdin: Mutex<ChildStdin>,
+    frames: Mutex<Option<SyncSender<Vec<u8>>>>,
+    stop: Arc<AtomicBool>,
+    writer: Option<JoinHandle<()>>,
+    reader: Option<JoinHandle<()>>,
     child: Arc<Mutex<Child>>,
     next_request: AtomicU64,
-    batches: Arc<AtomicU64>,
     waiters: Arc<Mutex<HashMap<u64, Sender<Reply>>>>,
 }
 
 impl Core {
-    /// Starts the child, which loads `library`, and hands it `kept` to begin.
+    /// Starts the child for `library`; it loads the library and reports ready
+    /// through `Message::CoreReady`.
     ///
     /// # Errors
     ///
-    /// When the child cannot be started or its start message cannot be written.
-    pub(crate) fn spawn(
-        id: u64,
-        library: &Path,
-        kept: &[u8],
-        tx: Sender<Message>,
-    ) -> io::Result<Self> {
+    /// When the child cannot be started.
+    pub(crate) fn spawn(id: u64, library: &Path, tx: Sender<Message>) -> io::Result<Self> {
         let executable = std::env::current_exe()?;
+        let (parent_input, child_input) = UnixStream::pair()?;
+        parent_input.set_nonblocking(true)?;
+        let input: OwnedFd = child_input.into();
         let mut child = Command::new(executable)
             .arg("__core")
             .arg(library)
-            .stdin(Stdio::piped())
+            .stdin(Stdio::from(input))
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
             .spawn()?;
         let pid = child.id();
-        let Some(stdin) = child.stdin.take() else {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(io::Error::other("the child has no input"));
-        };
         let Some(stdout) = child.stdout.take() else {
             let _ = child.kill();
             let _ = child.wait();
@@ -75,35 +78,29 @@ impl Core {
         };
         let child = Arc::new(Mutex::new(child));
         let waiters = Arc::new(Mutex::new(HashMap::new()));
-        let batches = Arc::new(AtomicU64::new(0));
-        let core = Self {
-            id,
-            stdin: Mutex::new(stdin),
-            child: Arc::clone(&child),
-            next_request: AtomicU64::new(1),
-            batches: Arc::clone(&batches),
-            waiters: Arc::clone(&waiters),
-        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let (frames, inbox) = mpsc::sync_channel::<Vec<u8>>(QUEUE_LIMIT);
+        let writer_stop = Arc::clone(&stop);
+        let writer = thread::Builder::new()
+            .name(format!("core-{id}-write"))
+            .spawn(move || write_loop(parent_input, &inbox, &writer_stop))?;
         let reader_child = Arc::clone(&child);
         let reader_waiters = Arc::clone(&waiters);
-        let reader_batches = Arc::clone(&batches);
-        thread::Builder::new()
+        let reader = thread::Builder::new()
             .name(format!("core-{id}"))
             .spawn(move || {
-                read(
-                    id,
-                    pid,
-                    stdout,
-                    &tx,
-                    &reader_child,
-                    &reader_waiters,
-                    &reader_batches,
-                );
+                read(id, pid, stdout, &tx, &reader_child, &reader_waiters);
             })?;
-        if core.send(START, kept).is_err() {
-            return Err(io::Error::other("the child would not take its start"));
-        }
-        Ok(core)
+        Ok(Self {
+            id,
+            frames: Mutex::new(Some(frames)),
+            stop,
+            writer: Some(writer),
+            reader: Some(reader),
+            child,
+            next_request: AtomicU64::new(1),
+            waiters,
+        })
     }
 
     /// The core's generation number.
@@ -111,14 +108,14 @@ impl Core {
         self.id
     }
 
-    /// How many batch frames this core has shown.
-    pub(crate) fn batches(&self) -> u64 {
-        self.batches.load(Ordering::SeqCst)
+    /// Tells the loaded library to start its core from `kept`.
+    pub(crate) fn start(&self, kept: &[u8]) -> bool {
+        self.send_frame(START, kept)
     }
 
     /// Hands over an event, already moved back to this core's ids.
-    pub(crate) fn dispatch(&self, event: &[u8]) {
-        let _ = self.send(EVENT, event);
+    pub(crate) fn dispatch(&self, event: &[u8]) -> bool {
+        self.send_frame(EVENT, event)
     }
 
     /// Asks the core for its kept bytes, waiting at most `patience`.
@@ -138,13 +135,19 @@ impl Core {
         }
     }
 
-    fn send(&self, kind: u8, payload: &[u8]) -> io::Result<()> {
-        let mut stdin = self
-            .stdin
+    fn send_frame(&self, kind: u8, payload: &[u8]) -> bool {
+        let mut bytes = Vec::with_capacity(9 + payload.len());
+        if write_message(&mut bytes, kind, payload).is_err() {
+            return false;
+        }
+        let guard = self
+            .frames
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        write_message(&mut *stdin, kind, payload)?;
-        stdin.flush()
+        let Some(frames) = guard.as_ref() else {
+            return false;
+        };
+        frames.try_send(bytes).is_ok()
     }
 
     fn request(&self, kind: u8, extra: &[u8], patience: Duration) -> Option<Reply> {
@@ -157,7 +160,7 @@ impl Core {
         let mut payload = Vec::with_capacity(8 + extra.len());
         payload.extend_from_slice(&request.to_le_bytes());
         payload.extend_from_slice(extra);
-        if self.send(kind, &payload).is_err() {
+        if !self.send_frame(kind, &payload) {
             self.waiters
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -174,10 +177,19 @@ impl Core {
         reply
     }
 
-    /// Stops the child, killing it if it will not leave by itself.
-    pub(crate) fn shutdown(&self) {
-        let _ = self.send(STOP, &[]);
-        let deadline = Instant::now() + Duration::from_millis(500);
+    /// Closes the child's input, waits a little for it to leave, then kills it.
+    pub(crate) fn shutdown(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let sender = self
+            .frames
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        drop(sender);
+        if let Some(writer) = self.writer.take() {
+            let _ = writer.join();
+        }
+        let deadline = Instant::now() + STOP_LIMIT;
         loop {
             let exited = {
                 let mut child = self
@@ -191,14 +203,19 @@ impl Core {
             }
             thread::sleep(Duration::from_millis(2));
         }
-        let mut child = self
-            .child
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if matches!(child.try_wait(), Ok(None)) {
-            let _ = child.kill();
+        {
+            let mut child = self
+                .child
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if matches!(child.try_wait(), Ok(None)) {
+                let _ = child.kill();
+            }
+            let _ = child.wait();
         }
-        let _ = child.wait();
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
     }
 }
 
@@ -208,6 +225,40 @@ impl Drop for Core {
     }
 }
 
+fn write_loop(mut output: UnixStream, inbox: &mpsc::Receiver<Vec<u8>>, stop: &AtomicBool) {
+    while let Ok(frame) = inbox.recv() {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if write_all(&mut output, &frame, stop).is_err() {
+            break;
+        }
+    }
+    // Dropping the stream closes the child's input, which tells it to stop.
+}
+
+fn write_all(output: &mut UnixStream, mut bytes: &[u8], stop: &AtomicBool) -> io::Result<()> {
+    while !bytes.is_empty() {
+        if stop.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        match output.write(bytes) {
+            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Ok(count) => bytes = &bytes[count..],
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                ) =>
+            {
+                thread::sleep(Duration::from_micros(100));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 fn read(
     id: u64,
     pid: u32,
@@ -215,14 +266,22 @@ fn read(
     tx: &Sender<Message>,
     child: &Arc<Mutex<Child>>,
     waiters: &Arc<Mutex<HashMap<u64, Sender<Reply>>>>,
-    batches: &Arc<AtomicU64>,
 ) {
     let mut input = BufReader::new(stdout);
     let mut failure = None;
+    let mut load_failure = None;
     loop {
         match read_message(&mut input) {
+            Ok(Some((READY, _))) => {
+                if tx.send(Message::CoreReady { core_id: id }).is_err() {
+                    break;
+                }
+            }
+            Ok(Some((LOAD_FAILED, payload))) => {
+                load_failure = Some(String::from_utf8_lossy(&payload).into_owned());
+                break;
+            }
             Ok(Some((BATCH, bytes))) => {
-                batches.fetch_add(1, Ordering::SeqCst);
                 if tx.send(Message::CoreBatch { core_id: id, bytes }).is_err() {
                     break;
                 }
@@ -254,10 +313,10 @@ fn read(
             }
         }
     }
-    let status = exit_status(child);
-    let reason = match failure {
-        Some(error) => format!("{error}; {status}"),
-        None => status,
+    let reason = match (load_failure, failure) {
+        (Some(reason), _) => reason,
+        (None, Some(error)) => format!("{error}; {}", exit_status(child)),
+        (None, None) => exit_status(child),
     };
     waiters
         .lock()
