@@ -2,7 +2,7 @@
 
 use ferrux::{
     Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu, page,
-    row, section, slider, stack, tabs, time_picker, toggle,
+    row, section, slider, stack, tabs, text, time_picker, toggle,
 };
 
 use crate::model::{Note, State, Template};
@@ -10,7 +10,7 @@ use crate::model::{Note, State, Template};
 pub(crate) fn root(state: &State) -> Tabs {
     let note = {
         let state = state.clone();
-        move |note: &Note| note_page(&state, note)
+        move |id: &u32| note_page(&state, *id)
     };
     let nowhere = ferrux::Signal::new(Vec::<()>::new());
     tabs(&state.tab)
@@ -30,11 +30,15 @@ fn notes_page(state: &State) -> Page {
     let note_row = {
         let state = state.clone();
         move |note: &Note| -> Row {
-            let (path, note) = (state.path.clone(), note.clone());
+            let (state, id) = (state.clone(), note.id);
             row(&note.name)
                 .detail(format!("{} words", note.words))
-                .on_open(move || path.update(|path| path.push(note.clone())))
+                .on_open(move || state.open(id))
         }
+    };
+    let ready = {
+        let state = state.clone();
+        move || state.ready()
     };
     let add = {
         let state = state.clone();
@@ -53,13 +57,14 @@ fn notes_page(state: &State) -> Page {
         .action(
             action("Add", add.clone())
                 .symbol(Symbol::Add)
-                .role(Role::Primary),
+                .role(Role::Primary)
+                .enabled(ready.clone()),
         )
         .content(
             list(&state.notes, |note| note.id, note_row).otherwise(
                 empty("No notes yet")
                     .detail("The ones you add will be here.")
-                    .action(action("Add a note", add)),
+                    .action(action("Add a note", add).enabled(ready)),
                 failed(
                     "Couldn't load your notes",
                     action("Try again", reload).symbol(Symbol::Retry),
@@ -70,9 +75,9 @@ fn notes_page(state: &State) -> Page {
 }
 
 fn new_note_page(state: &State) -> Page {
-    let has_name = {
-        let draft = state.draft.clone();
-        move || draft.with(|name| !name.trim().is_empty())
+    let can_save = {
+        let state = state.clone();
+        move || state.ready() && state.draft.with(|name| !name.trim().is_empty())
     };
     let save = {
         let state = state.clone();
@@ -83,7 +88,7 @@ fn new_note_page(state: &State) -> Page {
             action("Save", save)
                 .symbol(Symbol::Done)
                 .role(Role::Primary)
-                .enabled(has_name),
+                .enabled(can_save),
         )
         .content(
             section()
@@ -92,21 +97,36 @@ fn new_note_page(state: &State) -> Page {
         )
 }
 
-fn note_page(state: &State, note: &Note) -> Page {
+/// The page of one note. It is described from the id, so it can be open before
+/// the notes are here, and it follows the note when it changes.
+fn note_page(state: &State, id: u32) -> Page {
+    let name = {
+        let state = state.clone();
+        move || state.about(id, |note| note.name.clone())
+    };
+    let words = {
+        let state = state.clone();
+        move || state.about(id, |note| format!("{} words", note.words))
+    };
+    let ready = {
+        let state = state.clone();
+        move || state.ready()
+    };
     let delete = {
-        let (state, id) = (state.clone(), note.id);
+        let state = state.clone();
         move || state.delete(id)
     };
-    page(note.name.as_str())
+    page(name)
         .action(
             menu("More").symbol(Symbol::More).action(
                 action("Delete", delete)
                     .symbol(Symbol::Delete)
                     .role(Role::Destructive)
+                    .enabled(ready)
                     .confirm(confirm("Delete this note?").detail("It cannot come back.")),
             ),
         )
-        .content(section().item(row("Length").detail(format!("{} words", note.words))))
+        .content(section().title("Length").item(text(words)))
 }
 
 fn settings_page(state: &State) -> Page {

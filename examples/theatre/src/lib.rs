@@ -83,7 +83,7 @@ pub fn launch() -> App {
 /// The app on `state`.
 pub fn app(state: &State) -> App {
     let nowhere = Signal::new(Vec::<()>::new());
-    App::launch(&stack(evening(state), &nowhere, |()| page("")))
+    App::launch(|| stack(evening(state), &nowhere, |()| page("")))
 }
 
 fn evening(state: &State) -> Page {

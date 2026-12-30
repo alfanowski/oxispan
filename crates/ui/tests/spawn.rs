@@ -46,13 +46,15 @@ fn a_panicking_work_drops_its_continuation_and_the_runtime_lives() {
                 let title = title.clone();
                 move || title.get()
             };
-            App::launch(&stack(
-                page(display)
-                    .action(action("Go", go))
-                    .action(action("Ping", ping)),
-                &Signal::new(Vec::<()>::new()),
-                |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-            ))
+            App::launch(|| {
+                stack(
+                    page(display)
+                        .action(action("Go", go))
+                        .action(action("Ping", ping)),
+                    &Signal::new(Vec::<()>::new()),
+                    |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                )
+            })
         },
         move |batch| {
             let _ = show.send(batch);
@@ -121,11 +123,13 @@ fn a_result_finds_the_effects_of_the_one_before_settled() {
                     .recv_timeout(PATIENCE)
                     .expect("the second result is sent");
             };
-            App::launch(&stack(
-                page("Results").action(action("Go", go)),
-                &Signal::new(Vec::<()>::new()),
-                |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-            ))
+            App::launch(|| {
+                stack(
+                    page("Results").action(action("Go", go)),
+                    &Signal::new(Vec::<()>::new()),
+                    |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                )
+            })
         },
         move |batch| {
             let _ = show.send(batch);

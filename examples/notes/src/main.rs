@@ -10,11 +10,10 @@
 use ferrux::App;
 use ferrux_headless::Headless;
 use ferrux_protocol::{Event, Kind};
-use notes::{Note, State};
+use notes::Note;
 
 fn main() {
-    let state = State::new();
-    let mut app = notes::app(&state);
+    let (state, mut app) = notes::open_from(&[]);
     let mut screen = Headless::new();
 
     let mut show = |app: &mut App, what: &str| {

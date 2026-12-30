@@ -36,15 +36,18 @@
 
 mod app;
 mod ask;
+mod codec;
 mod components;
 pub mod custom;
 mod dynamic;
 mod elsewhere;
 mod fingerprint;
 mod host;
+mod kept;
 mod keyed;
 mod order;
 mod runtime;
+mod store;
 
 pub use app::{App, Root};
 pub use components::*;
@@ -56,3 +59,10 @@ pub use ferrux_protocol::{
     Purpose, Refusal, Role, Source, Symbol, Time,
 };
 pub use runtime::{Runtime, spawn};
+pub use store::{forget, kept};
+
+/// The codec `kept!` expands to; not for apps.
+#[doc(hidden)]
+pub mod __kept {
+    pub use crate::codec::{Input, Kept, Out, Shape, read_str, write_str};
+}
