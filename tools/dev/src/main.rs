@@ -1,5 +1,6 @@
 //! `ferrux dev`: runs an app's core on the computer and reloads it on save.
 
+mod android;
 mod compile;
 mod core;
 mod cores;
@@ -35,16 +36,22 @@ fn main() -> ExitCode {
             }
         };
     }
-    match arguments.as_slice() {
-        [app] if !app.starts_with('-') => match session::run(app.clone()) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("ferrux dev: {error}");
-                ExitCode::FAILURE
-            }
-        },
+    let result = match arguments.as_slice() {
+        [app] if !app.starts_with('-') => session::run(app.clone()),
+        [app, flag, package]
+            if !app.starts_with('-') && flag == "--android" && !package.starts_with('-') =>
+        {
+            android::run(app, package)
+        }
         _ => {
-            eprintln!("usage: ferrux-dev <app>");
+            eprintln!("usage: ferrux-dev <app> [--android <package>]");
+            return ExitCode::FAILURE;
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("ferrux dev: {error}");
             ExitCode::FAILURE
         }
     }

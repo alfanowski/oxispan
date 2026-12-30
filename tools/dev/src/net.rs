@@ -52,6 +52,17 @@ pub(crate) enum NetEvent {
     },
 }
 
+/// The answer to a good hello: one payload byte 0.
+pub(crate) const ACCEPT: &[u8] = &[0];
+
+/// The answer to a refused hello: payload byte 1, then the UTF-8 sentence.
+pub(crate) fn refusal(sentence: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(1 + sentence.len());
+    bytes.push(1);
+    bytes.extend_from_slice(sentence.as_bytes());
+    bytes
+}
+
 /// What the main loop tells a connection's reader after its hello.
 pub(crate) enum Decision {
     /// The hello was right: read event frames.
@@ -146,9 +157,14 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
     let remaining = deadline.saturating_duration_since(Instant::now());
     let decision = answer.recv_timeout(remaining).ok();
     match decision {
-        Some(Decision::Accept) => {}
+        Some(Decision::Accept) => {
+            if frame::write(&mut stream, ACCEPT).is_err() {
+                let _ = tx.send(Message::Net(NetEvent::Closed { id }));
+                return;
+            }
+        }
         Some(Decision::Refuse(sentence)) => {
-            let _ = frame::write(&mut stream, sentence.as_bytes());
+            let _ = frame::write(&mut stream, &refusal(&sentence));
             let _ = stream.shutdown(Shutdown::Write);
             let _ = tx.send(Message::Net(NetEvent::Closed { id }));
             let drain_deadline = Instant::now() + REFUSAL_DRAIN;
@@ -202,9 +218,68 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::Until;
-    use crate::hello::{self, Greeting};
+    use std::collections::HashMap;
+    use std::io::Cursor;
+
+    use super::{ACCEPT, Until, refusal};
+    use crate::frame;
+    use crate::hello::{self, Contract, Greeting};
     use crate::secret::{LEN, Secret};
+
+    fn hex_bytes(hex: &str) -> Vec<u8> {
+        assert!(hex.len().is_multiple_of(2), "two hex digits a byte");
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).expect("two hex digits"))
+            .collect()
+    }
+
+    #[test]
+    fn the_dev_wire_vectors_match_the_host_side() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/vectors/dev.txt");
+        let text = std::fs::read_to_string(path).expect("the dev wire vectors");
+        let mut vectors = HashMap::new();
+        for line in text.lines() {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (name, hex) = line.split_once(' ').expect("a name and hex");
+            vectors.insert(name.to_owned(), hex_bytes(hex));
+        }
+        let secret = Secret::from_bytes(std::array::from_fn(|index| {
+            u8::try_from(index).expect("the secret is 32 bytes")
+        }));
+        let hello = vectors.get("hello").expect("a hello vector");
+        assert_eq!(
+            hello::read_for(&mut Cursor::new(hello), &secret),
+            Greeting::Good(vec![
+                Contract {
+                    name: "SeatingPlan".into(),
+                    fingerprint: 0x0123_4567_89ab_cdef,
+                },
+                Contract {
+                    name: "Chart".into(),
+                    fingerprint: 0xfedc_ba98_7654_3210,
+                },
+            ])
+        );
+        let frame_vector = vectors.get("frame").expect("a frame vector");
+        let mut written = Vec::new();
+        frame::write(&mut written, b"hello").expect("writes a frame");
+        assert_eq!(&written, frame_vector);
+        match frame::read(&mut Cursor::new(frame_vector.clone())).expect("reads a frame") {
+            frame::FrameRead::Frame(payload) => assert_eq!(payload, b"hello"),
+            _ => panic!("a frame"),
+        }
+        let accepted = vectors.get("accept").expect("an accept vector");
+        let mut written = Vec::new();
+        frame::write(&mut written, ACCEPT).expect("writes the answer");
+        assert_eq!(&written, accepted);
+        let refused = vectors.get("refuse").expect("a refusal vector");
+        let mut written = Vec::new();
+        frame::write(&mut written, &refusal("ferrux dev: refused")).expect("writes the refusal");
+        assert_eq!(&written, refused);
+    }
 
     #[test]
     fn one_deadline_covers_a_dripping_hello() {

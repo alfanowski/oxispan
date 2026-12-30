@@ -57,13 +57,16 @@ abstract class WriteBindings : Cargo() {
     }
 }
 
-/** Builds the Rust side for 64-bit ARM: every current phone, and the emulator on an ARM computer. */
+/** Builds the Rust side for one kind of processor. */
 abstract class CargoBuild : Cargo() {
     @get:Inject
     abstract val files: FileSystemOperations
 
     @get:Input
     abstract val library: Property<String>
+
+    @get:Input
+    abstract val abi: Property<Abi>
 
     @get:Internal
     abstract val ndk: DirectoryProperty
@@ -79,20 +82,20 @@ abstract class CargoBuild : Cargo() {
 
     @TaskAction
     fun build() {
+        val triple = abi.get().triple
         val host = ndk.dir("toolchains/llvm/prebuilt").get().asFile.listFiles().orEmpty().single(File::isDirectory)
         // Only here is the app a shared library, so only here does it say so.
-        cargo("rustc", "--lib", "--crate-type", "cdylib", "--target", TRIPLE) {
-            environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", "$host/bin/$TRIPLE${minSdk.get()}-clang")
+        cargo("rustc", "--lib", "--crate-type", "cdylib", "--target", triple) {
+            environment(abi.get().linker, "$host/bin/$triple${minSdk.get()}-clang")
             if (release.get()) args("--release")
         }
         files.sync {
-            from(target.dir("$TRIPLE/${if (release.get()) "release" else "debug"}")) { include("lib${library.get()}.so") }
-            into(libraries.dir("arm64-v8a"))
+            from(target.dir("$triple/${if (release.get()) "release" else "debug"}")) {
+                include("lib${library.get()}.so")
+                into(abi.get().tag)
+            }
+            into(libraries) // The whole of it, so that the library for another processor goes.
             rename { "libferrux.so" } // The name the renderer loads, whatever the app is called.
         }
-    }
-
-    private companion object {
-        const val TRIPLE = "aarch64-linux-android"
     }
 }

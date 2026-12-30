@@ -41,7 +41,7 @@ open class FerruxActivity : ComponentActivity() {
 
     private var kept: ByteArray? = null
     private val renderer: Renderer by viewModels {
-        viewModelFactory { initializer { Renderer(drawings, modules, kept) } }
+        viewModelFactory { initializer { Renderer(drawings, modules, kept, coreOpener(intent, this@FerruxActivity, drawings)) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A debug build reaches the development tool over adb reverse on loopback. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>

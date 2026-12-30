@@ -12,11 +12,12 @@ class MainActivity : FerruxActivity()
 ```
 
 To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
-by itself, once `rustup target add aarch64-linux-android` has been run.
+by itself, once `rustup target add aarch64-linux-android` has been run. For the emulator of a computer
+that is not ARM, add `x86_64-linux-android` too: Android Studio says which device a debug build is for,
+and on the command line `-Pferrux.abi=x86_64` does. A release is for phones, and all of them are ARM.
 
-**Compiled, not yet run.** All of it compiles against the libraries it declares, and the tests that
-need no device pass: the wire, the tree, the asks and the rule of web pages. Gradle has never built
-it, and no screen has shown it. `tools/check-android` is what will say whether it works.
+**Run on an emulator, not yet on a phone.** CI runs the renderer's own tests there, the example
+apps with their Rust, and the debug `notes` app through `ferrux dev` as source files are saved.
 
 ## How it is made
 
@@ -74,6 +75,35 @@ Beside the library there are two more things, each for who needs it:
   last keystroke is dropped.
 - **Turning the device keeps the app running.** When Android ends the process, the app starts again
   from Rust, and the state saved by the views is let go: it was kept by node, and the nodes are new.
+- **A debug build can run its core on the computer.** With one phone or emulator connected and the
+  debug build installed, run from the repository root:
+
+  ```sh
+  cargo run -p ferrux-dev -- notes --android dev.ferrux.notes
+  ```
+
+  The tool builds the Rust side on the computer, makes `adb reverse` for its port, stops the app and
+  starts it with one extra, `dev.ferrux.dev`, holding the port and a fresh secret. Without the
+  extra a debug app runs its own core, as a release build always does. Each save shows on the
+  device, with the open sheet and the text in it still there. More than one device needs
+  `ANDROID_SERIAL`.
+
+  All of this lives in `platforms/android/src/debug/kotlin`; a release build has only `::Core` as
+  its opener. `DevLine.kt` speaks the hello and the frames and has no Android type in it, so a
+  plain JVM test drives it over a real socket; `DevCore.kt` is the `Link`, reading and decoding on
+  its own thread, applying on the main one, and writing queued events on a sender thread so the
+  main thread never waits. `save()` returns null: in development the state lives in the tool. When
+  the connection ends, a refusal, the tool gone or a bad frame, the screen stays as it is and the
+  sentence is logged and shown in a Toast; nothing crashes and nothing is retried, because running
+  the tool again starts the app. The secret is on the device's command line for a moment, in the
+  tool's `am start` call and in the intent; that is acceptable because it only opens a port of
+  this computer, for this run, and only debug builds read it. A debug build adds the `INTERNET`
+  permission for this loopback socket.
+
+  `tools/reload-android <directory>` runs this on the connected device in CI: it starts the tool,
+  opens the sheet, types half a note, changes the sheet title in the source, checks the new title
+  with the draft still there, breaks the source and checks that the app still answers, then mends
+  it. It prints the time from the save to the change on the screen as `uiautomator` sees it.
 - **A view word in a section has one height from the renderer**, and alone in a filled page it takes
   the whole room, inside the page's padding, without the lazy grid or pull to refresh: the web page
   and the video stay clear of the bars, and the map fills the page and gives the padding to its
@@ -198,6 +228,13 @@ class MainActivity : FerruxActivity() {
 in the package `dev.ferrux.custom`, because the names of JNI functions contain it. An app that
 shrinks its code has to keep the names of native methods, as the default Android rules do.
 
+In development the hello carries the name and bindings fingerprint of every entry in
+`Drawings.all`, and the tool refuses a fingerprint that does not match its Rust library. Geometry
+still runs in the app's own `libferrux.so`: a change to a geometry function needs the Android app
+built and installed again, because the tool rebuilds only its computer-side library. A change to
+the component declaration or a geometry signature also needs
+`cargo run -p <app> --bin bindings` and an app rebuild, or the tool refuses the hello.
+
 ## Asking the system
 
 The core library carries every ask screen that needs neither Play services nor an extra
@@ -266,5 +303,8 @@ License 2.0.
 
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
-in the settings. In the theatre it takes a seat, and goes through the values of the chart. What is
-in `src/androidTest` needs a device, and has not run yet.
+in the settings. In the theatre it takes a seat, and goes through the values of the chart. CI does
+the same on an emulator. Then `tools/come-back-android` does what no test inside an app can: it
+types half a note, lets Android close the app from behind, opens it, and looks for the text.
+`tools/reload-android` saves a change in the source while the notes app runs and looks for it on
+the screen with the sheet and its draft still there.

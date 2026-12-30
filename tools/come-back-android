@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Closes the notes app as Android does when it wants the memory back, and looks at what comes back.
+
+A test inside the app cannot do this, since it ends with the app. Needs `adb`, one device, and
+the debug build of `notes` on it. When it fails, the directory says why: the screen, what was on
+it, and the log.
+
+    tools/come-back-android <directory>
+"""
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from phone import DRAFT, LIST, Phone, SHEET, WINDOW
+
+
+def close_it_from_behind(phone):
+    """`am kill` leaves alone an app that is still in front or has not finished saying where it was."""
+    phone.shell("input", "keyevent", "KEYCODE_HOME")
+
+    def closed():
+        phone.shell("am", "kill", phone.app)
+        return True if phone.process() is None else None
+
+    phone.until("the app to be closed", closed)
+
+
+def the_draft_comes_back(phone):
+    phone.shell("am", "force-stop", phone.app)
+    phone.start()
+    phone.tap(phone.shown(LIST, "Add")["Add"])
+    phone.tap(phone.shown(SHEET, "Name")["Name"])
+    phone.shell("input", "text", DRAFT.replace(" ", "%s"))
+    phone.shown(SHEET, DRAFT)
+    before = phone.process()
+    assert before is not None, "the app was gone before anyone closed it"
+    close_it_from_behind(phone)
+    phone.start()
+    phone.shown(SHEET, DRAFT)
+    after = phone.process()
+    assert after not in (None, before), f"the app was {before} and is {after}: nobody opened it again"
+
+
+def an_app_that_was_stopped_starts_fresh(phone):
+    phone.shell("am", "force-stop", phone.app)
+    phone.start()
+    now = phone.shown(LIST)
+    assert DRAFT not in now and SHEET not in now, "the draft outlived a stop"
+
+
+def nothing_broke(phone):
+    phone.nothing_broke()
+
+
+def main(directory):
+    phone = Phone(subprocess, time, window=WINDOW)
+    try:
+        phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
+        phone.shell("wm", "dismiss-keyguard")
+        phone.adb("logcat", "-c")
+        for step in (the_draft_comes_back, an_app_that_was_stopped_starts_fresh, nothing_broke):
+            try:
+                step(phone)
+            except (AssertionError, subprocess.SubprocessError) as error:
+                phone.keep(directory)
+                sys.exit(f"{step.__name__.replace('_', ' ')}: {error}")
+            print("ok ", step.__name__.replace("_", " "))
+    finally:
+        phone.run("shell", "rm", "-f", WINDOW)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]))

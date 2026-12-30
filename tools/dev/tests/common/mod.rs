@@ -416,6 +416,14 @@ impl Screen {
     pub(crate) fn connect_contracts(port: u16, secret: &str, contracts: &[(&str, u64)]) -> Self {
         let mut client = Client::connect(port);
         client.send_hello(secret, WIRE_VERSION, contracts);
+        let answer = client
+            .read_frame(Duration::from_secs(10))
+            .expect("the answer to the hello");
+        assert_eq!(
+            answer,
+            vec![0],
+            "the tool accepts the hello with one byte 0"
+        );
         Self {
             client,
             tree: Headless::new(),
