@@ -197,6 +197,14 @@ booted, stops with a sentence that says a real iPhone cannot reach this
 computer's `127.0.0.1`. A real iPhone is not supported for that reason: it
 cannot reach this computer's loopback address.
 
+To see a save reload the notes app on a simulator, run
+`tools/reload-ios "<simulator>" <directory>`. It boots the named simulator if it is not booted,
+builds and starts only `ReloadTests/testASaveReloadsTheApp`, and starts the tool with
+`--ios dev.oxispan.notes` when the test is ready. The test, skipped without the variable the
+script passes, edits the notes source itself; the script puts the source back and stops what it
+started whatever happens, and shuts the simulator down only if it booted it. On failure the
+directory keeps the tool's log, a screenshot and the app's log.
+
 A renderer gets a core for as long as that connection lives. A good hello starts
 a new core from the last kept bytes, with node ids and batch numbers from 1, and
 the ids, batch numbers and tree belong to that connection. When its renderer

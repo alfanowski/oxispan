@@ -27,6 +27,18 @@ several simulators booted, set `IOS_SIMULATOR` to one's name or UDID. A real iPh
 this computer's `127.0.0.1`, so only the simulator is supported. The iOS development connection has
 been tested over a socket, not yet with an app on a simulator.
 
+To see a save reload the notes app on a simulator, as a person would:
+
+```sh
+tools/reload-ios "iPhone 18 Pro" target/reload
+```
+
+It boots the named simulator if it is not booted, builds `NotesUITests`, and runs only
+`ReloadTests/testASaveReloadsTheApp`; the test edits the notes source itself while the script
+starts `oxispan-dev --ios dev.oxispan.notes` when the test is ready. The source is put back and
+everything the script started is stopped whatever happens; on failure `<directory>` keeps the
+tool's log, a screenshot and the app's log.
+
 ## How it is made
 
 | File | Does |
