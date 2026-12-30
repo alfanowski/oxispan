@@ -49,17 +49,14 @@ final class Core: CoreSink {
     }
 
     func save() -> Data? {
-        final class Slot {
-            var bytes: Data?
+        var saved: Data?
+        withUnsafeMutablePointer(to: &saved) { slot in
+            ferrux_save(runtime, UnsafeMutableRawPointer(slot)) { context, bytes, length in
+                guard let context else { return }
+                context.assumingMemoryBound(to: Data?.self).pointee = Data(bytes: bytes, count: length)
+            }
         }
-        let slot = Slot()
-        let context = Unmanaged.passUnretained(slot).toOpaque()
-        ferrux_save(runtime, context) { context, bytes, length in
-            guard let context else { return }
-            let slot = Unmanaged<Slot>.fromOpaque(context).takeUnretainedValue()
-            slot.bytes = Data(bytes: bytes, count: length)
-        }
-        return slot.bytes
+        return saved
     }
 }
 

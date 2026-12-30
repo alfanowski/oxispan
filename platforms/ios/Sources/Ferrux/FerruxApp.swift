@@ -37,15 +37,16 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
         rootWindow = UIWindow(windowScene: scene)
     }
 
-    // The state may not be readable at connection while the phone is locked; by the first
-    // foreground it is, and a new scene gets this callback too.
+    // Apple says `stateRestorationActivity` may not be immediately available when the scene
+    // connects, depending on the app's protection class and the device's lock state. Reading it
+    // at the first foreground is an assumption; a locked phone has not been tried.
     func sceneWillEnterForeground(_ scene: UIScene) {
-        guard renderer == nil, let rootWindow, let app = UIApplication.shared.delegate as? FerruxApp
-        else { return }
+        guard renderer == nil, let rootWindow else { return }
+        let app = UIApplication.shared.delegate as? FerruxApp
         renderer = Renderer(
             window: rootWindow,
-            modules: app.modules,
-            drawings: app.drawings,
+            modules: app?.modules ?? [],
+            drawings: app?.drawings ?? [],
             kept: Self.keptBytes(of: scene.session.stateRestorationActivity)
         )
     }
