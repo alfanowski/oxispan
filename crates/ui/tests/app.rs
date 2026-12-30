@@ -4,10 +4,10 @@
 mod device;
 
 use device::Device;
-use ferrux::{
+use oxispan::{
     Load, Page, Row, Signal, action, empty, failed, field, list, page, row, section, stack, toggle,
 };
-use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
+use oxispan_protocol::{Event, Kind, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Item {

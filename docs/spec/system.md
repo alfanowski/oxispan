@@ -68,8 +68,8 @@ by way of `{:?}`.
 
 Files never cross the wire as bytes. A file answer carries a path, a content type and the
 original name. Each copy has a unique name on disk; the path names it, and the original name is
-carried separately. The renderer moves or copies each picked file into a directory of Ferrux's
-own (`temporaryDirectory/ferrux` on iOS, `cacheDir/ferrux` on Android) and sends its path in
+carried separately. The renderer moves or copies each picked file into a directory of Oxispan's
+own (`temporaryDirectory/oxispan` on iOS, `cacheDir/oxispan` on Android) and sends its path in
 the answer. A file the system has already copied for us (`asCopy: true`) is moved, not copied
 again. A photo taken with the camera is named `photo.jpg`; the unique name is the one on disk.
 JPEG encoding of a whole scan and file copies happen off the main thread.
@@ -79,8 +79,8 @@ fresh unique name whose suffix comes only from the content type, never from the 
 or size. The original name is untrusted on both systems, and the core cuts it down to its last
 component before the app sees it: `../settings.json` arrives as `settings.json`, and a name with
 nothing left arrives as `file`. A failed copy deletes its partial file and any copies already made for the same answer.
-The library declares a `FileProvider` of its own, with authority `${applicationId}.ferrux.files`,
-exposing only `cacheDir/ferrux`; sharing, previewing, passes and the camera reach files through
+The library declares a `FileProvider` of its own, with authority `${applicationId}.oxispan.files`,
+exposing only `cacheDir/oxispan`; sharing, previewing, passes and the camera reach files through
 it, and the receiving app sees the original name through `FileProvider`'s display name parameter,
 never the unique name on disk. For `share`, `preview` and `add_pass`, a file already in the
 directory is used as it is; any other file is copied into it off the main thread, keeping its
@@ -101,7 +101,7 @@ Ownership is explicit:
   over, `Runtime::dispatch` deletes its files too. A handler that fails while copying files
   deletes the partial copies before answering `Refused(Failed)`.
 - **What was never delivered, or was left by a crash, is deleted at the next start.** At launch,
-  before the core starts, the renderer empties its `ferrux` directory once per process: the
+  before the core starts, the renderer empties its `oxispan` directory once per process: the
   temporary directory on iOS, the cache directory on Android. A process killed between copying
   and delivering, or between delivery and the app moving the file away, leaves its files there
   and they are gone at the next start.
@@ -154,7 +154,7 @@ once it has opened, never an invented `Cancelled`. An intent nobody handles is
 | `share` | `ACTION_SEND` or `ACTION_SEND_MULTIPLE` in a chooser, files through the `FileProvider` | `Nothing` once the chooser opens; `Failed` when there is nothing to share or a copy fails |
 | `browse` | `CustomTabsIntent`, `http` and `https` only | `Nothing`; a bad address is `Failed`, no browser `Unavailable` |
 | `pick_media` | the photo picker, single or multiple with the limit respected | `Files`, or `Cancelled` when nothing is picked |
-| `take_photo` | `TakePicture` into a new file in `ferrux`, after asking for a declared `CAMERA` permission | `File` named `photo.jpg`, or `Cancelled`; `Denied` when the declared permission is refused |
+| `take_photo` | `TakePicture` into a new file in `oxispan`, after asking for a declared `CAMERA` permission | `File` named `photo.jpg`, or `Cancelled`; `Denied` when the declared permission is refused |
 | `pick_file` | `OpenDocument` or `OpenMultipleDocuments` | `Files`, or `Cancelled` |
 | `scan` | optional `scan` module: ML Kit document scanner | `Files` named `scan-1.jpg` and up, or `Cancelled`; missing module or scanner is `Unavailable` |
 | `compose_mail` | `ACTION_SENDTO` with an encoded `mailto:` address, subject and body | `Nothing` |
@@ -171,25 +171,25 @@ once it has opened, never an invented `Cancelled`. An intent nobody handles is
 
 On iOS, linking PassKit, Contacts, EventKit, MapKit, CoreLocation, PhotosUI, VisionKit,
 MessageUI, AuthenticationServices, WebKit, AVKit, LinkPresentation, PencilKit or a similar
-framework affects App Store review and the app's privacy manifest. The `Ferrux` target therefore
+framework affects App Store review and the app's privacy manifest. The `Oxispan` target therefore
 knows only the request and answer shapes, the `Registry`, the usage check and the file directory,
 plus the screens that need only UIKit, which is always linked. Each other framework family is a
 separate optional Swift product whose type conforms to `Module` and registers its request handler
 or view content into the renderer's `Registry`. An app names the modules it links in
-`FerruxApp.modules`; there is one registration for system screens and view words alike. Each
+`OxispanApp.modules`; there is one registration for system screens and view words alike. Each
 module is asked in turn for a request's screen and answers `nil` when it does not have one; a
 request whose family is not linked has no screen and answers `Refused(Unavailable)`, and a view
 word whose module is not named stops with one sentence that says to link its module and name it
-in `FerruxApp.modules`. The products and an example are in
+in `OxispanApp.modules`. The products and an example are in
 [`platforms/ios/README.md`](../../platforms/ios/README.md#asking-the-system). `sign_in` uses
 Apple's own `ASAuthorizationAppleIDButton` wherever its action appears, in the bar and in a
 section alike; the button follows the appearance and is made again when that changes.
 
 On Android the core library carries every screen that needs neither Play services nor an extra
 permission; its files go through the core `FileProvider` and `browse` uses Custom Tabs. Two
-optional Gradle modules mirror the Swift products: `:ferrux-scan` registers `scan` (ML Kit
-document scanner) and `:ferrux-signin` registers `sign_in` (Credential Manager with Google). An
-app includes the module it links and names it in one line of `FerruxActivity`:
+optional Gradle modules mirror the Swift products: `:oxispan-scan` registers `scan` (ML Kit
+document scanner) and `:oxispan-signin` registers `sign_in` (Credential Manager with Google). An
+app includes the module it links and names it in one line of `OxispanActivity`:
 
 ```kotlin
 override val modules: List<Module> get() = listOf(AskScan, AskSignIn)
@@ -198,7 +198,7 @@ override val modules: List<Module> get() = listOf(AskScan, AskSignIn)
 The renderer creates its own `Registry`, each module registers its request handler and will
 register its view composables in the same registry, and a request whose module is not linked
 answers `Refused(Unavailable)`. An app without either module carries no Play services. `sign_in`
-reads the server client id from the app manifest's meta-data `dev.ferrux.server_client_id`; a
+reads the server client id from the app manifest's meta-data `dev.oxispan.server_client_id`; a
 missing key logs the key, never the request, and answers `Refused(Unavailable)`. Android has no
 special sign-in button requirement. `pay` is not offered
 on either system: a payment needs a server round trip and a design of its own

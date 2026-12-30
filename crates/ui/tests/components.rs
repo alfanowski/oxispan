@@ -4,11 +4,11 @@
 mod device;
 
 use device::Device;
-use ferrux::{
+use oxispan::{
     Date, Moment, Signal, Source, Symbol, Time, action, choice, confirm, date_picker, image, menu,
     page, section, slider, stack, tabs, text, time_picker,
 };
-use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
+use oxispan_protocol::{Event, Kind, Op, Prop, PropKey};
 
 #[test]
 fn a_choice_follows_its_signal_both_ways() {
@@ -146,7 +146,7 @@ fn tabs_open_from_either_side() {
     let open = Signal::new(0);
     let empty = Signal::new(Vec::<()>::new());
     let place = |title: &str| {
-        stack(page(title), &empty, |()| -> ferrux::Page<ferrux::Blank> {
+        stack(page(title), &empty, |()| -> oxispan::Page<oxispan::Blank> {
             unreachable!("nothing is pushed")
         })
     };

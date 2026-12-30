@@ -1,7 +1,7 @@
 //! Asking the system for something, and hearing what came back.
 //!
 //! One shape covers every request: an [`Action`] whose child is a
-//! [`Kind::Ask`](ferrux_protocol::Kind::Ask) node carrying the request. The
+//! [`Kind::Ask`](oxispan_protocol::Kind::Ask) node carrying the request. The
 //! renderer shows the system's own screen and answers once. Nothing about the
 //! open screen lives in the app.
 
@@ -25,7 +25,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::rc::Rc;
 
-use ferrux_protocol::{Answer, Contact, Credential, Event, File, Kind, Place, Prop, Refusal};
+use oxispan_protocol::{Answer, Contact, Credential, Event, File, Kind, Place, Prop, Refusal};
 
 use crate::components::{Action, action};
 use crate::dynamic::Dynamic;
@@ -49,7 +49,7 @@ pub enum Outcome<T> {
 /// kind of action it makes. The requests of one system return
 /// [`OnlyOn<Action>`](OnlyOn).
 pub struct Request<A, O = Action> {
-    wire: ferrux_protocol::Request,
+    wire: oxispan_protocol::Request,
     read: fn(&Answer) -> Option<A>,
     wrap: fn(Action) -> O,
 }
@@ -136,7 +136,7 @@ impl<A, O> Request<A, O> {
     }
 }
 
-fn shared<A: FromAnswer>(wire: ferrux_protocol::Request) -> Request<A> {
+fn shared<A: FromAnswer>(wire: oxispan_protocol::Request) -> Request<A> {
     Request {
         wire,
         read: A::read,
@@ -144,7 +144,7 @@ fn shared<A: FromAnswer>(wire: ferrux_protocol::Request) -> Request<A> {
     }
 }
 
-fn ios<A: FromAnswer>(wire: ferrux_protocol::Request) -> Request<A, OnlyOn<Action>> {
+fn ios<A: FromAnswer>(wire: oxispan_protocol::Request) -> Request<A, OnlyOn<Action>> {
     Request {
         wire,
         read: A::read,
@@ -213,7 +213,7 @@ pub(crate) fn discard(answer: &Answer) {
             && error.kind() != std::io::ErrorKind::NotFound
         {
             eprintln!(
-                "ferrux: could not delete the undelivered file at {}: {error}",
+                "oxispan: could not delete the undelivered file at {}: {error}",
                 file.path
             );
         }

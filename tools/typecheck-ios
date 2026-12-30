@@ -19,7 +19,7 @@ for mode in release debug; do
 
     check() {
         xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 -enable-testing \
-            -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Ferrux $debug "$@"
+            -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Oxispan $debug "$@"
     }
 
     module() {
@@ -28,32 +28,32 @@ for mode in release debug; do
         check -emit-module -module-name "$name" -emit-module-path "$dir/$name.swiftmodule" "$@"
     }
 
-    module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
-    for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
-        FerruxAskSafari FerruxAskPhotos FerruxAskVision FerruxAskMessages FerruxAskSignIn \
-        FerruxAskPasses FerruxAskLocation FerruxAskContacts FerruxAskEvents FerruxAskMap \
-        FerruxAskPreview; do
-        module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    module Oxispan -I platforms/ios/Sources/COxispan platforms/ios/Sources/Oxispan/*.swift
+    for target in OxispanWeb OxispanVideo OxispanMap OxispanLinkPreview OxispanDrawing \
+        OxispanAskSafari OxispanAskPhotos OxispanAskVision OxispanAskMessages OxispanAskSignIn \
+        OxispanAskPasses OxispanAskLocation OxispanAskContacts OxispanAskEvents OxispanAskMap \
+        OxispanAskPreview; do
+        module "$target" -I "$dir" -I platforms/ios/Sources/COxispan \
             platforms/ios/Sources/"$target"/*.swift
     done
-    module Theatre -I "$dir" -I platforms/ios/Sources/CFerrux \
+    module Theatre -I "$dir" -I platforms/ios/Sources/COxispan \
         -import-objc-header examples/theatre/ios/App/Bindings.h examples/theatre/ios/App/*.swift
-    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-        platforms/ios/Tests/FerruxTests/*.swift
-    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-        platforms/ios/Tests/FerruxWebTests/*.swift
-    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
+        platforms/ios/Tests/OxispanTests/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
+        platforms/ios/Tests/OxispanWebTests/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
         examples/theatre/ios/UnitTests/*.swift
-    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
         examples/theatre/ios/Tests/*.swift
 
     probe=$root/dev-probe.swift
     for symbol in DevFailure DevConfig DevLog DevEndpoint DevContract DevWire DevChannel DevSocket DevLine DevCore; do
-        printf '@testable import Ferrux\nfunc devIsPresent() { _ = %s.self }\n' "$symbol" > "$probe"
+        printf '@testable import Oxispan\nfunc devIsPresent() { _ = %s.self }\n' "$symbol" > "$probe"
         if [ "$mode" = debug ]; then
-            check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe"
-        elif check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe" >/dev/null 2>&1; then
-            echo "release Ferrux still has $symbol" >&2
+            check -I "$dir" -I platforms/ios/Sources/COxispan "$probe"
+        elif check -I "$dir" -I platforms/ios/Sources/COxispan "$probe" >/dev/null 2>&1; then
+            echo "release Oxispan still has $symbol" >&2
             exit 1
         fi
     done

@@ -1,7 +1,7 @@
 //! What the reference renderer refuses and keeps.
 
-use ferrux_headless::{Headless, Violation};
-use ferrux_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
+use oxispan_headless::{Headless, Violation};
+use oxispan_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
 
 fn batch(sequence: u64, ops: Vec<Op>) -> Batch {
     Batch { sequence, ops }

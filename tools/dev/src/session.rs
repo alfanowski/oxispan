@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use ferrux_protocol::{Batch, Event, WIRE_VERSION};
+use oxispan_protocol::{Batch, Event, WIRE_VERSION};
 
 use crate::compile::{self, Built};
 use crate::core::{Answer, Core, SAVE_PATIENCE};
@@ -165,7 +165,7 @@ impl Session {
                         Self::refuse(
                             &mut writer,
                             &decide,
-                            &format!("ferrux dev: cannot start the core: {error}"),
+                            &format!("oxispan dev: cannot start the core: {error}"),
                         );
                     }
                 }
@@ -174,7 +174,7 @@ impl Session {
                 &mut writer,
                 &decide,
                 &format!(
-                    "ferrux dev: the renderer speaks wire version {found}, this tool speaks {WIRE_VERSION}; rebuild the app in Android Studio or Xcode and run it again"
+                    "oxispan dev: the renderer speaks wire version {found}, this tool speaks {WIRE_VERSION}; rebuild the app in Android Studio or Xcode and run it again"
                 ),
             ),
             Greeting::WrongSecret | Greeting::Malformed => {}
@@ -235,10 +235,10 @@ impl Session {
             match core.contract(&contract.name, CONTRACT_PATIENCE) {
                 Answer::Found(fingerprint) if fingerprint == contract.fingerprint => None,
                 Answer::Silent => Some(
-                    "ferrux dev: the library did not answer the contract check; try again".into(),
+                    "oxispan dev: the library did not answer the contract check; try again".into(),
                 ),
                 Answer::Found(_) | Answer::Missing => Some(format!(
-                    "ferrux dev: the bindings of {} are not those of the Rust library; run `cargo run -p {} --bin bindings`, then rebuild the app in Android Studio or Xcode",
+                    "oxispan dev: the bindings of {} are not those of the Rust library; run `cargo run -p {} --bin bindings`, then rebuild the app in Android Studio or Xcode",
                     contract.name, self.app
                 )),
             }
@@ -359,7 +359,7 @@ impl Session {
     pub(crate) fn core_died(&mut self, core_id: u64, pid: u32, reason: &str) {
         if let Some(candidate) = self.take_candidate(core_id) {
             let sentence = format!(
-                "ferrux dev: the app's library did not load: {reason}; fix the error and run the app again"
+                "oxispan dev: the app's library did not load: {reason}; fix the error and run the app again"
             );
             if self.desk.active.is_some() {
                 eprintln!("{sentence}; the old app is still running");

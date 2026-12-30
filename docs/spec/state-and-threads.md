@@ -123,7 +123,7 @@ after it works. The bytes are opaque to the renderer.
 | | Android | iOS |
 | --- | --- | --- |
 | Asks when | `onSaveInstanceState`, after `onStop` | `stateRestorationActivity(for:)` |
-| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.ferrux.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
+| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.oxispan.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
 | Reads them when | `onCreate` reads that one `Bundle` entry before `super.onCreate` and gives it to the renderer | the first `sceneWillEnterForeground` reads `session.stateRestorationActivity` and starts the renderer; Apple says it may not be immediately available at connection, depending on the app's protection class and the device's lock state, and a locked phone has not been tried |
 | Killed by the system, then returned | comes back | comes back |
 | Swiped away, force stopped | fresh | fresh |
@@ -170,15 +170,15 @@ before choosing.
 
 ## Hot reload
 
-`ferrux-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
+`oxispan-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
 itself again as a child that loads that library through the `loader` feature of
-`ferrux-ffi`, and watches every file cargo's dep-info names by looking every
+`oxispan-ffi`, and watches every file cargo's dep-info names by looking every
 50 ms. With no renderer connected, a save only builds the library; the next
 renderer starts from the newest build.
 
 With `--android <package>` it also joins one Android device: it needs the debug
 build of the package installed, makes `adb reverse` for its port, then stops the
-app and starts it as the launcher does with one extra, `dev.ferrux.dev`, holding
+app and starts it as the launcher does with one extra, `dev.oxispan.dev`, holding
 `<port>:<64 lowercase hex digits>`. Without that extra a debug app runs its own
 core, as a release build always does. More than one connected device stops with
 a sentence naming `ANDROID_SERIAL`. The secret is on the device's command line
@@ -188,8 +188,8 @@ builds read it.
 
 With `--ios <bundle>` it joins one booted iOS simulator through `xcrun simctl`:
 the debug build of the bundle has to be installed, and `simctl launch
---terminate-running-process` starts it with `SIMCTL_CHILD_FERRUX_DEV` holding
-`<port>:<64 lowercase hex digits>`, which the app reads as `FERRUX_DEV`. The
+--terminate-running-process` starts it with `SIMCTL_CHILD_OXISPAN_DEV` holding
+`<port>:<64 lowercase hex digits>`, which the app reads as `OXISPAN_DEV`. The
 secret is in the launched app's environment, not in its arguments, for the same
 reason and with the same limits. More than one booted simulator stops with a
 sentence naming `IOS_SIMULATOR`; no booted simulator, or a named one that is not
@@ -212,7 +212,7 @@ that stops says why on the terminal; the next save starts another. Kept bytes
 are saved twice on every reload: when the change is noticed, in case the core
 dies, and again at the swap. A save costs about 15 µs.
 
-**Ids and the splice.** Each core counts its ids from 1, so `ferrux-protocol`
+**Ids and the splice.** Each core counts its ids from 1, so `oxispan-protocol`
 moves every id of a batch into the renderer's range and brings an event for the
 current core back to its local id. An event for an earlier core reaches nobody.
 Ids never wrap; running out ends the session with a sentence. The first batch of a
@@ -225,7 +225,7 @@ on across cores of one connection without a gap.
 prints on standard error with a fresh 32-byte secret:
 
 ```text
-ferrux dev: listening on 127.0.0.1:54321 secret <64 hex digits>
+oxispan dev: listening on 127.0.0.1:54321 secret <64 hex digits>
 ```
 
 The newest renderer with the right secret takes the place of the one before, so
@@ -265,7 +265,7 @@ tool gone, a bad frame) the screen stays as it is and the sentence goes to the l
 activity that the system recreates finds the same extra and connects again; if the tool is gone it
 says so.
 
-**iOS.** The same wire and answer byte are in `platforms/ios/Sources/Ferrux/Dev.swift`, all inside
+**iOS.** The same wire and answer byte are in `platforms/ios/Sources/Oxispan/Dev.swift`, all inside
 `#if DEBUG`: `DevWire` speaks the hello and frames, `DevLine` reads a frame only after checking its
 length against the limit, and `DevCore` is the `CoreSink`. It runs one structured task that reads
 and writes through an `AsyncStream` of events, and the task holds the sink only weakly, so dropping
@@ -276,9 +276,9 @@ stream per connection stay ordered, and `NWConnection` is
 `Sendable`, so there is no lock or thread of its own and the main thread only waits in suspension.
 The answer has the same 10 s limit as Android for the same reason. `save()` returns null, and the
 scene's kept bytes are neither used nor overwritten with an empty activity: when a save is null,
-`stateRestorationActivity` keeps the scene's previous activity. An unreadable `FERRUX_DEV` says so
+`stateRestorationActivity` keeps the scene's previous activity. An unreadable `OXISPAN_DEV` says so
 and does not fall back to the app's own core. When the connection ends the screen stays as it is
-and the sentence goes to `os.Logger` (subsystem `dev.ferrux`, category `dev`); there is no alert or
+and the sentence goes to `os.Logger` (subsystem `dev.oxispan`, category `dev`); there is no alert or
 view of ours, and nothing is retried because running the tool again starts the app.
 
 **Custom components in development.** The hello carries every entry of `Drawings.all` with the
@@ -330,5 +330,5 @@ applied, at 1-minute load 2.5:
 Nearly all of the load row is macOS checking a library it has not seen before.
 The tests build the app in a temporary copy of the workspace and run the real
 tool and real socket; run them with
-`cargo test -p ferrux-dev --test reloads -- --ignored --nocapture` (about 9 and
+`cargo test -p oxispan-dev --test reloads -- --ignored --nocapture` (about 9 and
 12 s on a quiet Mac).

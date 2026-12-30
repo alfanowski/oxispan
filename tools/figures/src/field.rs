@@ -74,7 +74,7 @@ pub(crate) fn hero(theme: &Theme) -> String {
         south: [word[0] + wordmark::WIDTH + 6.0, middle],
     };
 
-    let mut svg = Svg::new(WIDTH, HEIGHT, "Ferrux");
+    let mut svg = Svg::new(WIDTH, HEIGHT, "Oxispan");
     svg.raw(style(theme));
     svg.raw("<g fill=\"none\" stroke-linecap=\"round\" stroke-width=\"2.2\">");
     let mut dice = Dice(0x9E37_79B9);
@@ -193,7 +193,7 @@ fn style(theme: &Theme) -> String {
 /// The mark: a bar of iron and the lines of its field, one side for each
 /// platform.
 pub(crate) fn mark(theme: &Theme) -> String {
-    let mut svg = Svg::new(128.0, 128.0, "Ferrux");
+    let mut svg = Svg::new(128.0, 128.0, "Oxispan");
     svg.raw("<g fill=\"none\" stroke-width=\"9\" stroke-linecap=\"round\">");
     for (reach, rise, colour) in [(54.0, 45.0, theme.blue), (34.0, 27.0, theme.copper)] {
         for side in [-1.0, 1.0] {

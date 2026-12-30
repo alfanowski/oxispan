@@ -3,11 +3,11 @@
 mod device;
 
 use device::Device;
-use ferrux::{
+use oxispan::{
     Load, Role, Row, Signal, Source, Symbol, action, ask, browse, carousel, confirm, empty, failed,
     grid, list, notice, page, pages, progress, row, section, split, stack, tabs,
 };
-use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey, Request};
+use oxispan_protocol::{Event, Kind, NodeId, Op, Prop, PropKey, Request};
 
 #[derive(Clone, PartialEq)]
 struct Tile {
@@ -392,9 +392,11 @@ fn badges_show_a_count_and_hide_zero() {
     let open = Signal::new(0);
     let nowhere = Signal::new(Vec::<()>::new());
     let place = |title: &str| {
-        stack(page(title), &nowhere, |()| -> ferrux::Page<ferrux::Blank> {
-            unreachable!("nothing is pushed")
-        })
+        stack(
+            page(title),
+            &nowhere,
+            |()| -> oxispan::Page<oxispan::Blank> { unreachable!("nothing is pushed") },
+        )
     };
     let device = Device::launch(|| {
         tabs(&open)
@@ -673,9 +675,11 @@ fn a_tab_badge_follows_a_count() {
     let count = Signal::new(2_u32);
     let nowhere = Signal::new(Vec::<()>::new());
     let place = |title: &str| {
-        stack(page(title), &nowhere, |()| -> ferrux::Page<ferrux::Blank> {
-            unreachable!("nothing is pushed")
-        })
+        stack(
+            page(title),
+            &nowhere,
+            |()| -> oxispan::Page<oxispan::Blank> { unreachable!("nothing is pushed") },
+        )
     };
     let mut device = Device::launch(|| {
         tabs(&open)

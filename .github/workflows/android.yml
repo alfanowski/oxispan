@@ -109,18 +109,18 @@ jobs:
           done
       - name: Tests that need no device
         working-directory: examples/notes/android
-        run: ./gradlew :plugin:test :ferrux:testDebugUnitTest :ferrux:assembleDebugAndroidTest
+        run: ./gradlew :plugin:test :oxispan:testDebugUnitTest :oxispan:assembleDebugAndroidTest
       - name: The renderer on the emulator
         working-directory: examples/notes/android
-        run: ./gradlew :ferrux:connectedDebugAndroidTest
+        run: ./gradlew :oxispan:connectedDebugAndroidTest
       - name: The apps on the emulator, with their Rust
         run: |
           for app in notes theatre; do
-            (cd "examples/$app/android" && ./gradlew -Pferrux.abi=x86_64 :connectedDebugAndroidTest)
+            (cd "examples/$app/android" && ./gradlew -Poxispan.abi=x86_64 :connectedDebugAndroidTest)
           done
       - name: An app that the system closed comes back where it was
         run: |
-          (cd examples/notes/android && ./gradlew -Pferrux.abi=x86_64 :installDebug)
+          (cd examples/notes/android && ./gradlew -Poxispan.abi=x86_64 :installDebug)
           PATH="$ANDROID_HOME/platform-tools:$PATH" tools/come-back-android "$RUNNER_TEMP/come-back"
       - name: A save shows on the app as it runs
         run: |

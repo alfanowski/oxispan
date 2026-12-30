@@ -6,9 +6,9 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ferrux::{App, Batch, Event, Runtime, Signal, action, ask, page, pick_media, spawn, stack};
-use ferrux_headless::Headless;
-use ferrux_protocol::{Answer, File, Kind, NodeId, Op, Prop};
+use oxispan::{App, Batch, Event, Runtime, Signal, action, ask, page, pick_media, spawn, stack};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Answer, File, Kind, NodeId, Op, Prop};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -30,7 +30,7 @@ fn start() -> (Runtime, Receiver<Batch>) {
                 stack(
                     page,
                     &Signal::new(Vec::<()>::new()),
-                    |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                    |()| -> oxispan::Page<oxispan::Blank> { unreachable!("nothing is pushed") },
                 )
             })
         },
@@ -135,7 +135,7 @@ fn trigger_app(
 
 fn scratch(name: &str) -> File {
     let directory =
-        std::env::temp_dir().join(format!("ferrux-runtime-{}-{name}", std::process::id()));
+        std::env::temp_dir().join(format!("oxispan-runtime-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a scratch directory");
     let path = directory.join(name);
     std::fs::write(&path, "hello").expect("a scratch file");
@@ -276,7 +276,7 @@ fn a_panic_on_the_core_thread_ends_the_process() {
                     stack(
                         page("Page").action(action("Break", || panic!("the app is broken"))),
                         &Signal::new(Vec::<()>::new()),
-                        |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                        |()| -> oxispan::Page<oxispan::Blank> { unreachable!("nothing is pushed") },
                     )
                 })
             },

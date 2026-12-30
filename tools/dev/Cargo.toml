@@ -1,5 +1,5 @@
 [package]
-name = "ferrux-dev"
+name = "oxispan-dev"
 description = "Runs an app's core on the computer and reloads it when a source file is saved."
 version.workspace = true
 edition.workspace = true
@@ -13,10 +13,10 @@ publish.workspace = true
 workspace = true
 
 [[bin]]
-name = "ferrux-dev"
+name = "oxispan-dev"
 path = "src/main.rs"
 
 [dependencies]
-ferrux-ffi = { workspace = true, features = ["loader"] }
-ferrux-headless.workspace = true
-ferrux-protocol.workspace = true
+oxispan-ffi = { workspace = true, features = ["loader"] }
+oxispan-headless.workspace = true
+oxispan-protocol.workspace = true

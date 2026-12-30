@@ -19,5 +19,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "notes"
 
-include(":ferrux")
-project(":ferrux").projectDir = file("../../../platforms/android")
+include(":oxispan")
+project(":oxispan").projectDir = file("../../../platforms/android")

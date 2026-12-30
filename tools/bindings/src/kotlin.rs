@@ -1,10 +1,10 @@
-//! The Kotlin side. It is always in `dev.ferrux.custom`, because the names of
+//! The Kotlin side. It is always in `dev.oxispan.custom`, because the names of
 //! JNI functions contain the package.
 
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use ferrux::custom::{Contract, Function, Passed, Record, Shape, Spoken};
+use oxispan::custom::{Contract, Function, Passed, Record, Shape, Spoken};
 
 use crate::Bindings;
 use crate::names::{camel, lines};
@@ -30,7 +30,7 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
         imports.insert(0, '\n');
     }
     let mut out = format!(
-        "{}package dev.ferrux.custom\n{imports}{drawings}",
+        "{}package dev.oxispan.custom\n{imports}{drawings}",
         bindings.notice()
     );
     for contract in bindings.contracts {
@@ -61,7 +61,7 @@ fn import(contract: &Contract) -> Option<String> {
         .find_map(|line| line.strip_prefix("package "))
         .unwrap_or_else(|| panic!("the Kotlin source that draws {name} names no package"))
         .trim();
-    (package != "dev.ferrux.custom").then(|| format!("import {package}.{name}View\n"))
+    (package != "dev.oxispan.custom").then(|| format!("import {package}.{name}View\n"))
 }
 
 /// A doc comment that opens and closes, as in Kotlin.

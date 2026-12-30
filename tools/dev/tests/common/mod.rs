@@ -16,8 +16,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event, Kind, WIRE_VERSION};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Batch, Event, Kind, WIRE_VERSION};
 
 pub(crate) const FRAME_LIMIT: usize = 16 * 1024 * 1024;
 pub(crate) const WAIT: Duration = Duration::from_secs(60);
@@ -47,7 +47,7 @@ impl Workspace {
     pub(crate) fn new(name: &str) -> Self {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let root =
-            std::env::temp_dir().join(format!("ferrux-dev-{name}-{}-{id}", std::process::id()));
+            std::env::temp_dir().join(format!("oxispan-dev-{name}-{}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("a scratch workspace");
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -78,7 +78,7 @@ impl Workspace {
         fs::write(
             dir.join("Cargo.toml"),
             format!(
-                "[package]\nname = \"{name}\"\ndescription = \"A dev test app.\"\nversion.workspace = true\nedition.workspace = true\nrust-version.workspace = true\nauthors.workspace = true\nlicense.workspace = true\nrepository.workspace = true\npublish.workspace = true\n\n[lints]\nworkspace = true\n\n[lib]\ncrate-type = [\"rlib\", \"staticlib\"]\n\n[dependencies]\nferrux-ffi.workspace = true\nferrux-protocol.workspace = true\nferrux-ui.workspace = true\n"
+                "[package]\nname = \"{name}\"\ndescription = \"A dev test app.\"\nversion.workspace = true\nedition.workspace = true\nrust-version.workspace = true\nauthors.workspace = true\nlicense.workspace = true\nrepository.workspace = true\npublish.workspace = true\n\n[lints]\nworkspace = true\n\n[lib]\ncrate-type = [\"rlib\", \"staticlib\"]\n\n[dependencies]\noxispan-ffi.workspace = true\noxispan-protocol.workspace = true\noxispan.workspace = true\n"
             ),
         )
         .expect("the app manifest");
@@ -203,7 +203,7 @@ impl Tool {
     ) -> Self {
         let work = Workspace::new(name);
         let env = setup(&work);
-        let mut child = Command::new(env!("CARGO_BIN_EXE_ferrux-dev"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_oxispan-dev"))
             .arg(app)
             .current_dir(&work.root)
             .env("CARGO_TARGET_DIR", &work.target)
@@ -226,12 +226,12 @@ impl Tool {
             secret: String::new(),
         };
         let line = tool.logs.wait_for(
-            "ferrux dev: listening on 127.0.0.1:",
+            "oxispan dev: listening on 127.0.0.1:",
             Duration::from_secs(180),
         );
         let rest = line
             .text
-            .split("ferrux dev: listening on 127.0.0.1:")
+            .split("oxispan dev: listening on 127.0.0.1:")
             .nth(1)
             .expect("the endpoint");
         let (port, secret) = rest.split_once(" secret ").expect("a port and secret");
@@ -249,8 +249,8 @@ impl Tool {
     }
 
     pub(crate) fn wait_ready(&mut self, timeout: Duration) {
-        self.logs.wait_for("ferrux dev: built in ", timeout);
-        self.logs.wait_for("ferrux dev: core ready in ", timeout);
+        self.logs.wait_for("oxispan dev: built in ", timeout);
+        self.logs.wait_for("oxispan dev: core ready in ", timeout);
     }
 
     /// The pid of the core child right now.

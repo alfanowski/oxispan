@@ -1,7 +1,7 @@
 //! What the figures say about size, taken from real batches.
 
-use ferrux::{App, Load, Role, Signal, Symbol, action, empty, failed, list, page, row, stack};
-use ferrux_protocol::{Batch, Event, Kind, Op};
+use oxispan::{App, Load, Role, Signal, Symbol, action, empty, failed, list, page, row, stack};
+use oxispan_protocol::{Batch, Event, Kind, Op};
 
 #[derive(Clone, PartialEq)]
 struct Note {
@@ -42,7 +42,7 @@ fn launch(count: usize) -> (App, Signal<Load<Vec<Note>>>, Batch) {
         stack(
             page,
             &Signal::new(Vec::<()>::new()),
-            |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+            |()| -> oxispan::Page<oxispan::Blank> { unreachable!("nothing is pushed") },
         )
     });
     let first = app.turn().expect("a launch describes the app");
@@ -60,7 +60,7 @@ fn edit(notes: &Signal<Load<Vec<Note>>>, change: impl FnOnce(&mut Vec<Note>)) {
 /// The bytes it takes to change one row out of `rows`.
 pub(crate) struct Cost {
     pub(crate) rows: usize,
-    /// What Ferrux sends.
+    /// What Oxispan sends.
     pub(crate) change: usize,
     /// The whole page described again, in the same format.
     pub(crate) page: usize,

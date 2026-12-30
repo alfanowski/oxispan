@@ -26,7 +26,7 @@ impl FakeTool {
     pub(crate) fn new(program: &str, name: &str, script: &str) -> Self {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let bin = std::env::temp_dir().join(format!(
-            "ferrux-fake-{program}-{name}-{}-{id}",
+            "oxispan-fake-{program}-{name}-{}-{id}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&bin);

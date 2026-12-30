@@ -2,7 +2,7 @@
 """Shows that a save reloads the notes app on a phone or emulator, as a person sees it.
 
 Needs `adb`, one device, the debug build of `notes` on it, and cargo. The tool is started with
-`--android dev.ferrux.notes`, so it builds the Rust side on this computer, makes `adb reverse` for
+`--android dev.oxispan.notes`, so it builds the Rust side on this computer, makes `adb reverse` for
 its port, stops the app and starts it with the port and secret. Then this script opens the sheet,
 types half a note, changes a title in the source, sees it on the screen with the draft still in the
 sheet, breaks the source and sees the app still answer, then mends it. The source is put back in
@@ -44,7 +44,7 @@ def wait_tool(phone, tool, log_path):
     end = time.monotonic() + TOOL_START
     while time.monotonic() < end:
         text = read(log_path)
-        if "ferrux dev: listening on 127.0.0.1:" in text and "ferrux dev: started " in text:
+        if "oxispan dev: listening on 127.0.0.1:" in text and "oxispan dev: started " in text:
             return text
         if tool.poll() is not None:
             raise AssertionError(f"the tool stopped before it could start the app:\n{text[-4000:]}")
@@ -91,7 +91,7 @@ def main(directory):
         phone.adb("logcat", "-c")
         with log_path.open("w") as log:
             tool = subprocess.Popen(
-                ["cargo", "run", "--quiet", "-p", "ferrux-dev", "--", "notes", "--android", APP],
+                ["cargo", "run", "--quiet", "-p", "oxispan-dev", "--", "notes", "--android", APP],
                 cwd=str(ROOT),
                 stdin=subprocess.DEVNULL,
                 stdout=log,
@@ -131,7 +131,7 @@ def main(directory):
         mended = phone.shown(SHEET, MORE)
         assert NEW_TEXT not in mended, "the old title did not come back"
         assert tool.poll() is None, f"the tool stopped:\n{read(log_path)[-4000:]}"
-        phone.nothing_broke(("ferrux-dev",))
+        phone.nothing_broke(("oxispan-dev",))
         print("ok  reload, broken source and mended source")
     except (AssertionError, subprocess.SubprocessError, OSError) as error:
         phone.keep(directory)

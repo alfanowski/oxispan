@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind};
+use oxispan_core::{Effect, Signal, untracked};
+use oxispan_protocol::{Event, Kind};
 
 use super::Empty;
 use super::page::{Body, Page};

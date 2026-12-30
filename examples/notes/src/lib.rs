@@ -1,4 +1,4 @@
-//! A small Ferrux app: notes, and a few settings.
+//! A small Oxispan app: notes, and a few settings.
 //!
 //! The same code runs on a phone, through [`launch`], and without a screen,
 //! through `cargo run -p notes`.
@@ -6,10 +6,10 @@
 mod model;
 mod pages;
 
-use ferrux::App;
 pub use model::{Note, State};
+use oxispan::App;
 
-ferrux_ffi::export!(launch);
+oxispan_ffi::export!(launch);
 
 /// The app as a phone starts it.
 pub fn launch() -> App {
@@ -34,9 +34,9 @@ pub fn open_from(bytes: &[u8]) -> (State, App) {
 
 #[cfg(test)]
 mod tests {
-    use ferrux::App;
-    use ferrux_headless::Headless;
-    use ferrux_protocol::{Event, Kind, Prop, PropKey};
+    use oxispan::App;
+    use oxispan_headless::Headless;
+    use oxispan_protocol::{Event, Kind, Prop, PropKey};
 
     use crate::model::Note;
 

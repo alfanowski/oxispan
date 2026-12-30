@@ -4,13 +4,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::PathBuf;
 
-use ferrux_protocol::{
+use oxispan_protocol::{
     Answer, AnswerTag, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError,
     Event, EventTag, File, Kind, Moment, NodeId, Op, Place, Prop, PropKey, Purpose, Range, Refusal,
     Request, RequestTag, Role, Source, Span, Symbol, Time, Value, WIRE_VERSION,
 };
 
-const HEAD: &str = r#"# Ferrux wire vectors, version 1.
+const HEAD: &str = r#"# Oxispan wire vectors, version 1.
 #
 # Lines starting with # are ignored. Every other line is one of:
 #   read   <hex> <meaning>   a batch the renderer reads
@@ -1343,13 +1343,13 @@ fn wire_vectors_match_the_file() {
     }
     let file = fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!(
-            "{}: {error}; run BLESS=1 cargo test -p ferrux-protocol",
+            "{}: {error}; run BLESS=1 cargo test -p oxispan-protocol",
             path.display()
         )
     });
     assert_eq!(
         file, rendered,
-        "run BLESS=1 cargo test -p ferrux-protocol to rewrite the vectors"
+        "run BLESS=1 cargo test -p oxispan-protocol to rewrite the vectors"
     );
     let mut refused = std::collections::BTreeSet::new();
     for (number, line) in file.lines().enumerate() {
@@ -1485,7 +1485,7 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
             id: NodeId(u32::MAX),
         }],
     };
-    assert_eq!(largest.shifted(1), Err(ferrux_protocol::IdOverflow));
+    assert_eq!(largest.shifted(1), Err(oxispan_protocol::IdOverflow));
     let root = Batch {
         sequence: 1,
         ops: vec![Op::Remove { id: NodeId::ROOT }],

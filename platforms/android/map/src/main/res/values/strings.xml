@@ -1,4 +1,4 @@
 <resources>
     <!-- The words the map module says. An app translates them by declaring the same names. -->
-    <string name="ferrux_map_unavailable">The map is not available</string>
+    <string name="oxispan_map_unavailable">The map is not available</string>
 </resources>

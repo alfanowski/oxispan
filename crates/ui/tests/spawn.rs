@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use ferrux::{App, Effect, Event, Page, Runtime, Signal, action, page, spawn, stack};
-use ferrux_headless::Headless;
-use ferrux_protocol::{Kind, Op, Prop};
+use oxispan::{App, Effect, Event, Page, Runtime, Signal, action, page, spawn, stack};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Kind, Op, Prop};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -52,7 +52,7 @@ fn a_panicking_work_drops_its_continuation_and_the_runtime_lives() {
                         .action(action("Go", go))
                         .action(action("Ping", ping)),
                     &Signal::new(Vec::<()>::new()),
-                    |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                    |()| -> Page<oxispan::Blank> { unreachable!("nothing is pushed") },
                 )
             })
         },
@@ -127,7 +127,7 @@ fn a_result_finds_the_effects_of_the_one_before_settled() {
                 stack(
                     page("Results").action(action("Go", go)),
                     &Signal::new(Vec::<()>::new()),
-                    |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                    |()| -> Page<oxispan::Blank> { unreachable!("nothing is pushed") },
                 )
             })
         },

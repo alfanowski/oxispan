@@ -6,18 +6,18 @@ Material 3. Android 8 and later.
 An app needs two lines of Kotlin, and the rest is Rust:
 
 ```kotlin
-import dev.ferrux.FerruxActivity
+import dev.oxispan.OxispanActivity
 
-class MainActivity : FerruxActivity()
+class MainActivity : OxispanActivity()
 ```
 
 To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
 by itself, once `rustup target add aarch64-linux-android` has been run. For the emulator of a computer
 that is not ARM, add `x86_64-linux-android` too: Android Studio says which device a debug build is for,
-and on the command line `-Pferrux.abi=x86_64` does. A release is for phones, and all of them are ARM.
+and on the command line `-Poxispan.abi=x86_64` does. A release is for phones, and all of them are ARM.
 
 **Run on an emulator, not yet on a phone.** CI runs the renderer's own tests there, the example
-apps with their Rust, and the debug `notes` app through `ferrux dev` as source files are saved.
+apps with their Rust, and the debug `notes` app through `oxispan dev` as source files are saved.
 
 ## How it is made
 
@@ -27,7 +27,7 @@ apps with their Rust, and the debug `notes` app through `ferrux dev` as source f
 | `Wire`, `Vocabulary` | The protocol, as Kotlin types |
 | `Tree` | The app as it is now, as state that Compose observes |
 | `Renderer` | Keeps the app while the device turns, and does what an action asks |
-| `FerruxActivity` | The theme, and the first composable |
+| `OxispanActivity` | The theme, and the first composable |
 | `Screen` | Tabs, stacks, and the stack a collapsed split shares |
 | `Pages`, `Split` | Sibling pages with tabs and a pager, and the adaptive split |
 | `Page` | One page, its bar, and its sheets |
@@ -50,7 +50,7 @@ Beside the library there are two more things, each for who needs it:
 | `sign-in` | Google sign-in through Credential Manager, for `sign_in`, in a module of its own |
 | `video` | The Media3 Compose video view, for `video`, in a module of its own |
 | `map` | The Google Maps Compose map view, for `map`, in a module of its own: the app brings its own Maps API key |
-| `plugin` | The Gradle plugin `dev.ferrux.rust`, which builds an app's Rust side and writes its bindings |
+| `plugin` | The Gradle plugin `dev.oxispan.rust`, which builds an app's Rust side and writes its bindings |
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Each node is observed by itself.** A new title runs again the composables that read that node,
@@ -79,7 +79,7 @@ Beside the library there are two more things, each for who needs it:
   debug build installed, run from the repository root:
 
   ```sh
-  cargo run -p ferrux-dev -- notes --android dev.ferrux.notes
+  cargo run -p oxispan-dev -- notes --android dev.oxispan.notes
   ```
 
   Each save shows on the device, with the open sheet and the text in it still there. Without the
@@ -148,19 +148,19 @@ where the installed WebView supports profiles (`androidx.webkit`, `WebViewFeatur
 the profile is named for that node, kept while it lives, and deleted when it goes (profiles left by
 a killed process are deleted on the next start; the system deletes some profile data
 asynchronously). Where profiles are missing, Android has no way to separate one WebView's cookies
-and storage from the shared WebView store without clearing what persistent pages use, so Ferrux
+and storage from the shared WebView store without clearing what persistent pages use, so Oxispan
 leaves the data in the shared store and clears nothing: there a non-persistent page is not private
 from persistent ones.
 
 `Video` and `Map` are optional modules:
 
 ```kotlin
-import dev.ferrux.FerruxActivity
-import dev.ferrux.Module
-import dev.ferrux.map.MapViews
-import dev.ferrux.video.VideoViews
+import dev.oxispan.OxispanActivity
+import dev.oxispan.Module
+import dev.oxispan.map.MapViews
+import dev.oxispan.video.VideoViews
 
-class MainActivity : FerruxActivity() {
+class MainActivity : OxispanActivity() {
     override val modules: List<Module> get() = listOf(VideoViews, MapViews)
 }
 ```
@@ -181,7 +181,7 @@ handles.
 <meta-data android:name="com.google.android.geo.API_KEY" android:value="..." />
 ```
 
-Ferrux holds no key, and Google may charge for Maps SDK use. Without Play services or without the
+Oxispan holds no key, and Google may charge for Maps SDK use. Without Play services or without the
 key the map shows the stand-in that says it is not available, from the module's string resource,
 and logs what is missing once. Pins are keyed by node; choosing one sends `Activated` every time,
 even when it was already chosen; the camera fits the places first with the margin in dp and then
@@ -192,7 +192,7 @@ Compose clustering in `maps-compose-utils` draws markers through a second render
 Their module projects are `platforms/android/video` and `platforms/android/map`, included by the
 app as projects beside the library. A `Video` without the `video` module, or a `Map` without the
 `map` module, stops with a message that names the module and the line to write in
-`FerruxActivity`.
+`OxispanActivity`.
 
 ## Custom components
 
@@ -200,13 +200,13 @@ An app that has [components of its own](../../docs/spec/custom-components.md) ad
 drawing that is missing does not compile:
 
 ```kotlin
-class MainActivity : FerruxActivity() {
+class MainActivity : OxispanActivity() {
     override val drawings get() = Drawings.all
 }
 ```
 
 `examples/theatre/android` has both: a seating plan and a chart. The bindings of every app are
-in the package `dev.ferrux.custom`, because the names of JNI functions contain it. An app that
+in the package `dev.oxispan.custom`, because the names of JNI functions contain it. An app that
 shrinks its code has to keep the names of native methods, as the default Android rules do.
 
 ## Asking the system
@@ -220,8 +220,8 @@ returning the contact's lookup key as identifier, and `show_contact` opens the c
 lookup key. When the app declares `CAMERA`, `take_photo` asks for it through the session before
 opening the camera; a no is `Denied`. Requests only iOS has answer `Refused(Unavailable)`.
 
-Files are copied off the main thread into `cacheDir/ferrux`, emptied when the
-process starts. The library's `FileProvider` has authority `${applicationId}.ferrux.files` and
+Files are copied off the main thread into `cacheDir/oxispan`, emptied when the
+process starts. The library's `FileProvider` has authority `${applicationId}.oxispan.files` and
 serves only that directory; the receiving app sees the original name through `FileProvider`'s
 display name parameter, never the unique name on disk. For `share`, `preview` and `add_pass`, a
 file already in the directory is used as it is, and any other file is copied into it off the
@@ -229,15 +229,15 @@ main thread keeping its name aside. Names and sizes from another app's provider 
 to build a path.
 
 Two optional modules answer requests that need Play services, and are named in one line of
-`FerruxActivity`:
+`OxispanActivity`:
 
 ```kotlin
-import dev.ferrux.FerruxActivity
-import dev.ferrux.Module
-import dev.ferrux.askscan.AskScan
-import dev.ferrux.asksignin.AskSignIn
+import dev.oxispan.OxispanActivity
+import dev.oxispan.Module
+import dev.oxispan.askscan.AskScan
+import dev.oxispan.asksignin.AskSignIn
 
-class MainActivity : FerruxActivity() {
+class MainActivity : OxispanActivity() {
     override val modules: List<Module> get() = listOf(AskScan, AskSignIn)
 }
 ```
@@ -245,22 +245,22 @@ class MainActivity : FerruxActivity() {
 Their module projects are `platforms/android/scan` and `platforms/android/sign-in`. A request whose
 module is not linked answers `Refused(Unavailable)`. `sign-in` uses Google's button flow
 (`GetSignInWithGoogleOption`), reads the Google server client id from the app manifest's
-meta-data `dev.ferrux.server_client_id` and passes the app's nonce to Google; missing meta-data
+meta-data `dev.oxispan.server_client_id` and passes the app's nonce to Google; missing meta-data
 logs the key, never the request, and answers `Refused(Unavailable)`. The credential's identifier
 is the account's unique id from the ID token's payload, Google's ID token is in `token`, and
 there is no authorization code. The app's server still has to verify the token.
 
 ## What an app brings
 
-- The Rust side in the package as `libferrux.so`. The plugin does it, once `rust { }` says the name of
+- The Rust side in the package as `liboxispan.so`. The plugin does it, once `rust { }` says the name of
   the library: `examples/notes/android/build.gradle.kts` shows how.
-- `android:theme="@style/Ferrux"`, so that the window has the right background before the first page.
+- `android:theme="@style/Oxispan"`, so that the window has the right background before the first page.
 - Pictures as drawables, with the name they have in Rust. Nothing in Kotlin mentions them, so
   resource shrinking has to be told to keep them.
-- The words the system does not lend, in its own languages: `ferrux_back`, `ferrux_remove`,
-  `ferrux_dismiss`, `ferrux_actions`, `ferrux_refresh`, `ferrux_bad_address` and
-  `ferrux_page_failed`. The `video` and `map` modules carry `ferrux_video_unavailable` and
-  `ferrux_map_unavailable` for their stand-ins. The other words that the renderer says come from
+- The words the system does not lend, in its own languages: `oxispan_back`, `oxispan_remove`,
+  `oxispan_dismiss`, `oxispan_actions`, `oxispan_refresh`, `oxispan_bad_address` and
+  `oxispan_page_failed`. The `video` and `map` modules carry `oxispan_video_unavailable` and
+  `oxispan_map_unavailable` for their stand-ins. The other words that the renderer says come from
   Android and from Material, already translated.
 
 ## Versions

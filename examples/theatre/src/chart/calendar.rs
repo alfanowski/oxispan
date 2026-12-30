@@ -3,7 +3,7 @@
 //! The arithmetic is Howard Hinnant's, with years that start in March so that
 //! the leap day is the last: <https://howardhinnant.github.io/date_algorithms.html>.
 
-use ferrux::Date;
+use oxispan::Date;
 
 /// Days in the 400 years after which the calendar repeats.
 const ERA: i64 = 146_097;
@@ -42,7 +42,7 @@ pub(crate) const fn number(day: i64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use ferrux::Date;
+    use oxispan::Date;
 
     use super::{day, first_day, month};
 

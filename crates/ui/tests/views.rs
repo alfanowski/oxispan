@@ -7,11 +7,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use device::Device;
-use ferrux::{
+use oxispan::{
     Coordinate, Signal, Source, Symbol, drawing, field, link_preview, map, page, pin, section,
     text, video, web,
 };
-use ferrux_protocol::{Event, Kind, Op, Prop, PropKey};
+use oxispan_protocol::{Event, Kind, Op, Prop, PropKey};
 
 #[test]
 fn a_web_view_keeps_its_host_inside_and_hears_navigation() {

@@ -3,9 +3,9 @@
 mod device;
 
 use device::Device;
-use ferrux::{Signal, notice, page};
+use oxispan::{Signal, notice, page};
 
-use ferrux_protocol::Kind;
+use oxispan_protocol::Kind;
 
 #[test]
 fn sheets_and_notices_stand_in_declared_order() {

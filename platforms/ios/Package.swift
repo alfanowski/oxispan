@@ -3,69 +3,69 @@
 import PackageDescription
 
 let askFamilies = [
-    "FerruxAskSafari",
-    "FerruxAskPhotos",
-    "FerruxAskVision",
-    "FerruxAskMessages",
-    "FerruxAskSignIn",
-    "FerruxAskPasses",
-    "FerruxAskLocation",
-    "FerruxAskContacts",
-    "FerruxAskEvents",
-    "FerruxAskMap",
-    "FerruxAskPreview",
+    "OxispanAskSafari",
+    "OxispanAskPhotos",
+    "OxispanAskVision",
+    "OxispanAskMessages",
+    "OxispanAskSignIn",
+    "OxispanAskPasses",
+    "OxispanAskLocation",
+    "OxispanAskContacts",
+    "OxispanAskEvents",
+    "OxispanAskMap",
+    "OxispanAskPreview",
 ]
 
 let package = Package(
-    name: "Ferrux",
+    name: "Oxispan",
     platforms: [.iOS(.v18)],
     products: [
-        .library(name: "Ferrux", targets: ["Ferrux"]),
-        .library(name: "FerruxWeb", targets: ["FerruxWeb"]),
-        .library(name: "FerruxVideo", targets: ["FerruxVideo"]),
-        .library(name: "FerruxMap", targets: ["FerruxMap"]),
-        .library(name: "FerruxLinkPreview", targets: ["FerruxLinkPreview"]),
-        .library(name: "FerruxDrawing", targets: ["FerruxDrawing"]),
+        .library(name: "Oxispan", targets: ["Oxispan"]),
+        .library(name: "OxispanWeb", targets: ["OxispanWeb"]),
+        .library(name: "OxispanVideo", targets: ["OxispanVideo"]),
+        .library(name: "OxispanMap", targets: ["OxispanMap"]),
+        .library(name: "OxispanLinkPreview", targets: ["OxispanLinkPreview"]),
+        .library(name: "OxispanDrawing", targets: ["OxispanDrawing"]),
     ] + askFamilies.map {
         .library(name: $0, targets: [$0])
     },
     targets: [
-        .systemLibrary(name: "CFerrux"),
-        .target(name: "Ferrux", dependencies: ["CFerrux"]),
+        .systemLibrary(name: "COxispan"),
+        .target(name: "Oxispan", dependencies: ["COxispan"]),
         .target(
-            name: "FerruxWeb",
-            dependencies: ["Ferrux"],
+            name: "OxispanWeb",
+            dependencies: ["Oxispan"],
             linkerSettings: [.linkedFramework("WebKit")]
         ),
         .testTarget(
-            name: "FerruxTests",
-            dependencies: ["Ferrux"]
+            name: "OxispanTests",
+            dependencies: ["Oxispan"]
         ),
         .testTarget(
-            name: "FerruxWebTests",
-            dependencies: ["FerruxWeb"]
+            name: "OxispanWebTests",
+            dependencies: ["OxispanWeb"]
         ),
         .target(
-            name: "FerruxVideo",
-            dependencies: ["Ferrux"],
+            name: "OxispanVideo",
+            dependencies: ["Oxispan"],
             linkerSettings: [.linkedFramework("AVKit")]
         ),
         .target(
-            name: "FerruxMap",
-            dependencies: ["Ferrux"],
+            name: "OxispanMap",
+            dependencies: ["Oxispan"],
             linkerSettings: [.linkedFramework("MapKit")]
         ),
         .target(
-            name: "FerruxLinkPreview",
-            dependencies: ["Ferrux"],
+            name: "OxispanLinkPreview",
+            dependencies: ["Oxispan"],
             linkerSettings: [.linkedFramework("LinkPresentation")]
         ),
         .target(
-            name: "FerruxDrawing",
-            dependencies: ["Ferrux"],
+            name: "OxispanDrawing",
+            dependencies: ["Oxispan"],
             linkerSettings: [.linkedFramework("PencilKit")]
         ),
     ] + askFamilies.map {
-        .target(name: $0, dependencies: ["Ferrux"])
+        .target(name: $0, dependencies: ["Oxispan"])
     }
 )

@@ -6,7 +6,7 @@ use std::process::Command;
 use crate::endpoint::endpoint;
 
 /// The start intent extra carrying `<port>:<64 lowercase hex digits>`.
-const EXTRA: &str = "dev.ferrux.dev";
+const EXTRA: &str = "dev.oxispan.dev";
 
 /// Makes the reverse port and starts `package` on the chosen device, with the endpoint in its extra.
 pub(crate) fn join(package: &str, port: u16, secret: &str) -> Result<(), String> {
@@ -167,7 +167,7 @@ fn start_app(serial: &str, package: &str, port: u16, secret: &str) -> Result<(),
             &value,
         ],
     )?;
-    eprintln!("ferrux dev: started {package} on {serial}");
+    eprintln!("oxispan dev: started {package} on {serial}");
     Ok(())
 }
 
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     #[ignore = "run by a fake-adb test with PATH"]
     fn fake_adb_child() {
-        expect(super::join("dev.ferrux.notes", 54321, SECRET));
+        expect(super::join("dev.oxispan.notes", 54321, SECRET));
     }
 
     #[test]
@@ -220,13 +220,13 @@ esac
             &[
                 "devices",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
-                "-s emulator-5554 shell am force-stop dev.ferrux.notes",
-                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.ferrux.notes/.MainActivity --es dev.ferrux.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+                "-s emulator-5554 shell am force-stop dev.oxispan.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.oxispan.notes/.MainActivity --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             ],
         );
         assert!(!log.contains(" -W "), "{log}");
         assert_eq!(endpoint(54321, SECRET), format!("54321:{SECRET}"));
-        assert_eq!(EXTRA, "dev.ferrux.dev");
+        assert_eq!(EXTRA, "dev.oxispan.dev");
     }
 
     #[test]
@@ -301,7 +301,7 @@ case "$1" in
   -s)
     case "$*" in
       *"am start"*)
-        printf 'Error: Activity class {dev.ferrux.notes/.MainActivity} does not exist.\n'
+        printf 'Error: Activity class {dev.oxispan.notes/.MainActivity} does not exist.\n'
         exit 0 ;;
       *) exit 0 ;;
     esac ;;
@@ -314,8 +314,8 @@ esac
             &[
                 "devices",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
-                "-s emulator-5554 shell am force-stop dev.ferrux.notes",
-                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.ferrux.notes/.MainActivity --es dev.ferrux.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+                "-s emulator-5554 shell am force-stop dev.oxispan.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.oxispan.notes/.MainActivity --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
                 "-s emulator-5554 reverse --remove tcp:54321",
             ],
         );
@@ -377,12 +377,12 @@ esac
             &[
                 "devices",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
-                "-s emulator-5554 shell am force-stop dev.ferrux.notes",
-                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.ferrux.notes/.MainActivity --es dev.ferrux.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+                "-s emulator-5554 shell am force-stop dev.oxispan.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.oxispan.notes/.MainActivity --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
                 "-s emulator-5554 reverse --remove tcp:54321",
             ],
         );
-        assert!(!log.contains("started dev.ferrux.notes"), "{log}");
+        assert!(!log.contains("started dev.oxispan.notes"), "{log}");
     }
 
     #[test]
@@ -401,8 +401,8 @@ esac
             &[
                 "devices",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
-                "-s emulator-5554 shell am force-stop dev.ferrux.notes",
-                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.ferrux.notes/.MainActivity --es dev.ferrux.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+                "-s emulator-5554 shell am force-stop dev.oxispan.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.oxispan.notes/.MainActivity --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
             ],
         );
     }

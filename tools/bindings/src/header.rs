@@ -1,8 +1,8 @@
-//! The C header: the geometry, as `ferrux_ffi::component!` exports it.
+//! The C header: the geometry, as `oxispan_ffi::component!` exports it.
 
 use std::fmt::Write;
 
-use ferrux::custom::{Function, Passed};
+use oxispan::custom::{Function, Passed};
 
 use crate::Bindings;
 use crate::names::slashes;
@@ -14,7 +14,7 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
         let _ = write!(
             out,
             "\n/// The fingerprint of the contract that the library was built from.\n\
-             uint64_t ferrux_contract_{name}(void);\n"
+             uint64_t oxispan_contract_{name}(void);\n"
         );
         for place in contract.places {
             let sides: String = place
@@ -62,5 +62,5 @@ fn declare(component: &str, function: &Function) -> String {
     } else {
         takes.join(", ")
     };
-    format!("{gives} ferrux_{component}_{}({takes});\n", function.name)
+    format!("{gives} oxispan_{component}_{}({takes});\n", function.name)
 }

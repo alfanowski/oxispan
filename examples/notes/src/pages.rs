@@ -1,6 +1,6 @@
 //! What the app shows.
 
-use ferrux::{
+use oxispan::{
     Page, Role, Row, Symbol, Tabs, action, choice, confirm, empty, failed, field, list, menu, page,
     row, section, slider, stack, tabs, text, time_picker, toggle,
 };
@@ -12,7 +12,7 @@ pub(crate) fn root(state: &State) -> Tabs {
         let state = state.clone();
         move |id: &u32| note_page(&state, *id)
     };
-    let nowhere = ferrux::Signal::new(Vec::<()>::new());
+    let nowhere = oxispan::Signal::new(Vec::<()>::new());
     tabs(&state.tab)
         .tab(
             "Notes",

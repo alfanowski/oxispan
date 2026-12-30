@@ -2,14 +2,14 @@
 
 use std::fmt::Write;
 
-use ferrux::custom::{Contract, Field, Function, Passed, Record, Shape, Spoken};
+use oxispan::custom::{Contract, Field, Function, Passed, Record, Shape, Spoken};
 
 use crate::Bindings;
 use crate::names::{camel, slashes};
 
 pub(crate) fn write(bindings: &Bindings<'_>) -> String {
     let mut out = bindings.notice();
-    let _ = writeln!(out, "import Ferrux");
+    let _ = writeln!(out, "import Oxispan");
     for contract in bindings.contracts {
         component(&mut out, contract, bindings.command);
     }
@@ -23,7 +23,7 @@ pub(crate) fn write(bindings: &Bindings<'_>) -> String {
         .collect();
     let _ = write!(
         out,
-        "\n/// Everything that draws a component of this app: what `FerruxApp.drawings` returns.\n\
+        "\n/// Everything that draws a component of this app: what `OxispanApp.drawings` returns.\n\
          enum Drawings {{\n    \
          @MainActor static let all: [any Drawing.Type] = [\n{drawings}    ]\n}}\n"
     );
@@ -44,7 +44,7 @@ fn component(out: &mut String, contract: &Contract, command: &str) {
          public static let name = \"{name}\"\n    \
          public static let spoken = Spoken.{spoken}\n    \
          public static var origin: Origin {{\n        \
-         Origin(bindings: {:#018x}, library: ferrux_contract_{name}(), command: {command:?})\n    \
+         Origin(bindings: {:#018x}, library: oxispan_contract_{name}(), command: {command:?})\n    \
          }}\n}}\n",
         contract.fingerprint()
     );
@@ -178,7 +178,7 @@ fn geometry(component: &str, function: &Function) -> String {
         takes.push(format!("{name}: {take}"));
         hands.push(hand);
     }
-    let call = format!("ferrux_{component}_{}", function.name);
+    let call = format!("oxispan_{component}_{}", function.name);
     let (gives, body) = match function.gives {
         "f64" => ("Double".into(), format!("{call}({})", hands.join(", "))),
         "u32" => ("Int".into(), format!("Int({call}({}))", hands.join(", "))),

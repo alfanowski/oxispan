@@ -5,13 +5,13 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use ferrux_protocol::{Event, Kind};
+use oxispan_protocol::{Event, Kind};
 
 use common::{Screen, Tool, has_page};
 
 const WAIT: Duration = Duration::from_secs(60);
 
-const PING: &str = r#"use ferrux::{App, Signal, action, page, stack};
+const PING: &str = r#"use oxispan::{App, Signal, action, page, stack};
 
 const TITLE: &str = "Title 0";
 
@@ -35,7 +35,7 @@ fn launch() -> App {
     })
 }
 
-ferrux_ffi::export!(launch);
+oxispan_ffi::export!(launch);
 "#;
 
 fn millis(text: &str, marker: &str) -> f64 {
@@ -62,7 +62,7 @@ fn worst(values: &[f64]) -> f64 {
 }
 
 #[test]
-#[ignore = "builds the app twenty times in a temporary workspace; run with cargo test -p ferrux-dev --test reloads -- --ignored --nocapture"]
+#[ignore = "builds the app twenty times in a temporary workspace; run with cargo test -p oxispan-dev --test reloads -- --ignored --nocapture"]
 fn twenty_reloads_from_save_to_applied_batch() {
     let mut tool = Tool::launch_with("reloads", "ping", |work| {
         work.add_app("ping", PING);
@@ -105,11 +105,11 @@ fn twenty_reloads_from_save_to_applied_batch() {
             }
             last_old = answered;
         };
-        let sensed = tool.logs.wait_for("ferrux dev: change noticed", WAIT);
-        let built = tool.logs.wait_for("ferrux dev: built in ", WAIT);
+        let sensed = tool.logs.wait_for("oxispan dev: change noticed", WAIT);
+        let built = tool.logs.wait_for("oxispan dev: built in ", WAIT);
         let core = tool
             .logs
-            .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
+            .wait_for("oxispan dev: core ready in ", Duration::from_secs(30));
         totals.push(total);
         gaps.push(gap);
         notice_samples.push(sensed.at.duration_since(saved).as_secs_f64() * 1000.0);
@@ -149,7 +149,7 @@ fn twenty_reloads_from_save_to_applied_batch() {
 }
 
 #[test]
-#[ignore = "builds notes twenty times in a temporary workspace; run with cargo test -p ferrux-dev --test reloads -- --ignored --nocapture"]
+#[ignore = "builds notes twenty times in a temporary workspace; run with cargo test -p oxispan-dev --test reloads -- --ignored --nocapture"]
 fn twenty_reloads_of_notes_from_save_to_applied() {
     let mut tool = Tool::launch("notes-reloads");
     let mut screen = tool.connect();
@@ -182,11 +182,11 @@ fn twenty_reloads_of_notes_from_save_to_applied() {
                 break Instant::now();
             }
         };
-        let sensed = tool.logs.wait_for("ferrux dev: change noticed", WAIT);
-        let built = tool.logs.wait_for("ferrux dev: built in ", WAIT);
+        let sensed = tool.logs.wait_for("oxispan dev: change noticed", WAIT);
+        let built = tool.logs.wait_for("oxispan dev: built in ", WAIT);
         let core = tool
             .logs
-            .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
+            .wait_for("oxispan dev: core ready in ", Duration::from_secs(30));
         totals.push((applied - saved).as_secs_f64() * 1000.0);
         notice_samples.push(sensed.at.duration_since(saved).as_secs_f64() * 1000.0);
         build_samples.push(millis(&built.text, "built in "));

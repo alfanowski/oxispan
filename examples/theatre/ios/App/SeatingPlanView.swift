@@ -1,4 +1,4 @@
-import Ferrux
+import Oxispan
 
 /// `SeatingPlan`: free seats are outlines, taken ones are full, the chosen one has the app's colour.
 final class SeatingPlanView: UIView, SeatingPlanDrawing {

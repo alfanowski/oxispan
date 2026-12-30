@@ -8,7 +8,7 @@ use crate::endpoint::endpoint;
 /// The environment variable that chooses among booted simulators.
 const SIMULATOR: &str = "IOS_SIMULATOR";
 /// The variable the app reads; `simctl launch` forwards one prefixed `SIMCTL_CHILD_` as its environment.
-const APP_ENV: &str = "FERRUX_DEV";
+const APP_ENV: &str = "OXISPAN_DEV";
 
 /// Starts `bundle` on the chosen booted simulator, with the endpoint in its environment.
 pub(crate) fn join(bundle: &str, port: u16, secret: &str) -> Result<(), String> {
@@ -29,7 +29,7 @@ pub(crate) fn join(bundle: &str, port: u16, secret: &str) -> Result<(), String> 
     if !output.status.success() {
         return Err(failed(&words, &output));
     }
-    eprintln!("ferrux dev: started {bundle} on {}", device.udid);
+    eprintln!("oxispan dev: started {bundle} on {}", device.udid);
     Ok(())
 }
 
@@ -166,7 +166,7 @@ mod tests {
     use crate::fake::{Env, expect, run_scenario as fake_run_scenario};
 
     const SECRET: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
-    const LAUNCH: &str = "simctl launch --terminate-running-process E4728FDF-53E2-4CC9-8ECA-D5457C76B0 dev.ferrux.notes";
+    const LAUNCH: &str = "simctl launch --terminate-running-process E4728FDF-53E2-4CC9-8ECA-D5457C76B0 dev.oxispan.notes";
     const ENV_LINE: &str =
         "env 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     #[ignore = "run by a fake-xcrun test with PATH"]
     fn fake_xcrun_child() {
-        expect(join("dev.ferrux.notes", 54321, SECRET));
+        expect(join("dev.oxispan.notes", 54321, SECRET));
     }
 
     #[test]
@@ -204,8 +204,8 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$2" in
   list) printf '== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (E4728FDF-53E2-4CC9-8ECA-D5457C76B0) (Booted) \n' ;;
   launch)
-    printf 'env %s\n' "$SIMCTL_CHILD_FERRUX_DEV" >> "$FAKE_LOG"
-    printf 'dev.ferrux.notes: 1234\n'
+    printf 'env %s\n' "$SIMCTL_CHILD_OXISPAN_DEV" >> "$FAKE_LOG"
+    printf 'dev.oxispan.notes: 1234\n'
     ;;
 esac
 "#;
@@ -267,8 +267,8 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$2" in
   list) printf '== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (ONE) (Booted) \n    iPhone 18 Pro Max (TWO) (Booted) \n' ;;
   launch)
-    printf 'env %s\n' "$SIMCTL_CHILD_FERRUX_DEV" >> "$FAKE_LOG"
-    printf 'dev.ferrux.notes: 1234\n'
+    printf 'env %s\n' "$SIMCTL_CHILD_OXISPAN_DEV" >> "$FAKE_LOG"
+    printf 'dev.oxispan.notes: 1234\n'
     ;;
 esac
 "#;
@@ -279,10 +279,10 @@ esac
             Ok(()),
             &[
                 "simctl list devices booted",
-                "simctl launch --terminate-running-process TWO dev.ferrux.notes",
+                "simctl launch --terminate-running-process TWO dev.oxispan.notes",
             ],
         );
-        assert!(!log.contains("ONE dev.ferrux.notes"), "{log}");
+        assert!(!log.contains("ONE dev.oxispan.notes"), "{log}");
         let log = run_scenario(
             "by-udid",
             script,
@@ -290,10 +290,10 @@ esac
             Ok(()),
             &[
                 "simctl list devices booted",
-                "simctl launch --terminate-running-process ONE dev.ferrux.notes",
+                "simctl launch --terminate-running-process ONE dev.oxispan.notes",
             ],
         );
-        assert!(!log.contains("TWO dev.ferrux.notes"), "{log}");
+        assert!(!log.contains("TWO dev.oxispan.notes"), "{log}");
     }
 
     #[test]
@@ -336,7 +336,7 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$2" in
   list) printf '== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (ONE) (Booted) \n' ;;
   launch)
-    printf 'env %s\n' "$SIMCTL_CHILD_FERRUX_DEV" >> "$FAKE_LOG"
+    printf 'env %s\n' "$SIMCTL_CHILD_OXISPAN_DEV" >> "$FAKE_LOG"
     printf 'An error was encountered processing the command (domain=FBSOpenApplicationServiceErrorDomain)\n' >&2
     exit 1
     ;;
@@ -349,7 +349,7 @@ esac
             Err("An error was encountered processing the command"),
             &[
                 "simctl list devices booted",
-                "simctl launch --terminate-running-process ONE dev.ferrux.notes",
+                "simctl launch --terminate-running-process ONE dev.oxispan.notes",
             ],
         );
         assert!(log.contains("env "), "{log}");
@@ -380,8 +380,8 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$2" in
   list) printf '== Devices ==\n-- iOS 27.2 --\n    iPhone 18 Pro (ONE) (Booted) \n-- watchOS 12.0 --\n    Apple Watch (WATCH) (Booted)\n-- visionOS 3.0 --\n    Apple Vision Pro (VISION) (Booted)\n' ;;
   launch)
-    printf 'env %s\n' "$SIMCTL_CHILD_FERRUX_DEV" >> "$FAKE_LOG"
-    printf 'dev.ferrux.notes: 1234\n'
+    printf 'env %s\n' "$SIMCTL_CHILD_OXISPAN_DEV" >> "$FAKE_LOG"
+    printf 'dev.oxispan.notes: 1234\n'
     ;;
 esac
 "#;
@@ -392,11 +392,11 @@ esac
             Ok(()),
             &[
                 "simctl list devices booted",
-                "simctl launch --terminate-running-process ONE dev.ferrux.notes",
+                "simctl launch --terminate-running-process ONE dev.oxispan.notes",
             ],
         );
-        assert!(!log.contains("WATCH dev.ferrux.notes"), "{log}");
-        assert!(!log.contains("VISION dev.ferrux.notes"), "{log}");
+        assert!(!log.contains("WATCH dev.oxispan.notes"), "{log}");
+        assert!(!log.contains("VISION dev.oxispan.notes"), "{log}");
     }
 
     #[test]

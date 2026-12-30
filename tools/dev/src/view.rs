@@ -1,7 +1,7 @@
 //! The connection's tree, id range and batch numbering across its cores.
 
-use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event, NodeId, Op};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Batch, Event, NodeId, Op};
 
 use crate::ids::IdSpace;
 
@@ -90,8 +90,8 @@ pub(crate) fn splice(tree: &Headless, shifted: Batch, sequence: u64) -> Batch {
 
 #[cfg(test)]
 mod tests {
-    use ferrux_headless::Headless;
-    use ferrux_protocol::{Batch, Kind, NodeId, Op};
+    use oxispan_headless::Headless;
+    use oxispan_protocol::{Batch, Kind, NodeId, Op};
 
     use super::splice;
 

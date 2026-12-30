@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::{Signal, untracked};
-use ferrux_protocol::{Event, Kind, Prop, PropKey, Role, Symbol};
+use oxispan_core::{Signal, untracked};
+use oxispan_protocol::{Event, Kind, Prop, PropKey, Role, Symbol};
 
 use super::Confirm;
 use crate::dynamic::{Dynamic, same};

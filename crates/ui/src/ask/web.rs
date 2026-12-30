@@ -3,7 +3,7 @@ use super::Request;
 /// Opens `address` in the system's browser.
 #[must_use]
 pub fn browse(address: impl Into<String>) -> Request<()> {
-    super::shared(ferrux_protocol::Request::Browse {
+    super::shared(oxispan_protocol::Request::Browse {
         address: address.into(),
     })
 }
@@ -14,5 +14,5 @@ pub fn browse(address: impl Into<String>) -> Request<()> {
 /// [`OnlyOn<Action>`](crate::OnlyOn) and the page says what the other system
 /// shows.
 pub fn define(term: impl Into<String>) -> Request<(), crate::OnlyOn<crate::Action>> {
-    super::ios(ferrux_protocol::Request::Define { term: term.into() })
+    super::ios(oxispan_protocol::Request::Define { term: term.into() })
 }

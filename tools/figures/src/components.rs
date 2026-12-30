@@ -339,7 +339,7 @@ fn heat(theme: &Theme, column: usize) -> Rgb {
 mod tests {
     use std::collections::HashSet;
 
-    use ferrux_protocol::Kind;
+    use oxispan_protocol::Kind;
 
     use super::*;
 
