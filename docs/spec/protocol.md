@@ -298,7 +298,14 @@ from: a redirect's own request carries no gesture. A request that reaches
 matching override (a form POST, a history step or a reload) is not known to be a `GET`, so it is
 not asked again. A form POST never reaches `shouldOverrideUrlLoading`, so its main frame is judged
 when the page starts too, without a gesture; an outside one is stopped and the page the user was
-on stays. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
+on stays. Only a page that finished as a known `GET` is loaded again: the address on screen may be
+a finished POST, and then the last such page, if the current hosts still allow it, or the app's
+address is loaded instead. Every load issued again is checked against the current hosts, with no
+browser opened for it; an error belongs to the pending navigation it names and changes nothing
+for another address, while with nothing pending an error inside falls back. No callback changes
+the navigation while paused or detached; an unreadable finish ends it without joining a host or
+reporting an address, and an unreadable commit only takes its trust away so its finish settles
+the view. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
 supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goes; where profiles
 are missing, its data shares the app's WebView store and is not cleared, because clearing it would
 clear persistent pages too. A `Web` whose renderer process ends destroys its WebView and shows the
