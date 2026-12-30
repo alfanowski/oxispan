@@ -13,10 +13,10 @@ enum class Abi(val tag: String, val triple: String) {
     companion object {
         /**
          * What to build. A release is for phones, and all of them are ARM. A debug build is for the device at hand,
-         * whose names Android Studio gives in order of preference, separated by commas.
+         * whose names Android gives in order of preference, separated by commas; with no name, for a phone.
          */
-        fun of(release: Boolean, device: String?): Abi {
-            if (release || device.isNullOrBlank()) return Arm64
+        fun of(release: Boolean, device: String): Abi {
+            if (release || device.isBlank()) return Arm64
             return device.split(',').firstNotNullOfOrNull { name -> entries.find { it.tag == name.trim() } }
                 ?: throw GradleException("Ferrux builds for ${entries.joinToString(" and ") { it.tag }}, not for $device")
         }

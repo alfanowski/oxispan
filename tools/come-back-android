@@ -12,52 +12,64 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 APP = "dev.ferrux.notes"
 DRAFT = "Half a thought"
+SHEET = "New note"
+LIST = "Shopping list"
 PATIENCE = 60
+WINDOW = f"/data/local/tmp/come-back-{uuid.uuid4()}.xml"
 
 
-def adb(*words, check=True):
-    return subprocess.run(["adb", *words], check=check, capture_output=True).stdout
+def run(*words):
+    return subprocess.run(["adb", *words], capture_output=True, timeout=PATIENCE)
 
 
-def shell(*words, check=True):
-    return adb("shell", *words, check=check).decode(errors="replace").strip()
+def adb(*words):
+    done = run(*words)
+    done.check_returncode()
+    return done.stdout
 
 
-def hierarchy():
-    """What is on the screen; nothing while it moves, and then the caller asks again."""
-    shell("rm", "-f", "/sdcard/window.xml")
-    shell("uiautomator", "dump", "/sdcard/window.xml", check=False)
-    return adb("exec-out", "cat", "/sdcard/window.xml", check=False)
+def shell(*words):
+    return adb("shell", *words).decode(errors="replace").strip()
+
+
+def screen():
+    """What the app shows, by what it says; `None` while that cannot be read, which is not an empty screen."""
+    run("shell", "rm", "-f", WINDOW)
+    run("shell", "uiautomator", "dump", WINDOW)
+    try:
+        nodes = list(ElementTree.fromstring(run("exec-out", "cat", WINDOW).stdout).iter("node"))
+    except ElementTree.ParseError:
+        return None
+    nodes = [n for n in nodes if n.get("package") == APP]
+    return {n.get(key): n for key in ("content-desc", "text") for n in nodes if n.get(key)} or None
 
 
 def until(what, look):
     end = time.monotonic() + PATIENCE
     while time.monotonic() < end:
-        if found := look():
+        if (found := look()) is not None:
             return found
         time.sleep(0.2)
     raise AssertionError(f"waited {PATIENCE} s for {what}")
 
 
-def node(says):
-    try:
-        nodes = ElementTree.fromstring(hierarchy()).iter("node")
-    except ElementTree.ParseError:
-        return None
-    return next((n.attrib for n in nodes if says in (n.get("text"), n.get("content-desc"))), None)
+def shown(*says):
+    """The first screen that says all of this at once."""
+    def look():
+        now = screen()
+        return now if now and all(words in now for words in says) else None
+
+    return until(" and ".join(f"“{words}”" for words in says) + " on the screen", look)
 
 
-def shown(says):
-    return until(f"“{says}” on the screen", lambda: node(says))
-
-
-def tap(says):
-    left, top, right, bottom = map(int, re.findall(r"-?\d+", shown(says).get("bounds")))
+def tap(node):
+    left, top, right, bottom = map(int, re.findall(r"-?\d+", node.get("bounds")))
     shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
 
@@ -67,8 +79,15 @@ def start():
     shell("am", "start", "-W", *main, "-n", f"{APP}/.MainActivity")
 
 
-def running():
-    return shell("pidof", APP, check=False)
+def process():
+    """The app's process, or `None` when Android says that there is none. Any other answer is an error."""
+    done = run("shell", "pidof", APP)
+    if done.returncode == 1 and not done.stdout.strip() and not done.stderr.strip():
+        return None
+    said = done.stdout.decode(errors="replace").strip()
+    if done.returncode != 0 or not said.isdecimal():
+        raise AssertionError(f"pidof ended with {done.returncode}: {said!r} {done.stderr!r}")
+    return int(said)
 
 
 def close_it_from_behind():
@@ -77,7 +96,7 @@ def close_it_from_behind():
 
     def closed():
         shell("am", "kill", APP)
-        return not running()
+        return True if process() is None else None
 
     until("the app to be closed", closed)
 
@@ -85,23 +104,24 @@ def close_it_from_behind():
 def the_draft_comes_back():
     shell("am", "force-stop", APP)
     start()
-    tap("Add")
-    tap("Name")
+    tap(shown(LIST, "Add")["Add"])
+    tap(shown(SHEET, "Name")["Name"])
     shell("input", "text", DRAFT.replace(" ", "%s"))
-    shown(DRAFT)
-    before = running()
+    shown(SHEET, DRAFT)
+    before = process()
+    assert before is not None, "the app was gone before anyone closed it"
     close_it_from_behind()
     start()
-    shown(DRAFT)
-    shown("New note")
-    assert running() != before, "the app was never closed"
+    shown(SHEET, DRAFT)
+    after = process()
+    assert after not in (None, before), f"the app was {before} and is {after}: nobody opened it again"
 
 
 def an_app_that_was_stopped_starts_fresh():
     shell("am", "force-stop", APP)
     start()
-    shown("Shopping list")
-    assert node(DRAFT) is None, "the draft outlived a stop"
+    now = shown(LIST)
+    assert DRAFT not in now and SHEET not in now, "the draft outlived a stop"
 
 
 def nothing_broke():
@@ -110,20 +130,34 @@ def nothing_broke():
         assert sign not in log, f"the log says “{sign}”"
 
 
+def keep(directory):
+    """What a person needs to see why. The screen that was read last is still on the phone."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, words in {
+        "screen.png": ["exec-out", "screencap", "-p"],
+        "hierarchy.xml": ["exec-out", "cat", WINDOW],
+        "log.txt": ["logcat", "-d"],
+    }.items():
+        try:
+            (directory / name).write_bytes(run(*words).stdout)
+        except subprocess.TimeoutExpired as error:
+            print(error, file=sys.stderr)
+
+
 def main(directory):
-    shell("input", "keyevent", "KEYCODE_WAKEUP")
-    shell("wm", "dismiss-keyguard")
-    adb("logcat", "-c")
     try:
+        shell("input", "keyevent", "KEYCODE_WAKEUP")
+        shell("wm", "dismiss-keyguard")
+        adb("logcat", "-c")
         for step in (the_draft_comes_back, an_app_that_was_stopped_starts_fresh, nothing_broke):
-            step()
+            try:
+                step()
+            except (AssertionError, subprocess.SubprocessError) as error:
+                keep(directory)
+                sys.exit(f"{step.__name__.replace('_', ' ')}: {error}")
             print("ok ", step.__name__.replace("_", " "))
-    except (AssertionError, subprocess.CalledProcessError) as error:
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "screen.png").write_bytes(adb("exec-out", "screencap", "-p", check=False))
-        (directory / "hierarchy.xml").write_bytes(hierarchy())
-        (directory / "log.txt").write_bytes(adb("logcat", "-d", check=False))
-        sys.exit(f"{step.__name__.replace('_', ' ')}: {error}")
+    finally:
+        run("shell", "rm", "-f", WINDOW)
 
 
 if __name__ == "__main__":

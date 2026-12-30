@@ -11,6 +11,7 @@ on:
       - examples/theatre/src/**
       - examples/theatre/Cargo.toml
       - tools/bindings/**
+      - tools/come-back-android
       - crates/**
       - Cargo.toml
       - Cargo.lock

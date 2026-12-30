@@ -8,7 +8,7 @@ import org.junit.Test
 class AbiTest {
     @Test
     fun aDebugBuildIsForTheDeviceAtHand() {
-        assertEquals(Abi.Arm64, Abi.of(release = false, device = null))
+        assertEquals(Abi.Arm64, Abi.of(release = false, device = ""))
         assertEquals(Abi.X86, Abi.of(release = false, device = "x86_64"))
         assertEquals(Abi.X86, Abi.of(release = false, device = "armeabi-v7a, x86_64,arm64-v8a"))
         assertEquals(Abi.Arm64, Abi.of(release = false, device = "arm64-v8a,x86_64"))

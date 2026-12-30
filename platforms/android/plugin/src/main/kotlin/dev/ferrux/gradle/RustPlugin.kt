@@ -52,7 +52,7 @@ class RustPlugin : Plugin<Project> {
                     library.set(rust.library)
                     ndk.set(sdkComponents.ndkDirectory)
                     minSdk.set(variant.minSdk.apiLevel)
-                    abi.set(device.map { Abi.of(forPhones, it) }.orElse(Abi.Arm64))
+                    abi.set(device.orElse("").map { Abi.of(forPhones, it) })
                     release.set(forPhones)
                 }
                 variant.sources.jniLibs?.addGeneratedSourceDirectory(cargo, CargoBuild::libraries)
