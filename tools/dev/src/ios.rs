@@ -350,7 +350,7 @@ esac
             "launch-fails",
             script,
             &[],
-            Err("An error was encountered processing the command"),
+            Err("if dev.oxispan.notes is not on iPhone 18 Pro yet"),
             &[
                 "simctl list devices booted",
                 "simctl launch --terminate-running-process ONE dev.oxispan.notes",
