@@ -304,8 +304,9 @@ else the app's address. Every load issued again, except the app's own address, i
 the current hosts, with no browser opened for it. An error belongs to the pending navigation it
 names and changes nothing for another address; with nothing pending, an error inside falls back.
 A certificate error does not say which frame it is about, so with nothing pending it counts only
-for the page on the screen. No callback changes
-the navigation while paused or detached; an unreadable finish ends it without joining a host or
+for the page on the screen. No page
+callback changes the navigation while paused or detached, and under the stand-in the page goes
+nowhere until the user tries again or goes back; an unreadable finish ends it without joining a host or
 reporting an address, and an unreadable commit only takes its trust away so its finish settles
 the view. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
 supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goes; where profiles

@@ -98,7 +98,7 @@ internal class WebNavigationRule(addressHost: String?, hosts: List<String>) {
         /** Whether [scheme] with [host] is an http(s) address. */
         fun isWebAddress(scheme: String?, host: String?): Boolean {
             val lower = scheme?.lowercase(Locale.ROOT)
-            return (lower == "http" || lower == "https") && normalize(host) != null
+            return (lower == "http" || lower == "https") && !host.isNullOrBlank()
         }
     }
 }
@@ -150,6 +150,9 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     private var paused = false
     private var detached = false
 
+    /** The stand-in is on the screen: the page under it may be alive, but it goes nowhere. */
+    private var stopped = false
+
     val isLoadingAddress: Boolean get() = pending?.let { it.own && it.redirects } ?: false
 
     /** The last readable page that finished showing. */
@@ -165,13 +168,26 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         safe = null
         retryTarget = null
         reported = null
+        stopped = false
         val valid = page?.takeIf { WebNavigation.isWebAddress(it.scheme, it.host) }
         address = valid
         rule.setAddress(valid?.host)
     }
 
     /** Loads the app's address, the one navigation that is its own; none without a web address. */
-    fun start(): WebEffect = address?.let { issue(Load(it, Source.Own)) } ?: WebEffect.None
+    fun start(): WebEffect {
+        val own = address
+        if (own == null) {
+            stopped = true
+            return WebEffect.None
+        }
+        return issue(Load(own, Source.Own))
+    }
+
+    /** The user goes back in the page's history, also from under the stand-in. */
+    fun back() {
+        stopped = false
+    }
 
     /**
      * The one way a load leaves this machine. A load that is not the app's own is judged with the
@@ -193,6 +209,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
             held = null
             return WebEffect.None
         }
+        stopped = false
         if (paused) {
             held = chosen
             return WebEffect.Held
@@ -222,7 +239,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         repeats: Boolean = true,
     ): WebDecision {
         if (frame == WebFrame.Subframe) return rule.decide(page.scheme, page.host, frame, hasGesture)
-        if (paused || detached) return WebDecision.Cancel
+        if (paused || detached || stopped) return WebDecision.Cancel
         val current = pending
         if (isRedirect) {
             if (current == null || !current.redirects) {
@@ -272,6 +289,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     /** `onPageStarted`: the WebView starts a main-frame navigation. */
     fun started(page: WebPage): WebDecision {
         if (paused || detached) return WebDecision.Allow
+        if (stopped) return WebDecision.Cancel
         val current = pending
         if (current != null && current.redirects && !current.started && current.page.same(page)) {
             current.started = true
@@ -339,7 +357,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
      * pending it counts only for the page on the screen, never for one of its images.
      */
     fun failed(page: WebPage, frameKnown: Boolean = true): Boolean {
-        if (paused || detached) return false
+        if (paused || detached || stopped) return false
         val current = pending
         val expected = current?.page ?: if (frameKnown) null else shown ?: return false
         val accepted = expected?.same(page)
@@ -347,6 +365,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         if (!accepted) return false
         pending = null
         retryTarget = current?.again() ?: fallback()
+        stopped = true
         return true
     }
 
@@ -358,6 +377,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         retryTarget = pending?.again() ?: held ?: retryTarget ?: fallback()
         pending = null
         held = null
+        stopped = true
     }
 
     /** Left the screen: stop loading and keep what may be asked again for the return. */

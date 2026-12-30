@@ -135,7 +135,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
             sync(context, Asked(props.address, props.hosts, props.persistent))
         }
         val failure = (state as? PageState.Failed)?.message
-        BackHandler(enabled = canGoBack) { view?.goBack() }
+        BackHandler(enabled = canGoBack) {
+            navigation.back()
+            view?.goBack()
+        }
         Box(modifier.fillMaxSize().padding(padding)) {
             key(version) {
                 AndroidView(
@@ -204,7 +207,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
     private fun move(next: PageState) {
         state = next
         view?.visibility = if (next is PageState.Failed) View.INVISIBLE else View.VISIBLE
-        canGoBack = view?.canGoBack() == true
+        refreshBack()
     }
 
     private fun obtain(context: Context): WebView {
@@ -294,7 +297,6 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         navigation.pause()
         navigation.detach()
         if (current != null) {
-            current.stopLoading()
             (current.parent as? ViewGroup)?.removeView(current)
             current.destroy()
         }
@@ -330,9 +332,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         canGoBack = view?.canGoBack() == true
     }
 
-    /** Stops a navigation the rule refused and puts the page the user was on back in view. */
+    /** Stops a navigation the rule refused and puts the page the user was on back in view, if it was in view. */
     private fun leave(target: WebView) {
         target.stopLoading()
+        if (state is PageState.Failed) return
         val previous = navigation.shownPage?.address
         if (target.canGoBack() && (previous == null || target.url != previous)) target.goBack()
     }
@@ -386,7 +389,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
         override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
             val target = view?.takeIf { it === this@WebContent.view } ?: return
-            if (request?.isForMainFrame != true || paused || state is PageState.Failed) return
+            if (request?.isForMainFrame != true || paused) return
             val page = request.url?.let(::pageOf) ?: return
             if (!navigation.failed(page)) return
             val message = error?.description?.toString()?.takeIf { it.isNotBlank() }
@@ -397,7 +400,7 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
         override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler, error: SslError?) {
             handler.cancel()
             val target = view?.takeIf { it === this@WebContent.view } ?: return
-            if (paused || state is PageState.Failed) return
+            if (paused) return
             val page = error?.url?.let(::pageOf) ?: return
             if (!navigation.failed(page, frameKnown = false)) return
             move(PageState.Failed(target.context.getString(R.string.ferrux_page_failed)))
@@ -405,9 +408,10 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
             view?.takeIf { it === this@WebContent.view }?.let { gone ->
+                val message = gone.context.getString(R.string.ferrux_page_failed)
                 navigation.lost()
                 destroyWebView(deleteProfile = false)
-                move(PageState.Failed(gone.context.getString(R.string.ferrux_page_failed)))
+                move(PageState.Failed(message))
                 generation++
             }
             return true
@@ -417,6 +421,18 @@ internal class WebContent(private val node: Node, private val renderer: Renderer
 
 private fun pageOf(url: String): WebPage = pageOf(Uri.parse(url))
 
-/** The parts of [uri] with their escapes: decoding them would make different addresses one page. */
-internal fun pageOf(uri: Uri): WebPage =
-    WebPage(uri.scheme, uri.host, uri.port, uri.encodedPath.orEmpty(), uri.encodedQuery, uri.toString())
+/**
+ * The parts of [uri] with their escapes: decoding them would make different addresses one page. What
+ * an author may write plainly and the WebView escapes, like `è` or a space, is escaped here too.
+ */
+internal fun pageOf(uri: Uri): WebPage = WebPage(
+    uri.scheme,
+    uri.host,
+    uri.port,
+    escaped(uri.encodedPath).orEmpty(),
+    escaped(uri.encodedQuery)?.replace("'", "%27"),
+    uri.toString(),
+)
+
+/** Leaves alone the escapes already there and the characters that separate; nothing to escape, no copy. */
+private fun escaped(part: String?): String? = Uri.encode(part, "%/?:@&=+$,;[]")

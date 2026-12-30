@@ -612,6 +612,7 @@ class WebNavigationRuleTest {
         assertTrue(before.isLoadingAddress)
         assertTrue(before.failed(page("https://hop.example/")))
         assertFalse(before.isLoadingAddress)
+        before.back()
         // Protocol: "What it reached is forgotten when it is left before it commits, or when its view goes away."
         assertEquals(WebDecision.OpenInBrowser, follow(before, "https://hop.example/"))
 
@@ -621,6 +622,7 @@ class WebNavigationRuleTest {
         after.commit(page("https://hop.example/"))
         assertTrue(after.failed(page("https://hop.example/")))
         assertFalse(after.isLoadingAddress)
+        after.back()
         assertEquals(WebDecision.Allow, follow(after, "https://hop.example/"))
     }
 
@@ -644,7 +646,7 @@ class WebNavigationRuleTest {
     }
 
     @Test
-    fun aBadCertificateIsMatchedAgainstThePendingPage() {
+    fun anErrorIsMatchedAgainstThePendingPage() {
         val nav = WebNavigation("example.com", emptyList())
         shown(nav, "https://example.com/")
         assertEquals(WebDecision.Allow, follow(nav, "https://example.com/b"))
@@ -1166,6 +1168,53 @@ class WebNavigationRuleTest {
         assertTrue(nav.failed(page("https://example.com/b")))
         assertEquals(null, nav.finished(page("https://example.com/b")))
         assertEquals(null, nav.finished(null))
+    }
+
+    @Test
+    fun aPageUnderTheStandInGoesNowhere() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/a")
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/b"))
+        assertTrue(nav.failed(page("https://example.com/b")))
+        val script = page("https://example.com/c")
+        assertEquals(WebDecision.Cancel, nav.request(script, WebFrame.Main, hasGesture = false, isRedirect = false))
+        assertEquals(WebDecision.Cancel, nav.started(script))
+        assertEquals(null, nav.finished(script))
+        assertFalse(nav.failed(script))
+        assertEquals(WebEffect.Load("https://example.com/b"), nav.retry())
+        assertEquals(WebDecision.Allow, nav.started(page("https://example.com/b")))
+    }
+
+    @Test
+    fun theUserGoesBackFromTheStandIn() {
+        val nav = WebNavigation("example.com", emptyList())
+        nav.lost()
+        assertEquals(WebDecision.Cancel, nav.started(page("https://example.com/a")))
+        nav.back()
+        assertEquals(WebDecision.Allow, nav.started(page("https://example.com/a")))
+        assertEquals(WebFinish("https://example.com/a"), nav.finished(page("https://example.com/a")))
+    }
+
+    @Test
+    fun theOldPageGoesNowhereUnderAnAddressThatCannotLoad() {
+        val nav = WebNavigation("example.com", listOf("example.com"))
+        shown(nav, "https://example.com/a")
+        nav.setAddress(null)
+        assertEquals(WebEffect.None, nav.start())
+        assertEquals(WebDecision.Cancel, follow(nav, "https://example.com/b"))
+        assertEquals(WebEffect.Load("https://example.com/"), open(nav, "https://example.com/"))
+        assertEquals(WebDecision.Allow, nav.started(page("https://example.com/")))
+    }
+
+    @Test
+    fun anUnreadableFinishKeepsThePageBefore() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/a")
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/b"))
+        nav.started(page("https://example.com/b"))
+        assertEquals(WebFinish(null), nav.finished(null))
+        assertEquals("https://example.com/a", nav.shownPage?.address)
+        assertEquals(WebEffect.Load("https://example.com/a"), nav.restoreShown())
     }
 
     @Test
