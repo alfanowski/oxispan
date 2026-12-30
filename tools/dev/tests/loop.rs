@@ -49,6 +49,15 @@ fn hello_refusals(port: u16, secret: &str) {
     }
 }
 
+fn wait_reload(tool: &mut Tool, screen: &mut Screen, title: &str) {
+    tool.logs.wait_for("ferrux dev: built in ", WAIT);
+    tool.logs
+        .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
+    screen.wait_for("the reloaded title", Duration::from_secs(10), |tree| {
+        has_page(tree, title)
+    });
+}
+
 #[test]
 #[ignore = "builds notes in a temporary workspace; run with cargo test -p ferrux-dev -- --ignored"]
 fn the_computer_side_reloads_a_running_app() {
@@ -81,12 +90,7 @@ fn the_computer_side_reloads_a_running_app() {
     assert!(original.contains("page(\"Notes\")"));
     let titled = original.replace("page(\"Notes\")", "page(\"Errands\")");
     tool.work.write(path, &titled);
-    tool.logs.wait_for("ferrux dev: built in ", WAIT);
-    tool.logs
-        .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
-    screen.wait_for("the new title", Duration::from_secs(10), |tree| {
-        has_page(tree, "Errands")
-    });
+    wait_reload(&mut tool, &mut screen, "Errands");
     assert!(screen.tree.find(Kind::Page, "Notes").is_none());
     let field = screen.tree.find(Kind::Field, "Name").expect("Name");
     assert_eq!(screen.tree.view(field).expect("the field").text(), "Half");
@@ -126,12 +130,7 @@ fn the_computer_side_reloads_a_running_app() {
 
     let mended = titled.replace("page(\"Errands\")", "page(\"Fixed\")");
     tool.work.write(path, &mended);
-    tool.logs.wait_for("ferrux dev: built in ", WAIT);
-    tool.logs
-        .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
-    screen.wait_for("the mended title", Duration::from_secs(10), |tree| {
-        has_page(tree, "Fixed")
-    });
+    wait_reload(&mut tool, &mut screen, "Fixed");
     let field = screen.tree.find(Kind::Field, "Name").expect("Name");
     assert_eq!(screen.tree.view(field).expect("the field").text(), "Half");
     assert!(screen.tree.find(Kind::Sheet, "").is_some());
@@ -149,14 +148,7 @@ fn the_computer_side_reloads_a_running_app() {
 
     let after_kill = mended.replace("page(\"Fixed\")", "page(\"After kill\")");
     tool.work.write(path, &after_kill);
-    tool.logs.wait_for("ferrux dev: built in ", WAIT);
-    tool.logs
-        .wait_for("ferrux dev: core ready in ", Duration::from_secs(30));
-    screen.wait_for(
-        "the app after a dead core",
-        Duration::from_secs(10),
-        |tree| has_page(tree, "After kill"),
-    );
+    wait_reload(&mut tool, &mut screen, "After kill");
     let field = screen.tree.find(Kind::Field, "Name").expect("Name");
     assert_eq!(screen.tree.view(field).expect("the field").text(), "Half");
     assert!(screen.tree.find(Kind::Sheet, "").is_some());
