@@ -132,21 +132,20 @@ final class ReloadTests: XCTestCase {
         )
     }
 
-    /// The tool starts the app, so the test runner does not know that it runs until it is told to look:
-    /// `activate` finds the running app. Before that it would start one of its own, without the tool.
+    /// The tool starts the app, and its log says when that app has joined it. The runner may hear late
+    /// that the app runs: `activate` then opens another copy, which has to know where the tool is too.
     @MainActor
     private func waitForApp(startedIn log: URL) -> Bool {
-        let deadline = Date().addingTimeInterval(240)
-        while Date() < deadline {
-            let said = (try? Data(contentsOf: log)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-            if said.contains("oxispan dev: started ") {
-                app.activate()
-                return true
-            }
-            Thread.sleep(forTimeInterval: 0.1)
+        guard waitForLog("app", "the app the tool started to join it", at: log, needle: "core ready", timeout: 240)
+        else { return false }
+        let said = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+        guard let found = said.firstMatch(of: /listening on 127\.0\.0\.1:([0-9]+) secret ([0-9a-f]{64})/) else {
+            XCTFail("step app: \(log.path) does not say where the tool listens")
+            return false
         }
-        XCTFail("step app: waited 240 s for the tool to say in \(log.path) that it started the app")
-        return false
+        app.launchEnvironment["OXISPAN_DEV"] = "\(found.1):\(found.2)"
+        app.activate()
+        return true
     }
 
     @MainActor

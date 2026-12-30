@@ -189,6 +189,9 @@ def xcodebuild(udid, action, *extra):
         "NO",
         *extra,
         "-quiet",
+        # After a failure Xcode would look through the whole simulator, for ten minutes and more.
+        "-collect-test-diagnostics",
+        "never",
     ]
 
 

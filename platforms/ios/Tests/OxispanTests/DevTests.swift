@@ -803,7 +803,8 @@ final class DevTests: XCTestCase {
                     if let chunk = first.next(max: max) { return chunk }
                     if announced.first() {
                         waiting.fire()
-                        await release.wait()
+                        // As the socket does: only the failed write, which cancels the reading, ends it.
+                        await withTaskCancellationHandler { await release.wait() } onCancel: { release.fire() }
                     }
                     return nil
                 },
@@ -829,7 +830,6 @@ final class DevTests: XCTestCase {
             core.send(.activated(1))
             let tried = await waited(on: failed)
             XCTAssertTrue(tried)
-            release.fire()
             let arrived = await waited(on: told)
             XCTAssertTrue(arrived)
             XCTAssertTrue(reported[0].contains("send failed"), "\(reported)")
