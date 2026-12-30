@@ -1,8 +1,8 @@
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
-use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop, PropKey, Range as PropRange};
+use oxispan_core::Signal;
+use oxispan_protocol::{Event, Kind, Prop, PropKey, Range as PropRange};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted, within};

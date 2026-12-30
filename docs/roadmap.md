@@ -49,7 +49,7 @@ there may be a better use of the time.
 *Is "Rust thinks, native draws" worth its boundary?*
 
 The line chart of [the example](../examples/theatre) — a custom component of the app, not of
-Ferrux: one line series, native axes and labels, scrubbing with a finger, a real audio
+Oxispan: one line series, native axes and labels, scrubbing with a finger, a real audio
 description, and data that updates live.
 
 | Measure | Target |
@@ -75,6 +75,6 @@ components it needed.
 
 ## 4. Public release
 
-- Name and trademark check, since `ferrux` is already taken on crates.io
+- Name and trademark check, since `oxispan` is already taken on crates.io
 - Published crates, Swift package and Maven artifact
 - A guide, and a policy for new OS versions

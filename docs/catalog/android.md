@@ -4,7 +4,7 @@ Every public composable of Material 3, of its adaptive navigation suite and of C
 Foundation, from the AndroidX API files of December 2026: 219 of them. `tools/catalog` compares this
 table with the published files.
 
-| Ferrux | | Native |
+| Oxispan | | Native |
 | --- | --- | --- |
 | `App` | Written | `MaterialTheme`, `MaterialExpressiveTheme`, `ProvideTextStyle`, `Surface` |
 | `Tabs` | Written | `NavigationBar`, `NavigationBarItem`, `ShortNavigationBar`, `ShortNavigationBarItem`, `FloatingNavigationBarItem`, `NavigationRail`, `NavigationRailItem`, `WideNavigationRail`, `WideNavigationRailItem`, `ModalWideNavigationRail`, `NavigationDrawerItem`, `ModalNavigationDrawer`, `DismissibleNavigationDrawer`, `PermanentNavigationDrawer`, `ModalDrawerSheet`, `DismissibleDrawerSheet`, `PermanentDrawerSheet`, `NavigationSuite`, `NavigationSuiteItem`, `NavigationSuiteScaffold`, `NavigationSuiteScaffoldLayout` |
@@ -48,7 +48,7 @@ table with the published files.
 
 What Android keeps outside those libraries. This part is written by hand and is not checked.
 
-| Ferrux | | Native |
+| Oxispan | | Native |
 | --- | --- | --- |
 | Browser | Written | `CustomTabsIntent` |
 | Camera | Written | `ActivityResultContracts.TakePicture` |

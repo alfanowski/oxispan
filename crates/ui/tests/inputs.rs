@@ -4,12 +4,12 @@
 mod device;
 
 use device::Device;
-use ferrux::{
+use oxispan::{
     Color, Date, Signal, Symbol, Time, action, calendar, color_picker, confirm, date_range, editor,
     filters, font_picker, menu, page, paste, range_slider, section, stepper, text, toggle_action,
     tokens,
 };
-use ferrux_protocol::{Event, Kind, Moment, Op, Prop, PropKey, Range, Span};
+use oxispan_protocol::{Event, Kind, Moment, Op, Prop, PropKey, Range, Span};
 
 fn day(year: u16, month: u8, day: u8) -> Date {
     Date::new(year, month, day).expect("a real day")

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferrux_protocol::{Event, Kind};
+use oxispan_protocol::{Event, Kind};
 
 use crate::elsewhere::OnlyOn;
 use crate::host::{Describe, Host, Mounted};

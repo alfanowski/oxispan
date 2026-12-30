@@ -1,4 +1,4 @@
-use ferrux_protocol::DateTime;
+use oxispan_protocol::DateTime;
 
 use super::Request;
 
@@ -43,7 +43,7 @@ impl ComposeMail {
 
 impl From<ComposeMail> for Request<()> {
     fn from(mail: ComposeMail) -> Self {
-        super::shared(ferrux_protocol::Request::ComposeMail {
+        super::shared(oxispan_protocol::Request::ComposeMail {
             to: mail.to,
             subject: mail.subject,
             body: mail.body,
@@ -84,7 +84,7 @@ impl ComposeMessage {
 
 impl From<ComposeMessage> for Request<()> {
     fn from(message: ComposeMessage) -> Self {
-        super::shared(ferrux_protocol::Request::ComposeMessage {
+        super::shared(oxispan_protocol::Request::ComposeMessage {
             to: message.to,
             body: message.body,
         })
@@ -123,7 +123,7 @@ impl AddEvent {
 impl From<AddEvent> for Request<()> {
     fn from(event: AddEvent) -> Self {
         assert!(event.start < event.end, "an event ends after it starts");
-        super::shared(ferrux_protocol::Request::AddEvent {
+        super::shared(oxispan_protocol::Request::AddEvent {
             title: event.title,
             start: event.start,
             end: event.end,

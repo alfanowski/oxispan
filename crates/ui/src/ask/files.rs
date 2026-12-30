@@ -1,4 +1,4 @@
-use ferrux_protocol::File;
+use oxispan_protocol::File;
 
 use super::Request;
 
@@ -108,7 +108,7 @@ impl Share {
 
 impl From<Share> for Request<()> {
     fn from(share: Share) -> Self {
-        super::shared(ferrux_protocol::Request::Share {
+        super::shared(oxispan_protocol::Request::Share {
             text: share.text,
             address: share.address,
             files: share.files,
@@ -124,25 +124,25 @@ impl From<Share> for Request<()> {
 #[must_use]
 pub fn pick_media(limit: u32) -> Request<Vec<File>> {
     assert!(limit >= 1, "a media picker picks at least one item");
-    super::shared(ferrux_protocol::Request::PickMedia { limit })
+    super::shared(oxispan_protocol::Request::PickMedia { limit })
 }
 
 /// Opens the camera to take one picture.
 #[must_use]
 pub fn take_photo() -> Request<File> {
-    super::shared(ferrux_protocol::Request::TakePhoto)
+    super::shared(oxispan_protocol::Request::TakePhoto)
 }
 
 /// Opens the file picker, allowing more than one file when `multiple`.
 #[must_use]
 pub fn pick_file(multiple: bool) -> Request<Vec<File>> {
-    super::shared(ferrux_protocol::Request::PickFile { multiple })
+    super::shared(oxispan_protocol::Request::PickFile { multiple })
 }
 
 /// Opens the document scanner.
 #[must_use]
 pub fn scan() -> Request<Vec<File>> {
-    super::shared(ferrux_protocol::Request::Scan)
+    super::shared(oxispan_protocol::Request::Scan)
 }
 
 /// Previews `first` and `rest` in the system's quick look.
@@ -150,7 +150,7 @@ pub fn scan() -> Request<Vec<File>> {
 pub fn preview(first: File, rest: impl IntoIterator<Item = File>) -> Request<()> {
     let mut files = vec![first];
     files.extend(rest);
-    super::shared(ferrux_protocol::Request::Preview { files })
+    super::shared(oxispan_protocol::Request::Preview { files })
 }
 
 /// An action that edits `file` in the system's video editor.
@@ -159,11 +159,11 @@ pub fn preview(first: File, rest: impl IntoIterator<Item = File>) -> Request<()>
 /// [`OnlyOn<Action>`](crate::OnlyOn) and the page says what the other system
 /// shows.
 pub fn edit_video(file: File) -> Request<File, crate::OnlyOn<crate::Action>> {
-    super::ios(ferrux_protocol::Request::EditVideo { file })
+    super::ios(oxispan_protocol::Request::EditVideo { file })
 }
 
 /// Adds the pass in `file` to the system's wallet.
 #[must_use]
 pub fn add_pass(file: File) -> Request<()> {
-    super::shared(ferrux_protocol::Request::AddPass { file })
+    super::shared(oxispan_protocol::Request::AddPass { file })
 }

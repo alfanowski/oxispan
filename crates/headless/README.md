@@ -1,4 +1,4 @@
-# ferrux-headless
+# oxispan-headless
 
 A renderer without a screen. It keeps the tree a native renderer would keep, prints it, and
 refuses any batch that breaks the protocol.

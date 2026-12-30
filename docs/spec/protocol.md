@@ -1,7 +1,7 @@
 # Protocol
 
-Version 1. Implemented in [`ferrux-protocol`](../../crates/protocol); the
-reference renderer is [`ferrux-headless`](../../crates/headless).
+Version 1. Implemented in [`oxispan-protocol`](../../crates/protocol); the
+reference renderer is [`oxispan-headless`](../../crates/headless).
 
 The core sends **batches**, the renderer sends **events**. Both are bytes.
 
@@ -203,7 +203,7 @@ screen and answers once with `Answered` (event tag 30) naming the `Ask` node.
 | 7 | `File` | one file |
 
 A file is three texts: path, content type, original name. A file answer is either one file or a
-list of files, and names its copies in Ferrux's temporary directory; its bytes never cross this
+list of files, and names its copies in Oxispan's temporary directory; its bytes never cross this
 wire. Messages carry no artificial length or count limits: the reader checks every length
 against the bytes that are left, so a message is bounded by its own size.
 
@@ -353,10 +353,10 @@ Four functions are enough:
 
 | Function | C | Kotlin | Does |
 | --- | --- | --- | --- |
-| start | `ferrux_start` | `Native.start` | Starts the core thread from the kept bytes, copied before it returns (null or empty starts fresh), and registers the callback that receives batches |
-| dispatch | `ferrux_dispatch` | `Native.dispatch` | Hands over one event; returns at once |
-| save | `ferrux_save` | `Native.save` | Asks the core for the kept bytes, waiting at most 1 s; the callback receives them on the calling thread before it returns, at most once, and is not called when the core is gone or late |
-| stop | `ferrux_stop` | `Native.stop` | Stops the core thread, which then lets go of the callback |
+| start | `oxispan_start` | `Native.start` | Starts the core thread from the kept bytes, copied before it returns (null or empty starts fresh), and registers the callback that receives batches |
+| dispatch | `oxispan_dispatch` | `Native.dispatch` | Hands over one event; returns at once |
+| save | `oxispan_save` | `Native.save` | Asks the core for the kept bytes, waiting at most 1 s; the callback receives them on the calling thread before it returns, at most once, and is not called when the core is gone or late |
+| stop | `oxispan_stop` | `Native.stop` | Stops the core thread, which then lets go of the callback |
 
 The kept bytes are opaque to the renderer. They come only from Android's `onCreate` `Bundle` and
 iOS's `session.stateRestorationActivity`, never from an intent's extras or `connectionOptions`.

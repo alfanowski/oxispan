@@ -50,7 +50,7 @@ decide and settle, and its verdict has to come back to the still-open sheet. Tha
 request-and-verdict conversation of its own, so `pay` is removed from Rust, the wire and Swift
 and the catalogue keeps it as not done.
 
-Files are copied or moved by the renderer into a Ferrux directory inside the temporary directory
+Files are copied or moved by the renderer into a Oxispan directory inside the temporary directory
 on iOS or the cache directory on Android and arrive as paths with content type and original name,
 never as bytes in an event. A file the system already copied for us (`asCopy: true`) is moved,
 not copied again. JPEG encoding of a whole scan and file copies happen off the main thread. On
@@ -77,9 +77,9 @@ the instance, and is registered again when the activity is made again; an answer
 for discards its files.
 
 One `Module`/`Registry` pair serves every optional screen on each system: the Swift package has
-a `Module` protocol and each app names its modules in `FerruxApp.modules`; the Android library
+a `Module` protocol and each app names its modules in `OxispanApp.modules`; the Android library
 has a `Module` interface and each app names its modules in one overridable `modules` line of
-`FerruxActivity`. Each renderer creates its own `Registry` from them; there is no global state
+`OxispanActivity`. Each renderer creates its own `Registry` from them; there is no global state
 and no `install()`. Each module is asked in turn whether it has a screen for a request and
 answers `nil` or null when it does not. The same registry holds the view words' composables on
 iOS and takes the same registrations on Android as the views arrive. On iOS UIKit is always

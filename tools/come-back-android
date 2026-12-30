@@ -16,7 +16,7 @@ import uuid
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-APP = "dev.ferrux.notes"
+APP = "dev.oxispan.notes"
 DRAFT = "Half a thought"
 SHEET = "New note"
 LIST = "Shopping list"

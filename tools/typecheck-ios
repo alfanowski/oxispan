@@ -11,7 +11,7 @@ trap 'rm -rf "$dir"' EXIT
 
 check() {
     xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 6 -enable-testing \
-        -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Ferrux "$@"
+        -sdk "$sdk" -target arm64-apple-ios18.0-simulator -package-name Oxispan "$@"
 }
 
 module() {
@@ -20,21 +20,21 @@ module() {
     check -emit-module -module-name "$name" -emit-module-path "$dir/$name.swiftmodule" "$@"
 }
 
-module Ferrux -I platforms/ios/Sources/CFerrux platforms/ios/Sources/Ferrux/*.swift
-for target in FerruxWeb FerruxVideo FerruxMap FerruxLinkPreview FerruxDrawing \
-    FerruxAskSafari FerruxAskPhotos FerruxAskVision FerruxAskMessages FerruxAskSignIn \
-    FerruxAskPasses FerruxAskLocation FerruxAskContacts FerruxAskEvents FerruxAskMap \
-    FerruxAskPreview; do
-    module "$target" -I "$dir" -I platforms/ios/Sources/CFerrux \
+module Oxispan -I platforms/ios/Sources/COxispan platforms/ios/Sources/Oxispan/*.swift
+for target in OxispanWeb OxispanVideo OxispanMap OxispanLinkPreview OxispanDrawing \
+    OxispanAskSafari OxispanAskPhotos OxispanAskVision OxispanAskMessages OxispanAskSignIn \
+    OxispanAskPasses OxispanAskLocation OxispanAskContacts OxispanAskEvents OxispanAskMap \
+    OxispanAskPreview; do
+    module "$target" -I "$dir" -I platforms/ios/Sources/COxispan \
         platforms/ios/Sources/"$target"/*.swift
 done
-module Theatre -I "$dir" -I platforms/ios/Sources/CFerrux \
+module Theatre -I "$dir" -I platforms/ios/Sources/COxispan \
     -import-objc-header examples/theatre/ios/App/Bindings.h examples/theatre/ios/App/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-    platforms/ios/Tests/FerruxTests/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
-    platforms/ios/Tests/FerruxWebTests/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
+    platforms/ios/Tests/OxispanTests/*.swift
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
+    platforms/ios/Tests/OxispanWebTests/*.swift
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
     examples/theatre/ios/UnitTests/*.swift
-check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/CFerrux \
+check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
     examples/theatre/ios/Tests/*.swift

@@ -6,9 +6,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use device::Device;
-use ferrux::{Load, Page, Row, Signal, action, empty, failed, list, page, row};
-use ferrux_headless::View;
-use ferrux_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
+use oxispan::{Load, Page, Row, Signal, action, empty, failed, list, page, row};
+use oxispan_headless::View;
+use oxispan_protocol::{Event, Kind, NodeId, Op, Prop, PropKey};
 
 #[derive(Clone, PartialEq)]
 struct Note {

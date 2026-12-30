@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use ferrux_protocol::{Event, Kind, Prop};
+use oxispan_protocol::{Event, Kind, Prop};
 
 use crate::dynamic::Dynamic;
 use crate::host::{Describe, Host, Mounted};

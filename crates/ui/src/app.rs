@@ -2,8 +2,8 @@
 
 use std::rc::Rc;
 
-use ferrux_core::flush;
-use ferrux_protocol::{Batch, Event, NodeId};
+use oxispan_core::flush;
+use oxispan_protocol::{Batch, Event, NodeId};
 
 use crate::components::{Pages, Split, Stack, Tabs};
 use crate::host::{Describe, Host, Mounted};

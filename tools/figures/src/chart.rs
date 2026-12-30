@@ -29,7 +29,7 @@ pub(crate) fn draw(theme: &Theme) -> String {
     let mut svg = Svg::new(
         960.0,
         440.0,
-        "Bytes sent when one row changes: flat for Ferrux, growing with the list if the whole page is sent",
+        "Bytes sent when one row changes: flat for Oxispan, growing with the list if the whole page is sent",
     );
     svg.text(
         [0.0, 26.0],

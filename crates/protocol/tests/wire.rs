@@ -1,6 +1,6 @@
 //! The wire format: everything survives the trip, nothing else gets in.
 
-use ferrux_protocol::{
+use oxispan_protocol::{
     Answer, Batch, Color, Contact, Coordinate, Credential, Date, DateTime, DecodeError, Event,
     File, Kind, Moment, NodeId, Op, Place, Prop, Purpose, Range, Refusal, Request, Role, Source,
     Span, Symbol, Time, Value, WIRE_VERSION,
@@ -36,7 +36,7 @@ fn values() -> Vec<Value> {
 
 fn file(name: &str) -> File {
     File {
-        path: format!("/tmp/ferrux/{name}"),
+        path: format!("/tmp/oxispan/{name}"),
         content_type: "public.jpeg".into(),
         name: name.into(),
     }

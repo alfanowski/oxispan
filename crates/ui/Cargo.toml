@@ -1,6 +1,6 @@
 [package]
-name = "ferrux-ui"
-description = "The semantic vocabulary of Ferrux: say what a page means, not how it looks."
+name = "oxispan"
+description = "The semantic vocabulary of Oxispan: say what a page means, not how it looks."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,11 +13,11 @@ publish.workspace = true
 workspace = true
 
 [lib]
-name = "ferrux"
+name = "oxispan"
 
 [dependencies]
-ferrux-core.workspace = true
-ferrux-protocol.workspace = true
+oxispan-core.workspace = true
+oxispan-protocol.workspace = true
 
 [dev-dependencies]
-ferrux-headless.workspace = true
+oxispan-headless.workspace = true

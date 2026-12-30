@@ -125,8 +125,8 @@ games, identity and music subscription are left out: they need objects of the ap
 is not offered: a payment needs a server round trip and a design of its own
 ([decision 8](../decisions/0008-asking-the-system.md)).
 
-Files are copies in a directory of Ferrux's own (`temporaryDirectory/ferrux` on iOS,
-`cacheDir/ferrux` on Android, served there by the library's `FileProvider`), carried as paths
+Files are copies in a directory of Oxispan's own (`temporaryDirectory/oxispan` on iOS,
+`cacheDir/oxispan` on Android, served there by the library's `FileProvider`), carried as paths
 with content type and original name, never as bytes in an event. On Android a file given to
 `share`, `preview` or `add_pass` from outside that directory is copied into it before it is
 shown, and the receiving app sees the original name through `FileProvider`'s display name
@@ -139,7 +139,7 @@ usage descriptions must be in `Info.plist`.
 | --- | --- | --- | --- |
 | `Loading` | On its way | `UIActivityIndicatorView` | `LoadingIndicator` | |
 | `Progress` | How much of something is done, from 0 to 1 | `UIProgressView` | `LinearProgressIndicator` | |
-| `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Ferrux | `SnackbarHost`, `Snackbar` | |
+| `Notice` | Something that just happened, said in passing, with at most one action | A material snackbar made for Oxispan | `SnackbarHost`, `Snackbar` | |
 | `Empty` | Here, and nothing | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 | `Failed` | Could not be had | `UIContentUnavailableConfiguration` | Composed from `Text` and `Button` | |
 

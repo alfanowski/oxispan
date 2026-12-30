@@ -2,9 +2,9 @@
 
 #![allow(dead_code, reason = "each test uses its own part")]
 
-use ferrux::{App, Body, Page, Root, Signal, stack};
-use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
+use oxispan::{App, Body, Page, Root, Signal, stack};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Batch, Event, Kind, NodeId, Op, Prop, PropKey};
 
 /// An application and its renderer, talking in bytes as on a device.
 pub(crate) struct Device {
@@ -27,7 +27,7 @@ impl Device {
             stack(
                 page,
                 &Signal::new(Vec::<()>::new()),
-                |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                |()| -> Page<oxispan::Blank> { unreachable!("nothing is pushed") },
             )
         })
     }

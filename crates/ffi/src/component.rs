@@ -4,7 +4,7 @@
 /// agree on about it.
 ///
 /// ```ignore
-/// ferrux_ffi::component! {
+/// oxispan_ffi::component! {
 ///     /// A room seen from above.
 ///     pub struct SeatingPlan {
 ///         /// The seats, row by row.
@@ -38,12 +38,12 @@
 /// ```
 ///
 /// - The `struct` is what the component shows. Its fields are `bool`, `f64`,
-///   `u32`, `String`, a [`record!`](ferrux::record), or a `Vec` or `Option` of
+///   `u32`, `String`, a [`record!`](oxispan::record), or a `Vec` or `Option` of
 ///   these.
 /// - `drawn` names the two sources that draw it, relative to this file. In
 ///   both, `SeatingPlanView` has to be a `SeatingPlanDrawing`: otherwise the
 ///   Rust side does not compile, whichever system is being built.
-/// - `spoken` is `parts` or `values`: see [`Spoken`](ferrux::custom::Spoken).
+/// - `spoken` is `parts` or `values`: see [`Spoken`](oxispan::custom::Spoken).
 /// - Each function in `geometry` is a `const fn` of the same name, in scope
 ///   here. That is what makes it safe to call on every frame: the compiler
 ///   refuses a `const fn` that allocates, locks, or reads a clock. It takes
@@ -53,7 +53,7 @@
 /// Drawing it on one system only does not compile:
 ///
 /// ```compile_fail
-/// ferrux_ffi::component! {
+/// oxispan_ffi::component! {
 ///     /// A dial.
 ///     pub struct Dial { pub amount: f64 }
 ///     drawn { ios: "DialView.swift" }
@@ -99,7 +99,7 @@ macro_rules! component {
             )*
         })?
     ) => {
-        $crate::ferrux::record! {
+        $crate::oxispan::record! {
             $(#[doc = $doc])*
             #[derive(Debug)]
             $visibility struct $name { $($data)* }
@@ -114,21 +114,21 @@ macro_rules! component {
             )*
         }
 
-        impl $crate::ferrux::custom::Report for $event {
-            const CASES: &'static [$crate::ferrux::custom::Record] = &[$(
-                $crate::ferrux::describe!([$($case_doc)*] $case {
+        impl $crate::oxispan::custom::Report for $event {
+            const CASES: &'static [$crate::oxispan::custom::Record] = &[$(
+                $crate::oxispan::describe!([$($case_doc)*] $case {
                     $([$($carried_doc)*] $carried: $carried_type,)*
                 }),
             )*];
 
             fn read(
                 case: u8,
-                values: ::std::vec::Vec<$crate::ferrux::custom::Value>,
+                values: ::std::vec::Vec<$crate::oxispan::custom::Value>,
             ) -> ::core::option::Option<Self> {
                 let name = Self::CASES.get(usize::from(case))?.name;
                 $(
                     if name == ::core::stringify!($case) {
-                        return $crate::ferrux::fields!(values => Self::$case { $($carried)* });
+                        return $crate::oxispan::fields!(values => Self::$case { $($carried)* });
                     }
                 )*
                 ::core::option::Option::None
@@ -144,21 +144,21 @@ macro_rules! component {
             }
         )*)?
 
-        impl $crate::ferrux::custom::Component for $name {
+        impl $crate::oxispan::custom::Component for $name {
             type Event = $event;
 
-            const CONTRACT: $crate::ferrux::custom::Contract = $crate::ferrux::custom::Contract {
+            const CONTRACT: $crate::oxispan::custom::Contract = $crate::oxispan::custom::Contract {
                 data: Self::RECORD,
-                events: <$event as $crate::ferrux::custom::Report>::CASES,
+                events: <$event as $crate::oxispan::custom::Report>::CASES,
                 spoken: $crate::spoken!($spoken),
                 spoken_doc: ::core::concat!($($spoken_doc, "\n",)*),
                 places: &[$($(
-                    $crate::ferrux::describe!([$($place_doc)*] $place {
+                    $crate::oxispan::describe!([$($place_doc)*] $place {
                         $([$($side_doc)*] $side: f64,)+
                     }),
                 )*)?],
                 geometry: &[$($(
-                    $crate::ferrux::custom::Function {
+                    $crate::oxispan::custom::Function {
                         name: ::core::stringify!($function),
                         doc: ::core::concat!($($function_doc, "\n",)*),
                         takes: $crate::takes!($($takes)*),
@@ -235,16 +235,16 @@ macro_rules! fingerprint {
     ($name:ident) => {
         const _: () = {
             const FINGERPRINT: u64 =
-                <$name as $crate::ferrux::custom::Component>::CONTRACT.fingerprint();
+                <$name as $crate::oxispan::custom::Component>::CONTRACT.fingerprint();
 
-            #[unsafe(export_name = ::core::concat!("ferrux_contract_", ::core::stringify!($name)))]
+            #[unsafe(export_name = ::core::concat!("oxispan_contract_", ::core::stringify!($name)))]
             extern "C" fn exported() -> u64 {
                 FINGERPRINT
             }
 
             #[cfg(target_os = "android")]
             #[unsafe(export_name = ::core::concat!(
-                        "Java_dev_ferrux_custom_", ::core::stringify!($name), "Contract_fingerprint"
+                        "Java_dev_oxispan_custom_", ::core::stringify!($name), "Contract_fingerprint"
                     ))]
             extern "C" fn exported_to_java(
                 _env: $crate::geometry::jni::Env,
@@ -260,10 +260,10 @@ macro_rules! fingerprint {
 #[macro_export]
 macro_rules! spoken {
     (parts) => {
-        $crate::ferrux::custom::Spoken::Parts
+        $crate::oxispan::custom::Spoken::Parts
     };
     (values) => {
-        $crate::ferrux::custom::Spoken::Values
+        $crate::oxispan::custom::Spoken::Values
     };
 }
 

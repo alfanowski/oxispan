@@ -1,5 +1,5 @@
 <resources>
-    <style name="Ferrux" parent="android:Theme.Material.NoActionBar">
+    <style name="Oxispan" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowSoftInputMode">adjustResize</item>
     </style>
 </resources>

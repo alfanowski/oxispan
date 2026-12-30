@@ -1,4 +1,4 @@
-# Ferrux wire vectors, version 1.
+# Oxispan wire vectors, version 1.
 #
 # Lines starting with # are ignored. Every other line is one of:
 #   read   <hex> <meaning>   a batch the renderer reads

@@ -1,4 +1,4 @@
-# ferrux-protocol
+# oxispan-protocol
 
 What crosses the boundary between the core and a renderer: batches of changes one way,
 events the other, both as bytes. Depends on nothing.

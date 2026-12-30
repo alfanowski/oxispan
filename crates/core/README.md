@@ -1,4 +1,4 @@
-# ferrux-core
+# oxispan-core
 
 Signals and effects: state that knows who reads it. Depends on nothing, and knows nothing
 about interfaces.

@@ -7,9 +7,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
-use ferrux::{App, Signal, action, kept, page, stack};
-use ferrux_headless::Headless;
-use ferrux_protocol::{Batch, Event, Kind};
+use oxispan::{App, Signal, action, kept, page, stack};
+use oxispan_headless::Headless;
+use oxispan_protocol::{Batch, Event, Kind};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -32,7 +32,7 @@ fn launch() -> App {
     })
 }
 
-ferrux_ffi::export!(launch);
+oxispan_ffi::export!(launch);
 
 type Shown = Option<Vec<u8>>;
 
@@ -54,11 +54,11 @@ unsafe extern "C" fn show(context: *mut c_void, bytes: *const u8, length: usize)
     }
 }
 
-fn start(kept: *const u8, length: usize) -> (*mut ferrux_ffi::Handle, Receiver<Shown>) {
+fn start(kept: *const u8, length: usize) -> (*mut oxispan_ffi::Handle, Receiver<Shown>) {
     let (shown, seen) = channel::<Shown>();
     let context = Box::into_raw(Box::new(shown)).cast();
     // SAFETY: a sender may be used from another thread, and lives until the last call.
-    let runtime = unsafe { ferrux_start(context, show, kept, length) };
+    let runtime = unsafe { oxispan_start(context, show, kept, length) };
     (runtime, seen)
 }
 
@@ -102,25 +102,25 @@ fn an_app_starts_fresh_from_null_empty_or_damaged_bytes() {
     let (runtime, seen) = start(std::ptr::null(), 0);
     expect_title(&seen, "0 taps");
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 
     let empty: [u8; 0] = [];
     let (runtime, seen) = start(empty.as_ptr(), 0);
     expect_title(&seen, "0 taps");
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 
     // A null pointer with a length is still no bytes, never a read.
     let (runtime, seen) = start(std::ptr::null(), 17);
     expect_title(&seen, "0 taps");
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 
     let damaged = [b'F', b'R', b'X', b'K', 2, 0];
     let (runtime, seen) = start(damaged.as_ptr(), damaged.len());
     expect_title(&seen, "0 taps");
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn kept_bytes_come_back_though_the_source_is_overwritten_at_once() {
     }
     .encode();
     // SAFETY: the runtime is live, and the bytes are there for the call.
-    unsafe { ferrux_dispatch(runtime, bump.as_ptr(), bump.len()) };
+    unsafe { oxispan_dispatch(runtime, bump.as_ptr(), bump.len()) };
     screen.apply(&batch(&seen)).expect("the next tree");
     assert!(screen.find(Kind::Page, "1 taps").is_some());
 
@@ -144,12 +144,12 @@ fn kept_bytes_come_back_though_the_source_is_overwritten_at_once() {
     };
     // SAFETY: the runtime is live, and the context lives through the call.
     unsafe {
-        ferrux_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
+        oxispan_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
     }
     assert_eq!(captured.calls.load(Ordering::SeqCst), 1);
     assert_ne!(captured.bytes, [] as [u8; 0]);
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 
     let mut source = captured.bytes;
     let pointer = source.as_ptr();
@@ -160,7 +160,7 @@ fn kept_bytes_come_back_though_the_source_is_overwritten_at_once() {
     drop(source);
     expect_title(&seen, "1 taps");
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 }
 
 struct Counting {
@@ -186,16 +186,16 @@ fn take_may_be_null_and_runs_once_on_the_calling_thread() {
     };
     let context = (&raw mut calls).cast::<c_void>();
     // SAFETY: the runtime is live, and a null take is allowed.
-    unsafe { ferrux_save(runtime, std::ptr::null_mut(), None) };
+    unsafe { oxispan_save(runtime, std::ptr::null_mut(), None) };
     assert_eq!(calls.calls.load(Ordering::SeqCst), 0);
     // SAFETY: the runtime is live and the context lives through both calls.
-    unsafe { ferrux_save(runtime, context, Some(take_counted)) };
+    unsafe { oxispan_save(runtime, context, Some(take_counted)) };
     assert_eq!(calls.calls.load(Ordering::SeqCst), 1);
     // SAFETY: as above.
-    unsafe { ferrux_save(runtime, context, Some(take_counted)) };
+    unsafe { oxispan_save(runtime, context, Some(take_counted)) };
     assert_eq!(calls.calls.load(Ordering::SeqCst), 2);
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
 }
 
 struct Blocking {
@@ -233,7 +233,7 @@ fn a_late_save_never_calls_take_and_the_next_one_does() {
     }))
     .cast();
     // SAFETY: the context lives for the whole test, and the sender until the last call.
-    let runtime = unsafe { ferrux_start(context, show_blocking, std::ptr::null(), 0) };
+    let runtime = unsafe { oxispan_start(context, show_blocking, std::ptr::null(), 0) };
     let screen = first_screen(&seen);
     let bump = Event::Activated {
         id: screen.find(Kind::Action, "Bump").expect("the action"),
@@ -246,15 +246,15 @@ fn a_late_save_never_calls_take_and_the_next_one_does() {
     };
     // SAFETY: the runtime is live, and the context lives through the call.
     unsafe {
-        ferrux_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
+        oxispan_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
     }
     assert_eq!(captured.calls.load(Ordering::SeqCst), 0);
     release.send(()).expect("the show returns");
     // SAFETY: the runtime is live, and the bytes are there for the call.
-    unsafe { ferrux_dispatch(runtime, bump.as_ptr(), bump.len()) };
+    unsafe { oxispan_dispatch(runtime, bump.as_ptr(), bump.len()) };
     // SAFETY: the runtime is live, and the context lives through the call.
     unsafe {
-        ferrux_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
+        oxispan_save(runtime, (&raw mut captured).cast::<c_void>(), Some(take));
     }
     assert_eq!(captured.calls.load(Ordering::SeqCst), 1);
     let restored = App::launch_from(&captured.bytes, || {
@@ -263,7 +263,7 @@ fn a_late_save_never_calls_take_and_the_next_one_does() {
     });
     drop(restored);
     // SAFETY: the runtime is not used again.
-    unsafe { ferrux_stop(runtime) };
+    unsafe { oxispan_stop(runtime) };
     while seen
         .recv_timeout(PATIENCE)
         .expect("the last call")

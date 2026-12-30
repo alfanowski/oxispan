@@ -1,6 +1,6 @@
 [package]
-name = "ferrux-protocol"
-description = "The wire contract between the Ferrux core and its native renderers."
+name = "oxispan-protocol"
+description = "The wire contract between the Oxispan core and its native renderers."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

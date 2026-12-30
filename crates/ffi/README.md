@@ -1,10 +1,10 @@
-# ferrux-ffi
+# oxispan-ffi
 
 The boundary between an app and its renderer: four functions, in C for Swift and in JNI for
 Kotlin, and the only `unsafe` code in the workspace. An app exports itself with one line:
 
 ```rust
-ferrux_ffi::export!(launch);
+oxispan_ffi::export!(launch);
 ```
 
 `component!` declares a [custom component](../../docs/spec/custom-components.md), and exports each

@@ -3,8 +3,8 @@
 //!
 //! An app calls [`export!`] once, and [`component!`] for each component of its
 //! own. The functions of the first are declared for
-//! C and Swift in `platforms/ios/Sources/CFerrux/ferrux.h`. On Android they are
-//! JNI methods as well, declared in `platforms/android/src/main/kotlin/dev/ferrux/Core.kt`.
+//! C and Swift in `platforms/ios/Sources/COxispan/oxispan.h`. On Android they are
+//! JNI methods as well, declared in `platforms/android/src/main/kotlin/dev/oxispan/Core.kt`.
 
 #[cfg(target_os = "android")]
 pub mod android;
@@ -25,9 +25,9 @@ pub const SAVE_PATIENCE: Duration = Duration::from_secs(1);
 #[doc(hidden)]
 pub use component::contains;
 #[doc(hidden)]
-pub use ferrux;
-use ferrux::{App, Batch, Runtime};
-use ferrux_protocol::Event;
+pub use oxispan;
+use oxispan::{App, Batch, Runtime};
+use oxispan_protocol::Event;
 
 /// Receives a batch as `length` bytes, valid until it returns.
 ///
@@ -163,7 +163,7 @@ macro_rules! export {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn ferrux_start(
+        pub unsafe extern "C" fn oxispan_start(
             context: *mut ::std::ffi::c_void,
             show: $crate::Show,
             kept: *const u8,
@@ -176,7 +176,7 @@ macro_rules! export {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn ferrux_dispatch(
+        pub unsafe extern "C" fn oxispan_dispatch(
             runtime: *const $crate::Handle,
             bytes: *const u8,
             length: usize,
@@ -187,7 +187,7 @@ macro_rules! export {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn ferrux_save(
+        pub unsafe extern "C" fn oxispan_save(
             runtime: *const $crate::Handle,
             context: *mut ::std::ffi::c_void,
             take: Option<$crate::Take>,
@@ -199,7 +199,7 @@ macro_rules! export {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "C" fn ferrux_stop(runtime: *mut $crate::Handle) {
+        pub unsafe extern "C" fn oxispan_stop(runtime: *mut $crate::Handle) {
             // SAFETY: the caller promises this is the only owner and it is not used again.
             unsafe { $crate::stop(runtime) }
         }

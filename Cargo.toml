@@ -8,17 +8,17 @@ edition = "2024"
 rust-version = "1.90"
 authors = ["Andrea Alfano"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/alfanowski/ferrux"
+repository = "https://github.com/alfanowski/oxispan"
 # Nothing is published until the first milestone passes (docs/roadmap.md).
 publish = false
 
 [workspace.dependencies]
-ferrux-bindings = { path = "tools/bindings" }
-ferrux-core = { path = "crates/core" }
-ferrux-ffi = { path = "crates/ffi" }
-ferrux-headless = { path = "crates/headless" }
-ferrux-protocol = { path = "crates/protocol" }
-ferrux-ui = { path = "crates/ui" }
+oxispan-bindings = { path = "tools/bindings" }
+oxispan-core = { path = "crates/core" }
+oxispan-ffi = { path = "crates/ffi" }
+oxispan-headless = { path = "crates/headless" }
+oxispan-protocol = { path = "crates/protocol" }
+oxispan = { path = "crates/ui" }
 
 [workspace.lints.rust]
 missing_docs = "warn"

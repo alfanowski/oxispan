@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop};
+use oxispan_core::Signal;
+use oxispan_protocol::{Event, Kind, Prop};
 
 use crate::dynamic::Dynamic;
 use crate::elsewhere::OnlyOn;
