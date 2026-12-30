@@ -365,4 +365,19 @@ mod tests {
         let runtime = Runtime(Arc::new(Handle { outbox, core }));
         assert!(runtime.save(Duration::from_millis(1)).is_none());
     }
+
+    #[test]
+    fn a_save_whose_answer_is_dropped_returns_none() {
+        let (outbox, inbox) = channel();
+        let worker = thread::spawn(move || {
+            let Ok(Message::Save(answer)) = inbox.recv() else {
+                panic!("a save request");
+            };
+            drop(answer);
+        });
+        let core = worker.thread().id();
+        let runtime = Runtime(Arc::new(Handle { outbox, core }));
+        assert!(runtime.save(Duration::from_millis(100)).is_none());
+        worker.join().expect("the worker ends");
+    }
 }

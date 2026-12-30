@@ -205,12 +205,14 @@ struct Blocking {
 }
 
 unsafe extern "C" fn show_blocking(context: *mut c_void, bytes: *const u8, length: usize) {
-    // SAFETY: the context lives for the whole test, and the bytes during this call.
-    let blocking = unsafe { &*context.cast::<Blocking>() };
     if bytes.is_null() {
+        // SAFETY: the last call; `start` leaked this box and it is owned here now.
+        let blocking = unsafe { Box::from_raw(context.cast::<Blocking>()) };
         let _ = blocking.shown.send(None);
         return;
     }
+    // SAFETY: the context lives until the last call, and the bytes during this call.
+    let blocking = unsafe { &*context.cast::<Blocking>() };
     // SAFETY: the bytes are readable for `length` during this call.
     let bytes = unsafe { std::slice::from_raw_parts(bytes, length) }.to_vec();
     let _ = blocking.shown.send(Some(bytes));
@@ -262,4 +264,10 @@ fn a_late_save_never_calls_take_and_the_next_one_does() {
     drop(restored);
     // SAFETY: the runtime is not used again.
     unsafe { ferrux_stop(runtime) };
+    loop {
+        match seen.recv_timeout(PATIENCE).expect("the last call") {
+            Some(_) => {}
+            None => break,
+        }
+    }
 }
