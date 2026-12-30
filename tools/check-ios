@@ -1,18 +1,45 @@
 #!/bin/sh
-# Runs the example apps on a simulator and uses them as a person would.
-# Needs Xcode, and `rustup target add aarch64-apple-ios-sim`. Not part of CI.
+# Runs the renderer's tests on a simulator, then the example apps, used as a person would.
+# Needs Xcode, and `rustup target add aarch64-apple-ios-sim`. CI runs the parts side by side.
 #
-#   tools/check-ios "iPhone 18 Pro"
+#   tools/check-ios "iPhone 18 Pro"                 everything
+#   tools/check-ios "iPhone 18 Pro" renderer        one part: renderer, notes or theatre
 set -eu
 cd "$(dirname "$0")/.."
+phone=${1:?which simulator?}
+shift
+[ $# -gt 0 ] || set -- renderer notes theatre
 
-for app in notes/ios/Notes theatre/ios/Theatre; do
-    xcodebuild test \
-        -project "examples/$app.xcodeproj" \
-        -scheme "${app##*/}" \
-        -destination "platform=iOS Simulator,name=${1:?which simulator?}" \
-        -derivedDataPath target/xcode \
+for part; do
+    results=target/xcode/$part.xcresult
+    core=
+    rm -rf "$results"
+    case $part in
+        renderer)
+            dir=platforms/ios scheme=Oxispan-Package
+            # The package calls a core it does not have: its tests are linked with a real one.
+            cargo build -p notes --lib --target aarch64-apple-ios-sim
+            core="-L$PWD/target/aarch64-apple-ios-sim/debug -lnotes"
+            ;;
+        notes) dir=examples/notes/ios scheme=Notes ;;
+        theatre) dir=examples/theatre/ios scheme=Theatre ;;
+        *) echo "$part is not a part: renderer, notes or theatre" >&2; exit 2 ;;
+    esac
+    root=$PWD
+    status=0
+    (cd "$dir" && xcodebuild test \
+        -scheme "$scheme" \
+        -destination "platform=iOS Simulator,name=$phone" \
+        -derivedDataPath "$root/target/xcode" \
+        -resultBundlePath "$root/$results" \
         -parallel-testing-enabled NO \
-        -quiet
+        -quiet \
+        ${core:+"OTHER_LDFLAGS=$core"}) || status=$?
+    # What ran, in the log too: `-quiet` says nothing of a suite that found no tests.
+    [ ! -d "$results" ] || xcrun xcresulttool get test-results summary --path "$results" --compact
+    [ "$status" = 0 ] || exit "$status"
+    passed=$(xcrun xcresulttool get test-results summary --path "$results" --compact |
+        sed -n 's/.*"passedTests" *: *\([0-9]*\).*/\1/p')
+    [ "${passed:-0}" -gt 0 ] || { echo "$part: no test ran" >&2; exit 1; }
+    echo "$part: $passed tests passed on $phone."
 done
-echo "The examples work on $1."

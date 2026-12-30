@@ -1,0 +1,72 @@
+name: iOS
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ios.yml
+      - platforms/ios/**
+      - examples/*/ios/**
+      - examples/*/src/**
+      - examples/*/Cargo.toml
+      - tools/bindings/**
+      - tools/check-ios
+      - tools/typecheck-ios
+      - crates/**
+      - Cargo.toml
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
+jobs:
+  simulator:
+    name: Test on a simulator
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [renderer, notes, theatre]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust for the simulator
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios-sim
+          rustup default stable
+      - name: Run it as a person would
+        run: tools/check-ios "iPhone 18 Pro" ${{ matrix.part }}
+      - name: Keep the results
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-${{ matrix.part }}
+          path: target/xcode/${{ matrix.part }}.xcresult
+
+  release:
+    name: Build for a phone
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust for a phone
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios
+          rustup default stable
+      - name: Every target of the package
+        run: tools/typecheck-ios
+      - name: The examples, for release and unsigned
+        run: |
+          for app in notes/ios/Notes theatre/ios/Theatre; do
+            xcodebuild build -project "examples/$app.xcodeproj" -scheme "${app##*/}" -configuration Release \
+              -destination 'generic/platform=iOS' -derivedDataPath target/xcode CODE_SIGNING_ALLOWED=NO -quiet
+          done
+          find target/xcode/Build/Products/Release-iphoneos -name '*.app' -maxdepth 1 -exec du -sh {} +
