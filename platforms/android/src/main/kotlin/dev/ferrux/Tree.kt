@@ -140,8 +140,8 @@ internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Uni
     }
 
     /**
-     * Tells the core what is typed in every field, before a save. The order does not matter: each
-     * event names its own node and revision.
+     * Tells the core what is typed in every field, before a save. The fields go in the order the
+     * core made them: two may write to one value, and the last one said wins.
      */
     fun settle() {
         fields.values.forEach(Typing::settle)

@@ -377,7 +377,8 @@ mod tests {
         });
         let core = worker.thread().id();
         let runtime = Runtime(Arc::new(Handle { outbox, core }));
-        assert!(runtime.save(Duration::from_millis(100)).is_none());
+        // Long enough that only the dropped answer can end the wait.
+        assert!(runtime.save(Duration::from_secs(60)).is_none());
         worker.join().expect("the worker ends");
     }
 }

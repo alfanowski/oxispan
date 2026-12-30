@@ -518,6 +518,25 @@ fn a_value_nested_past_the_limit_is_left_out() {
 }
 
 #[test]
+fn a_value_too_big_stops_a_debug_build_and_only_that() {
+    let save = || {
+        saved(|| {
+            kept("too-big", String::new()).set("x".repeat(256 * 1024));
+            kept("small", 0_u8).set(1);
+        })
+    };
+    if cfg!(debug_assertions) {
+        let message = caught(|| drop(save()));
+        assert!(message.contains("too-big"), "{message}");
+    } else {
+        restored(&save(), || {
+            assert_eq!(kept("too-big", String::new()).get(), "");
+            assert_eq!(kept("small", 0_u8).get(), 1);
+        });
+    }
+}
+
+#[test]
 fn one_name_has_one_type() {
     let message = caught(|| {
         app(|| {

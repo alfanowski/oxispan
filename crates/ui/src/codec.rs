@@ -81,15 +81,14 @@ pub(crate) enum Failure {
 
 /// Writes a value into the output while counting nesting and staying within a limit.
 ///
-/// Once the limit is reached, nothing more is appended, but the bytes the value
-/// would still have taken are counted, so a debug build can name the total.
+/// The first failure is the last thing that happens: nothing is written, and
+/// no list is visited, after it.
 #[doc(hidden)]
 pub struct Out<'a> {
     bytes: &'a mut Vec<u8>,
     depth: usize,
     limit: usize,
     failure: Option<Failure>,
-    beyond: usize,
 }
 
 impl<'a> Out<'a> {
@@ -99,7 +98,6 @@ impl<'a> Out<'a> {
             depth: 0,
             limit,
             failure: None,
-            beyond: 0,
         }
     }
 
@@ -111,54 +109,32 @@ impl<'a> Out<'a> {
         self.bytes.len()
     }
 
-    /// The length the output would have if the limit were not there.
-    pub(crate) fn projected_len(&self) -> usize {
-        self.bytes.len() + self.beyond
-    }
-
     pub(crate) fn write_len(&mut self, length: usize) {
         let mut buffer = [0_u8; 10];
         self.extend(encode_len(length, &mut buffer));
     }
 
     fn push(&mut self, byte: u8) {
-        match self.failure {
-            Some(Failure::Deep) => {}
-            Some(Failure::Big) => self.beyond += 1,
-            None => {
-                if self.bytes.len() < self.limit {
-                    self.bytes.push(byte);
-                } else {
-                    self.failure = Some(Failure::Big);
-                    self.beyond += 1;
-                }
-            }
-        }
+        self.extend(&[byte]);
     }
 
     pub(crate) fn extend(&mut self, bytes: &[u8]) {
-        match self.failure {
-            Some(Failure::Deep) => {}
-            Some(Failure::Big) => self.beyond += bytes.len(),
-            None => {
-                if bytes.len() <= self.limit.saturating_sub(self.bytes.len()) {
-                    self.bytes.extend_from_slice(bytes);
-                } else {
-                    self.failure = Some(Failure::Big);
-                    self.beyond += bytes.len();
-                }
-            }
+        if self.failure.is_some() {
+            return;
         }
+        if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
+            self.failure = Some(Failure::Big);
+            return;
+        }
+        self.bytes.extend_from_slice(bytes);
     }
 
     fn nested(&mut self, write: impl FnOnce(&mut Self)) {
-        if self.failure == Some(Failure::Deep) {
+        if self.failure.is_some() {
             return;
         }
         if self.depth == MAX_DEPTH {
-            if self.failure.is_none() {
-                self.failure = Some(Failure::Deep);
-            }
+            self.failure = Some(Failure::Deep);
             return;
         }
         self.depth += 1;
@@ -388,6 +364,9 @@ impl<T: Kept> Kept for Vec<T> {
         out.nested(|out| {
             out.write_len(self.len());
             for value in self {
+                if out.failure.is_some() {
+                    break;
+                }
                 value.write(out);
             }
         });
