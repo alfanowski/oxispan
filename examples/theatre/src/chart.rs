@@ -1,4 +1,4 @@
-//! A line chart: the first custom component, made as anyone would make one.
+//! A line chart: a custom component of this app, made as anyone would make one.
 //!
 //! Rust knows where things go: domains, ticks, the visible window, the points
 //! worth drawing, the one under a finger. Swift and Kotlin draw, speak and
@@ -8,7 +8,7 @@
 //!
 //! ```
 //! use ferrux::{Date, Signal, page, section};
-//! use ferrux_chart::{Line, chart};
+//! use theatre::{Line, chart};
 //!
 //! let written = Signal::new(vec![(Date::new(2026, 3, 1).unwrap(), 320.0)]);
 //! let words = move || Line::by_day(written.get()).of("words").from_zero();
@@ -56,8 +56,8 @@ ferrux_ffi::component! {
     }
 
     drawn {
-        ios: "../../../platforms/ios/Sources/FerruxChart/ChartView.swift",
-        android: "../../../platforms/android/chart/src/main/kotlin/dev/ferrux/custom/ChartView.kt",
+        ios: "../ios/App/ChartView.swift",
+        android: "../android/src/main/kotlin/dev/ferrux/theatre/ChartView.kt",
     }
 
     /// Each value with its unit, and where it is: the number or the day.
@@ -115,7 +115,7 @@ ferrux_ffi::component! {
 ///
 /// ```
 /// use ferrux::Signal;
-/// use ferrux_chart::{Line, chart};
+/// use theatre::{Line, chart};
 ///
 /// let halves = Signal::new(Line::new((0..5).map(|x| (f64::from(x), f64::from(x) / 2.0))));
 /// chart("Halves", halves);

@@ -18,6 +18,8 @@ a new OS design arrives by itself.
 Pages are described with a small, closed set of components. One is admitted only if iOS
 and Android each already have their own.
 
+Every pixel, touch and movement comes from a component whose look and behaviour Apple or Google decided. Ferrux chooses it, fills it, listens to it and places it.
+
 ## Costs
 
 - Interfaces built around custom layouts do not fit, and are told so.

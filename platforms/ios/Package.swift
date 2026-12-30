@@ -26,8 +26,6 @@ let package = Package(
         .library(name: "FerruxMap", targets: ["FerruxMap"]),
         .library(name: "FerruxLinkPreview", targets: ["FerruxLinkPreview"]),
         .library(name: "FerruxDrawing", targets: ["FerruxDrawing"]),
-        // Apart, because it needs the `ferrux-chart` crate in the app.
-        .library(name: "FerruxChart", targets: ["FerruxChart"]),
     ] + askFamilies.map {
         .library(name: $0, targets: [$0])
     },
@@ -46,10 +44,6 @@ let package = Package(
         .testTarget(
             name: "FerruxWebTests",
             dependencies: ["FerruxWeb"]
-        ),
-        .testTarget(
-            name: "FerruxChartTests",
-            dependencies: ["FerruxChart"]
         ),
         .target(
             name: "FerruxVideo",
@@ -71,8 +65,6 @@ let package = Package(
             dependencies: ["Ferrux"],
             linkerSettings: [.linkedFramework("PencilKit")]
         ),
-        .systemLibrary(name: "CFerruxChart"),
-        .target(name: "FerruxChart", dependencies: ["CFerruxChart", "Ferrux"]),
     ] + askFamilies.map {
         .target(name: $0, dependencies: ["Ferrux"])
     }

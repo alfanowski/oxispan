@@ -1,6 +1,7 @@
 # 9. One declaration, by a macro and a generator
 
-**Status:** accepted, December 2026. Carries out [decision 5](0005-custom-components.md).
+**Status:** accepted, December 2026. Carries out [decision 5](0005-custom-components.md). Its
+chart clause is replaced by [decision 10](0010-ferrux-draws-nothing.md).
 
 ## Context
 
@@ -33,8 +34,6 @@ The last one.
   allocation, no locks, no clock.
 - Data and events cross as values that describe themselves, in the byte format of
   [decision 6](0006-byte-boundary.md). Only geometry has C functions of its own.
-- The chart is a crate and a Swift library apart, made with the same macro as an app's component.
-  An app without charts does not carry it.
 
 ## Costs
 

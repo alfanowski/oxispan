@@ -32,8 +32,8 @@ itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 | `Views` | The protocol and host of a view that an optional module draws |
 | `Custom`, `CustomCell` | What an app's own drawings are made of, and the cell that holds one |
 
-`FerruxChart` is a library apart, for apps that use the `ferrux-chart` crate. To see it, and a
-component of an app's own, open `examples/theatre/ios/Theatre.xcodeproj`.
+To see components of an app's own, the seating plan and the chart, open
+`examples/theatre/ios/Theatre.xcodeproj`.
 
 - **Bytes are read on the core thread.** The main thread receives changes ready to apply.
 - **Siblings are linked, not indexed**, as in the protocol. Moving a row costs the same in a
@@ -108,8 +108,8 @@ without presenting anything. Before presenting a screen that needs a usage descr
 handler checks `Info.plist`; when the key is missing or empty it logs the precise key,
 never the request, and answers `Refused(Unavailable)` instead of letting the system crash the app.
 
-Run `tools/typecheck-ios` to type-check the core target, `FerruxChart` with its C header, and
-every optional target.
+Run `tools/typecheck-ios` to type-check the core target, every optional target, and the theatre's
+drawings, chart test and UI tests.
 
 ## Custom components
 

@@ -1,4 +1,4 @@
-package dev.ferrux.custom
+package dev.ferrux.theatre
 
 import android.icu.text.NumberFormat
 import android.text.format.DateFormat
@@ -43,6 +43,13 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import dev.ferrux.custom.Chart
+import dev.ferrux.custom.ChartDrawing
+import dev.ferrux.custom.ChartEvent
+import dev.ferrux.custom.ChartGeometry
+import dev.ferrux.custom.ChartSpan
+import dev.ferrux.custom.Numbers
+import dev.ferrux.custom.Part
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
