@@ -1412,7 +1412,7 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
         .iter()
         .map(|bytes| Batch::decode(bytes).expect("a read vector is a batch"))
         .collect();
-    assert!(!batches.is_empty());
+    assert_ne!(batches.len(), 0);
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
     for batch in &batches {
         let down = batch.shifted(-1).expect("every read vector moves down one");
@@ -1496,7 +1496,7 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
 #[test]
 fn an_event_reaches_only_the_core_that_made_its_node() {
     let writes = vector_lines("write");
-    assert!(!writes.is_empty(), "the event vectors are there");
+    assert_ne!(writes.len(), 0, "the event vectors are there");
     for bytes in writes {
         let event = Event::decode(&bytes).expect("a write vector is an event");
         let id = event.id().0;

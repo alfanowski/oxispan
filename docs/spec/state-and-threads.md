@@ -179,13 +179,24 @@ cargo run -p ferrux-dev -- notes
 
 `ferrux-dev` builds the app with `cargo rustc --lib --crate-type cdylib`, starts
 itself again as a child that loads that library through the `loader` feature of
-`ferrux-ffi`, and keeps the renderer running. A save in any file cargo's dep-info
-names is noticed by looking at those files every 50 ms. The old core is asked for
-its kept bytes with `ferrux_save` while the new library is being built, and again
-before the swap if it moved; a late or dead old core leaves the last bytes in use.
-The new core starts from those bytes. If the build fails, cargo's message is shown
-and the old core and app stay as they are. A dead child says why on the terminal;
-the next save starts another.
+`ferrux-ffi`, and watches every file cargo's dep-info names by looking every
+50 ms. With no renderer connected, a save only builds the library; the next
+renderer starts from the newest build.
+
+A renderer gets a core for as long as that connection lives. A good hello starts
+a new core from the last kept bytes, with node ids and batch numbers from 1, and
+the ids, batch numbers and tree belong to that connection. When its renderer
+leaves, its core is asked for its kept bytes and stopped. There is no history
+replayed to a later renderer.
+
+When a new library is built while a renderer connected, its child process loads
+the library and says it is ready while the old core keeps answering. Only then
+is the old core asked for its kept bytes and stopped, and the new core starts
+from them. A library that does not load leaves the old core running, as a failed
+build does: cargo's message is shown, and the old app stays as it is. A core
+that stops says why on the terminal; the next save starts another. Kept bytes
+are saved twice on every reload: when the change is noticed, in case the core
+dies, and again at the swap. A save costs about 15 µs.
 
 **Ids and the splice.** Each core counts its ids from 1, so `ferrux-protocol`
 moves every id of a batch into the renderer's range and brings an event for the
@@ -194,7 +205,7 @@ Ids never wrap; running out ends the session with a sentence. The first batch of
 new core becomes one ordinary batch: `Remove` for what the old tree had under the
 root, then the new tree with its moved ids. The renderer sees no difference, and
 whatever the old page had open ends as it does when a page goes. Batch numbers go
-on across cores without a gap.
+on across cores of one connection without a gap.
 
 **The wire to a renderer.** The tool listens on TCP `127.0.0.1` only, on a port it
 prints on standard error with a fresh 32-byte secret:
@@ -203,37 +214,41 @@ prints on standard error with a fresh 32-byte secret:
 ferrux dev: listening on 127.0.0.1:54321 secret <64 hex digits>
 ```
 
-It serves one renderer at a time; another connection is closed. The renderer
+The newest renderer with the right secret takes the place of the one before, so
+a restarted app does not wait for a dead socket to be noticed. Until its secret
+is right a connection holds nothing and keeps nobody out; at most 16 unproven
+connections are kept, the oldest closed when another arrives. The renderer
 speaks first. Its hello is the 32 raw secret bytes, then `WIRE_VERSION` as one
 byte, then a little-endian `u16` count of contracts and, for each, a little-endian
 `u16` name length, the UTF-8 name and the little-endian `u64` fingerprint of its
 bindings. A wrong secret closes the connection without a word, and the secret is
-compared in constant time before anything after it is read. A wrong version or
-contract gets one length-prefixed UTF-8 sentence naming what to run, then the
-connection closes. After a good hello both ways are frames: a little-endian `u32`
-length, at most 16 MiB, then those bytes unchanged (a batch one way, an event the
-other). A frame over the limit closes the connection. After a good hello the tool
-replays the session's batches from batch 1, then follows with new ones, so a
-renderer that reconnects sees the whole tree.
+compared in constant time before anything after it is read. The whole hello has
+one 5 second deadline, not one for each read. A wrong version or contract gets
+one length-prefixed UTF-8 sentence naming what to run and that the app is rebuilt
+in Android Studio or Xcode, then the connection closes. Contracts are asked of
+the loaded library before its core starts, so nothing starts for a refused
+renderer. After a good hello both ways are frames: a little-endian `u32` length,
+at most 16 MiB, then those bytes unchanged (a batch one way, an event the other).
+A frame over the limit closes the connection. A write to a renderer that does not
+read within 500 ms fails, disconnects it, and says so on the terminal, so a phone
+stopped in a debugger cannot hold up the session.
 
-**Measured on this Mac, with the headless renderer.** Twenty edits of the title in
-`examples/notes/src/pages.rs`, one after the other, from the save returning to the
-batch applied by the headless renderer:
+**Measured on this Mac, with the headless renderer.** Twenty title edits of a
+small test app, one after the other. The gap is from the last event the old core
+answered to the first batch of the new one, while events keep being sent during
+the reload:
 
 | 20 reloads, ms | Median | Worst |
-| --- | --- | --- |
-| Noticing the save (50 ms poll) | 40 | 54 |
-| Cargo (`cargo rustc`, cdylib, debug) | 214 | 220 |
-| New process, load, first batch | 202 | 279 |
-| Send, decode and apply | 0.4 | 0.6 |
-| **From save to applied** | **463** | **513** |
+| --- | ---: | ---: |
+| Gap, old answer to first new batch | 3.1 | 3.2 |
+| Noticing the save (50 ms poll) | 26 | 50 |
+| Cargo (`cargo rustc`, cdylib, debug) | 145 | 152 |
+| New process, load, first batch | 179 | 380 |
+| **From save to applied** | **352** | **553** |
 
-Nearly all of the third row is macOS checking a library it has not seen before;
-the prototype measured the same 185 ms for a first `dlopen` and 1 ms for a later
-one. The test builds `notes` in a temporary copy of the workspace and runs the
-real tool and real socket; run it with
-`cargo test -p ferrux-dev --test reloads -- --ignored --nocapture` (about 20 s on
+Nearly all of the load row is macOS checking a library it has not seen before.
+The test builds the app in a temporary copy of the workspace and runs the real
+tool and real socket; run it with
+`cargo test -p ferrux-dev --test reloads -- --ignored --nocapture` (about 10 s on
 a quiet Mac). Both phones are still to connect: nothing here has been tried on a
-simulator, an emulator or a device. Kept state across reloads is now asked for
-before the old core is replaced; the renderers still save it to the system's
-saved state when the app leaves the screen.
+simulator, an emulator or a device.

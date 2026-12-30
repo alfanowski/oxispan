@@ -141,3 +141,30 @@ pub(crate) enum Desk {
         candidate: Candidate,
     },
 }
+
+impl Desk {
+    /// The renderer currently in charge, if any.
+    pub(crate) fn active(&self) -> Option<&Renderer> {
+        match self {
+            Self::Running(renderer) => Some(renderer),
+            Self::Replacing { active, .. } => Some(active),
+            Self::Empty | Self::Starting(_) => None,
+        }
+    }
+
+    /// The renderer currently in charge, mutably.
+    pub(crate) fn active_mut(&mut self) -> Option<&mut Renderer> {
+        match self {
+            Self::Running(renderer) => Some(renderer),
+            Self::Replacing { active, .. } => Some(active),
+            Self::Empty | Self::Starting(_) => None,
+        }
+    }
+}
+
+impl Renderer {
+    /// Whether `core_id` is the core currently running for this renderer.
+    pub(crate) fn is_running(&self, core_id: u64) -> bool {
+        matches!(&self.core, CoreState::Running { core, .. } if core.id() == core_id)
+    }
+}

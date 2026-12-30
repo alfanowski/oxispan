@@ -66,7 +66,7 @@ this part.
 *Would someone choose it?*
 
 - The six words left in the [catalogue](catalog/README.md)
-- Hot reload — the computer's side works; neither phone has connected to it yet
+- Hot reload: the computer's side works; neither phone has connected to it yet
 - Deep links, state restored after the system kills the app
 - Errors that name the page and the component
 

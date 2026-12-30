@@ -2,6 +2,7 @@
 
 mod compile;
 mod core;
+mod cores;
 mod depinfo;
 mod frame;
 mod hello;

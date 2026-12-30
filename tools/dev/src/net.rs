@@ -192,3 +192,53 @@ fn read(id: u64, mut stream: TcpStream, secret: &Secret, tx: &Sender<Message>) {
     drop(stream);
     let _ = tx.send(Message::Net(NetEvent::Closed { id }));
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use super::Until;
+    use crate::hello::{self, Greeting};
+    use crate::secret::{LEN, Secret};
+
+    #[test]
+    fn one_deadline_covers_a_dripping_hello() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let mut client =
+            TcpStream::connect(listener.local_addr().expect("an address")).expect("connects");
+        let (mut server, _) = listener.accept().expect("accepts");
+        let stop = Arc::new(AtomicBool::new(false));
+        let dripping = Arc::clone(&stop);
+        let writer = thread::spawn(move || {
+            for byte in [1_u8; 40] {
+                if dripping.load(Ordering::Relaxed) {
+                    break;
+                }
+                if client.write_all(&[byte]).is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let start = Instant::now();
+        let expected = Secret::from_bytes([3; LEN]);
+        let mut until = Until {
+            stream: &mut server,
+            deadline: start + Duration::from_millis(100),
+        };
+        let greeting = hello::read_for(&mut until, &expected);
+        let elapsed = start.elapsed();
+        stop.store(true, Ordering::Relaxed);
+        let _ = writer.join();
+        assert!(matches!(greeting, Greeting::WrongSecret));
+        assert!(
+            elapsed < Duration::from_millis(300),
+            "the hello took {elapsed:?}"
+        );
+    }
+}

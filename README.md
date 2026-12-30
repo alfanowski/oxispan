@@ -249,7 +249,7 @@ chart.
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity; tested, not yet run on a phone |
-| Hot reload | The computer's side works: `cargo run -p ferrux-dev -- notes` builds the core on save, carries kept state over and replaces the tree in one ordinary batch; neither phone has connected yet |
+| Hot reload | The computer's side reloads on save and carries kept state; neither phone has connected yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it

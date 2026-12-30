@@ -104,7 +104,6 @@ fn twenty_reloads_from_save_to_applied_batch() {
                 );
             }
             last_old = answered;
-            std::thread::sleep(Duration::from_millis(2));
         };
         let sensed = tool.logs.wait_for("ferrux dev: change noticed", WAIT);
         let built = tool.logs.wait_for("ferrux dev: built in ", WAIT);
