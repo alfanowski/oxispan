@@ -390,7 +390,9 @@ def main(simulator, directory):
             raise AssertionError(
                 f"step UI test: the test passed but did not write the seconds to {directory / SECONDS}"
             )
-        app_log(udid)
+        broken = [line for line in app_log(udid).splitlines() if "oxispan dev:" in line]
+        if broken:
+            raise AssertionError("step log: the app lost its connection:\n" + "\n".join(broken))
         print(f"reload: {elapsed:.2f} s from the save to the new title on the screen")
         print(
             "  this includes the tool's 50 ms watch, cargo build, core swap, the batch over the"

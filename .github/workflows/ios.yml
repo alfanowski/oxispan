@@ -10,6 +10,8 @@ on:
       - examples/*/Cargo.toml
       - tools/bindings/**
       - tools/check-ios
+      - tools/dev/**
+      - tools/reload-ios
       - tools/typecheck-ios
       - crates/**
       - Cargo.toml
@@ -50,6 +52,25 @@ jobs:
         with:
           name: ios-${{ matrix.part }}
           path: target/xcode/${{ matrix.part }}.xcresult
+
+  reload:
+    name: A save shows on the app as it runs
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust for the simulator
+        run: |
+          rustup toolchain install stable --profile minimal --target aarch64-apple-ios-sim
+          rustup default stable
+      - name: Change the source while the app runs
+        run: tools/reload-ios "iPhone 18 Pro" "$RUNNER_TEMP/reload"
+      - name: Keep what it saw
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-reload
+          path: ${{ runner.temp }}/reload
 
   release:
     name: Build for a phone
