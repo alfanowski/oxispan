@@ -9,11 +9,20 @@ use std::collections::BTreeMap;
 
 use ferrux_core::{Signal, untracked};
 
-use crate::codec::{Input, Kept, Out, Shape, read_str, write_len_bytes};
+use crate::codec::{Failure, Input, Kept, Out, Shape, read_str};
 use crate::fingerprint::Hash;
 
 const MAGIC: &[u8; 4] = b"FRXK";
 const VERSION: u8 = 2;
+/// The largest sealed message the store writes: 256 KiB.
+const LIMIT: usize = 256 * 1024;
+/// Where a debug build starts warning about the size of one entry's message.
+#[cfg(debug_assertions)]
+const WARN: usize = 50 * 1024;
+/// The seal that ends every message.
+const SEAL: usize = 8;
+/// The most body bytes the sealed message can hold.
+const BODY_LIMIT: usize = LIMIT - SEAL;
 
 trait Entry: Any {
     fn write(&self, out: &mut Out<'_>);
@@ -215,12 +224,12 @@ pub fn forget(name: &str) {
     drop(removed);
 }
 
-fn begin_entry(out: &mut Vec<u8>, name: &str, shape: u64) -> (usize, usize) {
-    write_len_bytes(out, name.len());
-    out.extend_from_slice(name.as_bytes());
-    out.extend_from_slice(&shape.to_le_bytes());
+fn begin_entry(out: &mut Out<'_>, name: &str, shape: u64) -> (usize, usize) {
+    out.write_len(name.len());
+    out.extend(name.as_bytes());
+    out.extend(&shape.to_le_bytes());
     let length_at = out.len();
-    out.extend_from_slice(&0_u64.to_le_bytes());
+    out.extend(&0_u64.to_le_bytes());
     (length_at, out.len())
 }
 
@@ -229,43 +238,85 @@ fn finish_entry(out: &mut [u8], length_at: usize, value_start: usize) {
     out[length_at..length_at + 8].copy_from_slice(&length.to_le_bytes());
 }
 
+#[derive(Clone, Copy)]
+enum OverLimit {
+    /// A debug build stops at once, naming the entry and the size.
+    Stop,
+    /// A release build leaves the entry out and goes on.
+    LeaveOut,
+}
+
 /// Writes every live and waiting value, sealed as one message.
-pub(crate) fn snapshot() -> Vec<u8> {
+///
+/// Entries are taken in name order, and one that does not fit in the room left
+/// takes no more of it. Writing stops there, so however large the entry is, the
+/// output never grows past twice [`LIMIT`].
+fn snapshot_with(over_limit: OverLimit) -> Vec<u8> {
     STORE.with_borrow(|store| {
         let mut out = Vec::from(MAGIC.as_slice());
         out.push(VERSION);
+        #[cfg(debug_assertions)]
+        let mut warned = false;
         for (name, entry) in &store.values {
             let shape = match entry {
                 Value::Live(stored) => stored.shape,
                 Value::Waiting(raw) => raw.shape,
             };
             let start = out.len();
-            let (length_at, value_start) = begin_entry(&mut out, name, shape);
-            let failed = match entry {
-                Value::Live(stored) => {
-                    let mut writer = Out::new(&mut out);
-                    stored.signal.write(&mut writer);
-                    writer.failed
+            let (length_at, value_start, failure) = {
+                let mut writer = Out::new(&mut out, BODY_LIMIT);
+                let (length_at, value_start) = begin_entry(&mut writer, name, shape);
+                match entry {
+                    Value::Live(stored) => stored.signal.write(&mut writer),
+                    Value::Waiting(raw) => writer.extend(&raw.value),
                 }
-                Value::Waiting(raw) => {
-                    out.extend_from_slice(&raw.value);
-                    false
-                }
+                (length_at, value_start, writer.failure())
             };
-            if failed {
-                out.truncate(start);
-                #[cfg(debug_assertions)]
-                eprintln!(
-                    "kept({name:?}) was not saved: it is nested deeper than {}",
-                    crate::codec::MAX_DEPTH
-                );
-                continue;
+            match failure {
+                Some(Failure::Deep) => {
+                    out.truncate(start);
+                    #[cfg(debug_assertions)]
+                    eprintln!(
+                        "kept({name:?}) was not saved: it is nested deeper than {}",
+                        crate::codec::MAX_DEPTH
+                    );
+                    continue;
+                }
+                Some(Failure::Big) => match over_limit {
+                    OverLimit::Stop => panic!(
+                        "kept({name:?}) would take the saved state over {LIMIT} bytes; put large documents in the app's own files"
+                    ),
+                    OverLimit::LeaveOut => {
+                        out.truncate(start);
+                        eprintln!("kept({name:?}) was not saved: over the size limit");
+                        continue;
+                    }
+                },
+                None => {}
             }
             finish_entry(&mut out, length_at, value_start);
+            #[cfg(debug_assertions)]
+            {
+                let total = out.len() + SEAL;
+                if !warned && total > WARN {
+                    warned = true;
+                    eprintln!(
+                        "kept({name:?}) took the saved state to {total} bytes, over {WARN}; put large documents in the app's own files"
+                    );
+                }
+            }
         }
         let seal = Hash::NEW.bytes(&out).finish();
         out.extend_from_slice(&seal.to_le_bytes());
         out
+    })
+}
+
+pub(crate) fn snapshot() -> Vec<u8> {
+    snapshot_with(if cfg!(debug_assertions) {
+        OverLimit::Stop
+    } else {
+        OverLimit::LeaveOut
     })
 }
 
@@ -363,8 +414,12 @@ mod tests {
 
     fn entry_body(name: &str, shape: u64, value: &[u8]) -> Vec<u8> {
         let mut out = Vec::new();
-        let (length_at, value_start) = begin_entry(&mut out, name, shape);
-        out.extend_from_slice(value);
+        let (length_at, value_start) = {
+            let mut writer = Out::new(&mut out, usize::MAX);
+            let places = begin_entry(&mut writer, name, shape);
+            writer.extend(value);
+            places
+        };
         finish_entry(&mut out, length_at, value_start);
         out
     }
@@ -384,6 +439,136 @@ mod tests {
 
     fn fallback<T: Kept + Clone + Debug + PartialEq>(name: &str, value: &[u8], initial: T) -> T {
         restore(name, shape_of::<T>(), value, initial)
+    }
+
+    fn saved_with(over: OverLimit, build: impl FnOnce()) -> Vec<u8> {
+        let guard = Guard::start(None);
+        build();
+        let bytes = snapshot_with(over);
+        drop(guard);
+        bytes
+    }
+
+    fn restored(bytes: &[u8], run: impl FnOnce()) {
+        let guard = Guard::start(Some(bytes));
+        run();
+        drop(guard);
+    }
+
+    fn panic_message(run: impl FnOnce()) -> String {
+        let payload =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).expect_err("the panic");
+        if let Some(message) = payload.downcast_ref::<String>() {
+            message.clone()
+        } else if let Some(message) = payload.downcast_ref::<&str>() {
+            (*message).to_owned()
+        } else {
+            panic!("a panic with text")
+        }
+    }
+
+    #[test]
+    fn an_entry_at_the_exact_limit_is_saved() {
+        // 5 header + 2 name + 8 shape + 8 length + 3 string length + 8 seal = 34.
+        let text = "x".repeat(LIMIT - 34);
+        let bytes = saved_with(OverLimit::Stop, || {
+            kept("x", String::new()).set(text.clone());
+        });
+        assert_eq!(bytes.len(), LIMIT);
+        restored(&bytes, || {
+            assert_eq!(kept("x", String::new()).get().len(), LIMIT - 34);
+        });
+    }
+
+    #[test]
+    fn one_byte_over_the_limit_stops_in_debug_and_is_left_out_in_release() {
+        let text = "x".repeat(LIMIT - 34 + 1);
+        let message = panic_message(|| {
+            let _ = saved_with(OverLimit::Stop, || {
+                kept("x", String::new()).set(text.clone());
+            });
+        });
+        assert!(message.contains("\"x\""), "{message}");
+        assert!(message.contains(&LIMIT.to_string()), "{message}");
+        let bytes = saved_with(OverLimit::LeaveOut, || {
+            kept("x", String::new()).set(text);
+        });
+        assert_eq!(bytes.len(), MAGIC.len() + 1 + SEAL);
+        restored(&bytes, || {
+            assert_eq!(kept("x", String::new()).get(), "");
+        });
+    }
+
+    #[test]
+    fn an_entry_after_one_over_the_limit_is_still_saved_in_release() {
+        let big = "x".repeat(LIMIT - 34 + 1);
+        let bytes = saved_with(OverLimit::LeaveOut, || {
+            kept("a", String::new()).set(big);
+            kept("b", String::new()).set("small".into());
+        });
+        assert!(bytes.len() <= LIMIT);
+        restored(&bytes, || {
+            assert_eq!(kept("a", String::new()).get(), "");
+            assert_eq!(kept("b", String::new()).get(), "small");
+        });
+    }
+
+    #[test]
+    fn the_limit_is_for_all_the_entries_together() {
+        let names = |bytes: &[u8]| {
+            let entries = decode(bytes).expect("a whole message");
+            entries.into_keys().collect::<Vec<_>>()
+        };
+        let bytes = saved_with(OverLimit::LeaveOut, || {
+            kept("c", String::new()).set("small".into());
+            kept("b", String::new()).set("x".repeat(100 * 1024));
+            kept("a", String::new()).set("x".repeat(200 * 1024));
+        });
+        assert_eq!(names(&bytes), ["a", "c"]);
+
+        // The same with `b` restored and not asked for yet.
+        let waiting = saved_with(OverLimit::LeaveOut, || {
+            kept("b", String::new()).set("x".repeat(100 * 1024));
+        });
+        let guard = Guard::start(Some(&waiting));
+        kept("c", String::new()).set("small".into());
+        assert_eq!(names(&snapshot_with(OverLimit::LeaveOut)), ["b", "c"]);
+        kept("a", String::new()).set("x".repeat(200 * 1024));
+        assert_eq!(names(&snapshot_with(OverLimit::LeaveOut)), ["a", "c"]);
+        drop(guard);
+    }
+
+    /// Counts how many of its kind have been written.
+    #[derive(Clone, PartialEq)]
+    struct Visited(std::rc::Rc<std::cell::Cell<usize>>);
+
+    impl Kept for Visited {
+        fn write(&self, out: &mut Out<'_>) {
+            self.0.set(self.0.get() + 1);
+            out.extend(&[0; 1024]);
+        }
+
+        fn read(_: &mut Input<'_>) -> Option<Self> {
+            None
+        }
+
+        fn shape(shape: &mut Shape) {
+            u8::shape(shape);
+        }
+    }
+
+    #[test]
+    fn writing_stops_where_the_room_ends() {
+        let visits = std::rc::Rc::new(std::cell::Cell::new(0));
+        let bytes = saved_with(OverLimit::LeaveOut, || {
+            kept("a", vec![Visited(visits.clone()); 100_000]);
+            kept("b", String::new()).set("small".into());
+        });
+        assert_eq!(visits.get(), LIMIT / 1024);
+        assert!(bytes.capacity() <= 2 * LIMIT, "{}", bytes.capacity());
+        restored(&bytes, || {
+            assert_eq!(kept("b", String::new()).get(), "small");
+        });
     }
 
     #[test]
@@ -417,8 +602,7 @@ mod tests {
         let mut value_cut = entry_body("x", shape_of::<u8>(), &[7]);
         value_cut.truncate(value_cut.len() - 1);
         assert!(decode(&sealed_body(&value_cut)).is_none());
-        let mut declared_too_long = Vec::new();
-        write_len_bytes(&mut declared_too_long, 1);
+        let mut declared_too_long = vec![1];
         declared_too_long.push(b'x');
         declared_too_long.extend_from_slice(&shape_of::<u8>().to_le_bytes());
         declared_too_long.extend_from_slice(&5_u64.to_le_bytes());

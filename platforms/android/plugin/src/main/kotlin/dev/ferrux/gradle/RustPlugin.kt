@@ -41,32 +41,22 @@ class RustPlugin : Plugin<Project> {
         }
         tasks.named("preBuild").configure { dependsOn(bindings) }
 
+        // Android Studio says which device it is building for; anyone else can.
+        val device = providers.gradleProperty("ferrux.abi").orElse(providers.gradleProperty("android.injected.build.abi"))
         extensions.configure<ApplicationAndroidComponentsExtension> {
             onVariants { variant ->
-                val isRelease = variant.buildType != "debug"
-                val targetAbi = Abi.forBuild(isRelease, requestedAbi())
+                val forPhones = variant.buildType != "debug"
                 val cargo = tasks.register<CargoBuild>("cargo${variant.name.replaceFirstChar(Char::uppercase)}") {
                     crate.set(rust.crate)
                     target.set(rust.target)
                     library.set(rust.library)
                     ndk.set(sdkComponents.ndkDirectory)
                     minSdk.set(variant.minSdk.apiLevel)
-                    abi.set(targetAbi.tag)
-                    release.set(isRelease)
+                    abi.set(device.map { Abi.of(forPhones, it) }.orElse(Abi.Arm64))
+                    release.set(forPhones)
                 }
                 variant.sources.jniLibs?.addGeneratedSourceDirectory(cargo, CargoBuild::libraries)
             }
         }
-    }
-
-    /**
-     * The ABI the build asks for: `-Pferrux.abi`, else the device Android Studio injects as
-     * `android.injected.build.abi` (its comma-separated list goes through [Abi.forBuild]).
-     */
-    private fun Project.requestedAbi(): String? {
-        val explicit = providers.gradleProperty("ferrux.abi")
-        if (explicit.isPresent) return explicit.get()
-        val injected = providers.gradleProperty("android.injected.build.abi")
-        return if (injected.isPresent) injected.get() else null
     }
 }

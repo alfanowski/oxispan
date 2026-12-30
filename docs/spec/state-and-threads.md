@@ -11,7 +11,7 @@
 | --- | --- | --- |
 | Runs | State, logic, descriptions | UIKit or Compose |
 | Owns | Signals, the tree of meanings | Views, scroll position, text being typed, animations |
-| Never | Touches a view | Waits for the core |
+| Never | Touches a view | Waits for the core, except up to 1 s when the system asks for saved state |
 
 The core is single-threaded on purpose. Signals cannot leave their thread, which the
 compiler checks, so there are no locks and no half-updated state to see.
@@ -98,23 +98,48 @@ input panics. Entries restored but not yet asked for are saved back as they came
 is not lost when another page saves first. The format belongs to the core, not to the screen, and
 changes only with its version byte.
 
-`App::save` takes the app exclusively: call it on the core thread between turns, never inside
-`update` or an effect. It flushes pending effects and returns the bytes of the kept values, but
-for those nested too deep.
-`App::launch_from` adopts them before the builder asks for its signals. `Runtime::save` asks the
-core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread is gone,
-so a failed save is never stored as an empty one. A save ends the turn it meets: what came before
-it is settled and shown, then the snapshot is taken, then the queue goes on. Called on its own
-core thread — inside `show` or the continuation of `spawn` — it panics and says to ask from
+The sealed message is at most 256 KiB, all entries together. Writing an entry stops where the
+room ends, so a value of any size costs no more than that. Entries are taken in name order. In a release build an entry that would take the sealed
+message over 256 KiB is left out, with its name written to stderr, and the entries after it are
+still considered; a debug build panics instead, naming the entry. In a debug build the first entry that takes the message over 50 KiB is reported with its name
+and the total size. No log line ever carries the value. `App::save` takes the app exclusively: call
+it on the core thread between turns, never inside `update` or an effect. It flushes pending effects
+and returns the bytes of the kept values, leaving out those nested too deep, and in a release build
+those over the size limit.
+`App::launch_from` adopts them before the builder asks for its signals. `Runtime::save(patience)`
+asks the core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread
+is gone or does not answer within `patience`, so a failed save is never stored as an empty one.
+A late answer reaches nobody, and the next save works. A save ends the turn it meets: what came
+before it is settled and shown, then the snapshot is taken, then the queue goes on. Called on its
+own core thread — inside `show` or the continuation of `spawn` — it panics and says to ask from
 another thread. The core does not write files itself.
 
-> [!WARNING]
-> These bytes sit on disk in the clear. Do not keep passwords, tokens or other secrets with
-> `kept`: they belong in the system credential store, not in app state.
+The renderers ask when the system asks for the app's state, not after each turn. The main thread
+waits at most 1 s for the core, with the app already off the screen. When the answer is late, the
+renderer keeps the bytes of the save before, if any; the late answer is dropped, and the save
+after it works. The bytes are opaque to the renderer.
 
-Today the store can write and restore these bytes. No renderer, tool or `ffi` function asks for
-them yet: persisting them atomically in app storage, and asking the old core before a reload
-kills it, are still to do.
+| | Android | iOS |
+| --- | --- | --- |
+| Asks when | `onSaveInstanceState`, after `onStop` | `stateRestorationActivity(for:)` |
+| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.ferrux.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
+| Reads them when | `onCreate` reads that one `Bundle` entry before `super.onCreate` and gives it to the renderer | the first `sceneWillEnterForeground` reads `session.stateRestorationActivity` and starts the renderer; Apple says it may not be immediately available at connection, depending on the app's protection class and the device's lock state, and a locked phone has not been tried |
+| Killed by the system, then returned | comes back | comes back |
+| Swiped away, force stopped | fresh | fresh |
+| Rebooted | fresh | comes back from disk; not stated by Apple |
+| Crash in the foreground | state lost | state deleted at launch |
+| Configuration change | skipped: the `ViewModel` and its core survive; every field settles before a real save | the same window and renderer stay |
+| Outside bytes | only `onCreate`'s `Bundle`; never intent extras | only the session's own restoration activity; never `connectionOptions` |
+
+What comes back is every `kept` value, including values that were saved and never asked for yet.
+Scroll position, focus, the cursor, open system screens and asks, and any state not declared with
+`kept` do not come back; node ids change, so Compose's saved view state is dropped. On Android,
+every field settles its typed text before the core saves it. An app that needs a draft larger than
+the limit, or one that must survive a crash in the foreground, keeps it in its own files.
+
+> [!WARNING]
+> These bytes stay in the system's saved state in the clear. Do not keep passwords, tokens or
+> other secrets with `kept`: they belong in the system credential store, not in app state.
 
 ## A turn
 
@@ -164,5 +189,5 @@ save. Nearly all of the second row is macOS checking a file it has never run. Si
 and Android have not been tried.
 
 **Kept state:** the core owns the value from the first call and writes and restores one sealed
-message. Still to do: no renderer or tool asks for those bytes yet, no `ffi` function exposes
-saving or starting from bytes, and the tool must ask the old core before a reload kills it.
+message; the renderers save and restore it in the system's own state. Still to do: the tool must
+ask the old core before a reload kills it.

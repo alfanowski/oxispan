@@ -27,17 +27,48 @@ open class FerruxApp: UIResponder, UIApplicationDelegate {
 }
 
 final class Scene: UIResponder, UIWindowSceneDelegate {
+    private static let keptKey = "kept"
+    private static let activityType = "dev.ferrux.kept"
+    private var rootWindow: UIWindow?
     private var renderer: Renderer?
 
     func scene(_ scene: UIScene, willConnectTo _: UISceneSession, options _: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
+        rootWindow = UIWindow(windowScene: scene)
+    }
+
+    // Apple says `stateRestorationActivity` may not be immediately available when the scene
+    // connects, depending on the app's protection class and the device's lock state. Reading it
+    // at the first foreground is an assumption; a locked phone has not been tried.
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        guard renderer == nil, let rootWindow else { return }
         let app = UIApplication.shared.delegate as? FerruxApp
         renderer = Renderer(
-            window: UIWindow(windowScene: scene),
+            window: rootWindow,
             modules: app?.modules ?? [],
-            drawings: app?.drawings ?? []
+            drawings: app?.drawings ?? [],
+            kept: Self.keptBytes(of: scene.session.stateRestorationActivity)
         )
     }
 
-    func sceneDidDisconnect(_: UIScene) { renderer = nil }
+    func stateRestorationActivity(for scene: UIScene) -> NSUserActivity? {
+        guard let bytes = renderer?.save() else { return scene.session.stateRestorationActivity }
+        return Self.restorationActivity(bytes)
+    }
+
+    func sceneDidDisconnect(_: UIScene) {
+        renderer = nil
+        rootWindow = nil
+    }
+
+    static func restorationActivity(_ bytes: Data) -> NSUserActivity {
+        let activity = NSUserActivity(activityType: activityType)
+        activity.userInfo = [keptKey: bytes]
+        activity.isEligibleForHandoff = false
+        return activity
+    }
+
+    static func keptBytes(of activity: NSUserActivity?) -> Data? {
+        activity?.userInfo?[keptKey] as? Data
+    }
 }

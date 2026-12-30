@@ -23,12 +23,14 @@ class AskTest {
 
     private fun renderer(modules: List<Module> = emptyList()) = Renderer(
         modules = modules,
-        open = { applied ->
+        open = { _, applied ->
             show = applied
             object : Link {
                 override fun send(event: Event) {
                     events += event
                 }
+
+                override fun save(): ByteArray? = null
 
                 override fun stop() = Unit
             }

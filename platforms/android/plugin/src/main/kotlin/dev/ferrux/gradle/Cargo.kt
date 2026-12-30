@@ -57,7 +57,7 @@ abstract class WriteBindings : Cargo() {
     }
 }
 
-/** Builds the Rust side for one Android ABI, chosen by the variant: ARM for release, the device for debug. */
+/** Builds the Rust side for one kind of processor. */
 abstract class CargoBuild : Cargo() {
     @get:Inject
     abstract val files: FileSystemOperations
@@ -66,7 +66,7 @@ abstract class CargoBuild : Cargo() {
     abstract val library: Property<String>
 
     @get:Input
-    abstract val abi: Property<String>
+    internal abstract val abi: Property<Abi>
 
     @get:Internal
     abstract val ndk: DirectoryProperty
@@ -82,20 +82,19 @@ abstract class CargoBuild : Cargo() {
 
     @TaskAction
     fun build() {
-        val selected = Abi.named(abi.get())
+        val triple = abi.get().triple
         val host = ndk.dir("toolchains/llvm/prebuilt").get().asFile.listFiles().orEmpty().single(File::isDirectory)
         // Only here is the app a shared library, so only here does it say so.
-        cargo("rustc", "--lib", "--crate-type", "cdylib", "--target", selected.triple) {
-            environment(selected.linker, "$host/bin/${selected.clang}${minSdk.get()}-clang")
+        cargo("rustc", "--lib", "--crate-type", "cdylib", "--target", triple) {
+            environment(abi.get().linker, "$host/bin/$triple${minSdk.get()}-clang")
             if (release.get()) args("--release")
         }
-        // Switching ABI must not leave the library of the other one in the package.
-        files.delete { delete(libraries.get().asFile) }
         files.sync {
-            from(target.dir("${selected.triple}/${if (release.get()) "release" else "debug"}")) {
+            from(target.dir("$triple/${if (release.get()) "release" else "debug"}")) {
                 include("lib${library.get()}.so")
+                into(abi.get().tag)
             }
-            into(File(libraries.get().asFile, selected.tag))
+            into(libraries) // The whole of it, so that the library for another processor goes.
             rename { "libferrux.so" } // The name the renderer loads, whatever the app is called.
         }
     }

@@ -292,14 +292,27 @@ the places at first and then belongs to the user.
 them its whole room without a collection view.
 
 On Android, "the user followed it" means the navigation carried a gesture
-(`WebResourceRequest.hasGesture()`), and a redirect keeps whether the navigation it came from
-carried one. A form POST never reaches `shouldOverrideUrlLoading`, so its main frame is judged
+(`WebResourceRequest.hasGesture()`), and a redirect keeps the source of the navigation it came
+from: a redirect's own request carries no gesture. A request that reaches
+`shouldOverrideUrlLoading` is a `GET` (`WebResourceRequest.getMethod()`); a start without a
+matching override (a form POST, a history step or a reload) is not known to be a `GET`, so it is
+not asked again. A form POST never reaches `shouldOverrideUrlLoading`, so its main frame is judged
 when the page starts too, without a gesture; an outside one is stopped and the page the user was
-on stays. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
+on stays. A navigation cut short is asked again if it is a known `GET`. In the place of any other,
+the last page that finished as a known `GET` is loaded, if the current hosts still allow it, or
+else the app's address. Every load issued again, except the app's own address, is checked against
+the current hosts, with no browser opened for it. An error belongs to the pending navigation it
+names and changes nothing for another address; with nothing pending, an error inside falls back.
+A certificate error does not say which frame it is about, so with nothing pending it counts only
+for the page on the screen. No page
+callback changes the navigation while paused or detached, and under the stand-in the page goes
+nowhere until the user tries again or goes back; an unreadable finish ends it without joining a host or
+reporting an address, and an unreadable commit only takes its trust away so its finish settles
+the view. A non-persistent `Web` gets a WebView profile of its own when the installed WebView
 supports profiles (`androidx.webkit` `MULTI_PROFILE`), deleted when its node goes; where profiles
 are missing, its data shares the app's WebView store and is not cleared, because clearing it would
-clear persistent pages too. A `Web` whose renderer process ends destroys its WebView and shows the
-stand-in with a way to try again, and back goes back in the web history while it has entries, then
+clear persistent pages too. A `Web` whose renderer process ends, on the screen or away from it,
+destroys its WebView and shows the stand-in with a way to try again; nothing loads before that, and back goes back in the web history while it has entries, then
 leaves the page. A `Map` shows the module's localized stand-in saying the map is not available,
 and logs why once, when Google Play services or the app's Maps API key is missing.
 
@@ -336,12 +349,16 @@ mismatch is a build mistake and is refused.
 
 ## The boundary
 
-Three functions are enough:
+Four functions are enough:
 
 | Function | C | Kotlin | Does |
 | --- | --- | --- | --- |
-| start | `ferrux_start` | `Native.start` | Starts the core thread and registers the callback that receives batches |
+| start | `ferrux_start` | `Native.start` | Starts the core thread from the kept bytes, copied before it returns (null or empty starts fresh), and registers the callback that receives batches |
 | dispatch | `ferrux_dispatch` | `Native.dispatch` | Hands over one event; returns at once |
+| save | `ferrux_save` | `Native.save` | Asks the core for the kept bytes, waiting at most 1 s; the callback receives them on the calling thread before it returns, at most once, and is not called when the core is gone or late |
 | stop | `ferrux_stop` | `Native.stop` | Stops the core thread, which then lets go of the callback |
+
+The kept bytes are opaque to the renderer. They come only from Android's `onCreate` `Bundle` and
+iOS's `session.stateRestorationActivity`, never from an intent's extras or `connectionOptions`.
 
 [Decision 6](../decisions/0006-byte-boundary.md) explains why this and not generated bindings.

@@ -12,17 +12,12 @@ class MainActivity : FerruxActivity()
 ```
 
 To see one, open `examples/notes/android` in Android Studio and run it. Gradle builds the Rust side
-by itself. A debug build follows the device it is meant for: `-Pferrux.abi=arm64-v8a` or `x86_64`
-wins, then Android Studio's `android.injected.build.abi` (the first supported ABI in its list),
-then `arm64-v8a`. Add the Rust target with `rustup target add aarch64-linux-android` or
-`rustup target add x86_64-linux-android`. A release contains only `arm64-v8a`. With NDK 28.2, the
-clang wrapper links both targets with 16 KB page alignment by default.
+by itself, once `rustup target add aarch64-linux-android` has been run. For the emulator of a computer
+that is not ARM, add `x86_64-linux-android` too: Android Studio says which device a debug build is for,
+and on the command line `-Pferrux.abi=x86_64` does. A release is for phones, and all of them are ARM.
 
-**Not yet run with its core.** The renderer compiles against the libraries it declares, and the
-tests that need no device pass; CI runs the renderer's own tests with a fake core on an x86_64
-emulator. The Rust core and the Android renderer have not run together on a device: the CI job that
-builds `notes` for `x86_64` and drives it with `tools/drive-android` has been written and has not
-run. `tools/check-android` is what will say whether the examples work locally.
+**Run on an emulator, not yet on a phone.** CI runs the renderer's own tests there, then the example
+apps with their Rust.
 
 ## How it is made
 
@@ -272,8 +267,6 @@ License 2.0.
 
 `tools/check-android` runs the tests of the wire format and of the tree, then uses the app as a
 person would: a predictive back, abandoned and completed, typing, a sheet dragged away, the controls
-in the settings. In the theatre it takes a seat, and goes through the values of the chart. The
-renderer's tests in `src/androidTest` run on an x86_64 emulator in CI. `tools/drive-android` drives
-the installed debug `notes` with `adb` on the one connected device, through its Rust core: adding a
-note, opening it, rotating and going back, and leaves a screenshot, the hierarchy and the logcat
-where it is told when a step fails. It has not run against a device yet.
+in the settings. In the theatre it takes a seat, and goes through the values of the chart. CI does
+the same on an emulator. Then `tools/come-back-android` does what no test inside an app can: it types half
+a note, lets Android close the app from behind, opens it, and looks for the text.

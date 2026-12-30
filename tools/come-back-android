@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Closes the notes app as Android does when it wants the memory back, and looks at what comes back.
+
+A test inside the app cannot do this, since it ends with the app. Needs `adb`, one device, and
+the debug build of `notes` on it. When it fails, the directory says why: the screen, what was on
+it, and the log.
+
+    tools/come-back-android <directory>
+"""
+
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+APP = "dev.ferrux.notes"
+DRAFT = "Half a thought"
+PATIENCE = 60
+
+
+def adb(*words, check=True):
+    return subprocess.run(["adb", *words], check=check, capture_output=True).stdout
+
+
+def shell(*words, check=True):
+    return adb("shell", *words, check=check).decode(errors="replace").strip()
+
+
+def hierarchy():
+    """What is on the screen; nothing while it moves, and then the caller asks again."""
+    shell("rm", "-f", "/sdcard/window.xml")
+    shell("uiautomator", "dump", "/sdcard/window.xml", check=False)
+    return adb("exec-out", "cat", "/sdcard/window.xml", check=False)
+
+
+def until(what, look):
+    end = time.monotonic() + PATIENCE
+    while time.monotonic() < end:
+        if found := look():
+            return found
+        time.sleep(0.2)
+    raise AssertionError(f"waited {PATIENCE} s for {what}")
+
+
+def node(says):
+    try:
+        nodes = ElementTree.fromstring(hierarchy()).iter("node")
+    except ElementTree.ParseError:
+        return None
+    return next((n for n in nodes if says in (n.get("text"), n.get("content-desc"))), None)
+
+
+def shown(says):
+    return until(f"“{says}” on the screen", lambda: node(says))
+
+
+def tap(says):
+    left, top, right, bottom = map(int, re.findall(r"-?\d+", shown(says).get("bounds")))
+    shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+
+def start():
+    """As the launcher does, so that Android goes back to the app it has instead of opening another."""
+    main = ["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER"]
+    shell("am", "start", "-W", *main, "-n", f"{APP}/.MainActivity")
+
+
+def running():
+    return shell("pidof", APP, check=False)
+
+
+def close_it_from_behind():
+    """`am kill` leaves alone an app that is still in front or has not finished saying where it was."""
+    shell("input", "keyevent", "KEYCODE_HOME")
+
+    def closed():
+        shell("am", "kill", APP)
+        return not running()
+
+    until("the app to be closed", closed)
+
+
+def the_draft_comes_back():
+    shell("am", "force-stop", APP)
+    start()
+    tap("Add")
+    tap("Name")
+    shell("input", "text", DRAFT.replace(" ", "%s"))
+    shown(DRAFT)
+    before = running()
+    close_it_from_behind()
+    start()
+    shown(DRAFT)
+    shown("New note")
+    assert running() != before, "the app was never closed"
+
+
+def an_app_that_was_stopped_starts_fresh():
+    shell("am", "force-stop", APP)
+    start()
+    shown("Shopping list")
+    assert node(DRAFT) is None, "the draft outlived a stop"
+
+
+def nothing_broke():
+    log = adb("logcat", "-d").decode(errors="replace")
+    for sign in (f"Process: {APP}", f"ANR in {APP}", f">>> {APP} <<<"):
+        assert sign not in log, f"the log says “{sign}”"
+
+
+def main(directory):
+    shell("input", "keyevent", "KEYCODE_WAKEUP")
+    shell("wm", "dismiss-keyguard")
+    adb("logcat", "-c")
+    try:
+        for step in (the_draft_comes_back, an_app_that_was_stopped_starts_fresh, nothing_broke):
+            step()
+            print("ok ", step.__name__.replace("_", " "))
+    except (AssertionError, subprocess.CalledProcessError) as error:
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "screen.png").write_bytes(adb("exec-out", "screencap", "-p", check=False))
+        (directory / "hierarchy.xml").write_bytes(hierarchy())
+        (directory / "log.txt").write_bytes(adb("logcat", "-d", check=False))
+        sys.exit(f"{step.__name__.replace('_', ' ')}: {error}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(Path(sys.argv[1]))

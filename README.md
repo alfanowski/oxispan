@@ -82,9 +82,10 @@ let draft = kept("draft", String::new());
 ```
 
 The store owns the value from the first call, so dismissing the page does not lose it. It writes
-and restores one sealed message; no renderer or tool asks for those bytes yet. A wrong seal,
-damaged bytes or a changed shape leaves the initial value. The bytes sit on disk in the clear, so
-passwords and tokens belong in the credential store, never in `kept`.
+and restores one sealed message of at most 256 KiB; the renderers hand those bytes to the system's
+own saved state on Android and iOS when the app leaves the screen. A wrong seal, damaged bytes or
+a changed shape leaves the initial value. The bytes stay in the system's saved state in the clear,
+so passwords and tokens belong in the credential store, never in `kept`.
 
 ### 2. A turn becomes bytes
 
@@ -244,10 +245,10 @@ chart.
 | 67 of the 73 words, in the core | Written and tested |
 | Reference renderer, without a screen | Written and tested |
 | iOS renderer, in UIKit | Compiles and starts; its plain tests pass, the ones that need a simulator have not run |
-| Android renderer, in Jetpack Compose | Compiles; its plain tests pass, and CI runs its tests with a fake core on an x86_64 emulator; the app with its Rust core has not run on a device yet |
+| Android renderer, in Jetpack Compose | Compiles; its plain tests pass, and the ones that need a device run on an emulator in CI |
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
-| Kept state across reloads and killed apps | Store writes and restores one sealed message, tested; no renderer, tool or ffi asks yet |
+| Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity; tested, not yet run on a phone |
 | Hot reload | Designed; the tool does not save the old core yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
@@ -299,7 +300,7 @@ ferrux
     ├── check         everything CI checks, in one command
     ├── check-ios     builds and tests the iOS side, on a simulator
     ├── check-android the same for Android
-    ├── drive-android uses the notes app on the connected phone with adb
+    ├── come-back-android closes an app as Android does, and opens it again
     ├── bindings      writes the Swift and Kotlin of a custom component
     ├── catalog       looks for native components we forgot
     └── figures       draws the pictures on this page from the real code

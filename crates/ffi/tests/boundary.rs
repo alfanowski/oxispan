@@ -51,7 +51,10 @@ fn start() -> (*mut ferrux_ffi::Handle, Receiver<Shown>) {
     let (shown, seen) = channel::<Shown>();
     let context = Box::into_raw(Box::new(shown)).cast();
     // SAFETY: a sender may be used from another thread, and lives until the last call.
-    (unsafe { ferrux_ffi::start(launch, context, show) }, seen)
+    (
+        unsafe { ferrux_ffi::start(launch, context, show, std::ptr::null(), 0) },
+        seen,
+    )
 }
 
 fn batch(seen: &Receiver<Shown>) -> Batch {

@@ -35,12 +35,14 @@ class WordsTest {
     private val events = mutableListOf<Event>()
     private lateinit var show: (Batch) -> Unit
     private val renderer = Renderer(
-        open = { applied ->
+        open = { _, applied ->
             show = applied
             object : Link {
                 override fun send(event: Event) {
                     events += event
                 }
+
+                override fun save(): ByteArray? = null
 
                 override fun stop() = Unit
             }

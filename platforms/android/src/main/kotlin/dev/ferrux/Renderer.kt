@@ -11,7 +11,8 @@ import dev.ferrux.custom.Drawing
 internal class Renderer(
     drawings: List<Drawing<*, *>> = emptyList(),
     modules: List<Module> = emptyList(),
-    open: ((Batch) -> Unit) -> Link = ::Core,
+    kept: ByteArray? = null,
+    open: (ByteArray?, (Batch) -> Unit) -> Link = ::Core,
 ) : ViewModel() {
     /** What the app draws by itself, by the name of the component. */
     private val drawings = drawings.associateBy { it.component.name }
@@ -25,6 +26,7 @@ internal class Renderer(
     /** The view words shown now, by their node. */
     private val views = hashMapOf<NodeId, ViewSlot>()
     private var host: ComponentActivity? = null
+    private var saved: ByteArray? = kept
 
     init {
         check(this.drawings.size == drawings.size) { "two drawings are of the same component" }
@@ -33,7 +35,7 @@ internal class Renderer(
             // Before the core starts, so that nothing is said through bindings that are out of date.
             for ((name, drawing) in this.drawings) drawing.component.origin.verify(name)
         }
-        link = open(tree::apply)
+        link = open(kept, tree::apply)
     }
 
     /** What the app started on, once the first batch is here. */
@@ -47,6 +49,16 @@ internal class Renderer(
     private var answered: ((Boolean) -> Unit)? = null
 
     fun send(event: Event) = link.send(event)
+
+    /**
+     * Settles every field, asks the core for the bytes, and returns them. A late save keeps the
+     * bytes the app started from, or the one before, if any.
+     */
+    fun save(): ByteArray? {
+        tree.settle()
+        link.save()?.let { saved = it }
+        return saved
+    }
 
     /** The one place `Left` is said, once what left is out of sight or put back. */
     fun leave(node: Node) {

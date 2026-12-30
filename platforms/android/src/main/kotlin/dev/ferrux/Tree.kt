@@ -96,6 +96,7 @@ internal class Typing(private val onEdit: (text: String, revision: ULong) -> Uni
 internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Unit = {}) {
     val root = Node(0, Kind.App)
     private val nodes = hashMapOf(root.id to root)
+    private val fields = linkedMapOf<NodeId, Typing>()
     private var sequence = 0uL
 
     /** Applies a batch whole. It holds the main thread meanwhile, so no frame shows half of one. */
@@ -135,6 +136,15 @@ internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Uni
             null
         }
         check(nodes.put(op.id, Node(op.id, op.kind, op.props, typing)) == null) { "node ${op.id} was created twice" }
+        if (typing != null) fields[op.id] = typing
+    }
+
+    /**
+     * Tells the core what is typed in every field, before a save. The fields go in the order the
+     * core made them: two may write to one value, and the last one said wins.
+     */
+    fun settle() {
+        fields.values.forEach(Typing::settle)
     }
 
     private fun node(id: NodeId): Node = checkNotNull(nodes[id]) { "there is no node ${id.toUInt()}" }
@@ -142,6 +152,7 @@ internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Uni
     /** Its links stay: what has been removed is still drawn while it leaves the screen. */
     private fun forget(node: Node) {
         nodes -= node.id
+        fields -= node.id
         forgot(node)
         node.linked().forEach(::forget)
     }

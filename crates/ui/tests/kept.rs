@@ -499,17 +499,6 @@ fn random_messages_never_panic() {
 }
 
 #[test]
-fn a_large_value_is_not_refused() {
-    let big = vec![7_u8; (1 << 20) + 1];
-    let bytes = saved(|| {
-        kept("big-vec", Vec::new()).set(big.clone());
-    });
-    restored(&bytes, || {
-        assert_eq!(kept("big-vec", Vec::<u8>::new()).get(), big);
-    });
-}
-
-#[test]
 fn a_value_nested_past_the_limit_is_left_out() {
     let allowed = (0..128).fold(Tree::Leaf(1), |child, _| branch(vec![child], None));
     let bytes = saved(|| {
@@ -526,6 +515,25 @@ fn a_value_nested_past_the_limit_is_left_out() {
     restored(&bytes, || {
         assert_eq!(kept("deep-tree", Tree::Leaf(0)).get(), Tree::Leaf(0));
     });
+}
+
+#[test]
+fn a_value_too_big_stops_a_debug_build_and_only_that() {
+    let save = || {
+        saved(|| {
+            kept("too-big", String::new()).set("x".repeat(256 * 1024));
+            kept("small", 0_u8).set(1);
+        })
+    };
+    if cfg!(debug_assertions) {
+        let message = caught(|| drop(save()));
+        assert!(message.contains("too-big"), "{message}");
+    } else {
+        restored(&save(), || {
+            assert_eq!(kept("too-big", String::new()).get(), "");
+            assert_eq!(kept("small", 0_u8).get(), 1);
+        });
+    }
 }
 
 #[test]
@@ -723,7 +731,7 @@ fn runtime_saves_and_starts_from_bytes() {
     let first = shown.recv_timeout(PATIENCE).expect("a first batch");
     let id = action_id(&first);
     runtime.dispatch(Event::Activated { id });
-    let bytes = runtime.save().expect("the core is alive");
+    let bytes = runtime.save(PATIENCE).expect("the core is alive");
     drop(runtime);
     let (report, reported) = channel();
     let (show, shown) = channel();
@@ -734,6 +742,35 @@ fn runtime_saves_and_starts_from_bytes() {
     );
     assert_eq!(reported.recv_timeout(PATIENCE), Ok(2));
     assert!(shown.recv_timeout(PATIENCE).is_ok());
+}
+
+#[test]
+fn a_late_save_is_none_and_the_next_one_works_with_new_bytes() {
+    let (show, shown) = channel();
+    let (release, gate) = channel::<()>();
+    let first = std::sync::atomic::AtomicBool::new(true);
+    let runtime = Runtime::start(
+        || runtime_app(None),
+        move |batch| {
+            let _ = show.send(batch);
+            if first.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                let _ = gate.recv();
+            }
+        },
+    );
+    let initial = shown.recv_timeout(PATIENCE).expect("a first batch");
+    let id = action_id(&initial);
+    assert_eq!(
+        runtime.save(Duration::from_millis(20)),
+        None,
+        "the core is busy"
+    );
+    release.send(()).expect("the show returns");
+    runtime.dispatch(Event::Activated { id });
+    let bytes = runtime.save(PATIENCE).expect("the next save works");
+    restored(&bytes, || {
+        assert_eq!(kept("runtime-counter", 0_u32).get(), 1);
+    });
 }
 
 fn restored_value(bytes: &[u8]) -> u32 {
@@ -762,9 +799,9 @@ fn two_runtimes_do_not_see_each_other() {
                 kept("runtime-shared", 0_u32).set(11);
             })
         },
-        move |_| drop(said.send(other.save())),
+        move |_| drop(said.send(other.save(PATIENCE))),
     );
-    let from_a = a.save().expect("a is alive");
+    let from_a = a.save(PATIENCE).expect("a is alive");
     let from_b = heard
         .recv_timeout(PATIENCE)
         .expect("b answered")
@@ -781,7 +818,7 @@ fn saving_from_its_own_core_thread_is_refused() {
         move || {
             let runtime = runtime_rx.recv().expect("the runtime handle");
             let message = caught(|| {
-                let _ = runtime.save().expect("a panic");
+                let _ = runtime.save(PATIENCE).expect("a panic");
             });
             let _ = said_tx.send(message);
             app(|| {})

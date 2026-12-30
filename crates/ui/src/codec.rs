@@ -70,41 +70,71 @@ impl Default for Shape {
     }
 }
 
-/// Writes a value into the output while counting nesting.
+/// Why a value was not written whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Failure {
+    /// The value nests deeper than [`MAX_DEPTH`].
+    Deep,
+    /// The value would take the message over its size limit.
+    Big,
+}
+
+/// Writes a value into the output while counting nesting and staying within a limit.
+///
+/// The first failure is the last thing that happens: nothing is written, and
+/// no list is visited, after it.
 #[doc(hidden)]
 pub struct Out<'a> {
     bytes: &'a mut Vec<u8>,
     depth: usize,
-    pub(crate) failed: bool,
+    limit: usize,
+    failure: Option<Failure>,
 }
 
 impl<'a> Out<'a> {
-    pub(crate) fn new(bytes: &'a mut Vec<u8>) -> Self {
+    pub(crate) fn new(bytes: &'a mut Vec<u8>, limit: usize) -> Self {
         Self {
             bytes,
             depth: 0,
-            failed: false,
+            limit,
+            failure: None,
         }
     }
 
-    pub(crate) fn push(&mut self, byte: u8) {
-        if !self.failed {
-            self.bytes.push(byte);
-        }
+    pub(crate) fn failure(&self) -> Option<Failure> {
+        self.failure
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
+    pub(crate) fn write_len(&mut self, length: usize) {
+        let mut buffer = [0_u8; 10];
+        self.extend(encode_len(length, &mut buffer));
+    }
+
+    fn push(&mut self, byte: u8) {
+        self.extend(&[byte]);
     }
 
     pub(crate) fn extend(&mut self, bytes: &[u8]) {
-        if !self.failed {
-            self.bytes.extend_from_slice(bytes);
+        if self.failure.is_some() {
+            return;
         }
+        if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
+            self.failure = Some(Failure::Big);
+            return;
+        }
+        self.bytes.extend_from_slice(bytes);
     }
 
     fn nested(&mut self, write: impl FnOnce(&mut Self)) {
-        if self.failed {
+        if self.failure.is_some() {
             return;
         }
         if self.depth == MAX_DEPTH {
-            self.failed = true;
+            self.failure = Some(Failure::Deep);
             return;
         }
         self.depth += 1;
@@ -194,28 +224,21 @@ pub fn read_str<'a>(input: &mut Input<'a>) -> Option<&'a str> {
 /// Writes a length-prefixed string.
 #[doc(hidden)]
 pub fn write_str(out: &mut Out<'_>, text: &str) {
-    if out.failed {
-        return;
-    }
-    write_len_bytes(out.bytes, text.len());
-    out.bytes.extend_from_slice(text.as_bytes());
+    out.write_len(text.len());
+    out.extend(text.as_bytes());
 }
 
-pub(crate) fn write_len_bytes(out: &mut Vec<u8>, mut length: usize) {
+fn encode_len(mut length: usize, buffer: &mut [u8; 10]) -> &[u8] {
+    let mut at = 0;
     loop {
         let byte = length.to_le_bytes()[0] & 0x7f;
         length >>= 7;
         if length == 0 {
-            out.push(byte);
-            return;
+            buffer[at] = byte;
+            return &buffer[..=at];
         }
-        out.push(byte | 0x80);
-    }
-}
-
-pub(crate) fn write_len(out: &mut Out<'_>, length: usize) {
-    if !out.failed {
-        write_len_bytes(out.bytes, length);
+        buffer[at] = byte | 0x80;
+        at += 1;
     }
 }
 
@@ -339,8 +362,11 @@ impl<T: Kept> Kept for Option<T> {
 impl<T: Kept> Kept for Vec<T> {
     fn write(&self, out: &mut Out<'_>) {
         out.nested(|out| {
-            write_len(out, self.len());
+            out.write_len(self.len());
             for value in self {
+                if out.failure.is_some() {
+                    break;
+                }
                 value.write(out);
             }
         });
