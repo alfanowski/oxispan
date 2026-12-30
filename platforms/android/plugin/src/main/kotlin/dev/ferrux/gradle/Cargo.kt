@@ -57,13 +57,16 @@ abstract class WriteBindings : Cargo() {
     }
 }
 
-/** Builds the Rust side for 64-bit ARM: every current phone, and the emulator on an ARM computer. */
+/** Builds the Rust side for one Android ABI, chosen by the variant: ARM for release, the device for debug. */
 abstract class CargoBuild : Cargo() {
     @get:Inject
     abstract val files: FileSystemOperations
 
     @get:Input
     abstract val library: Property<String>
+
+    @get:Input
+    abstract val abi: Property<String>
 
     @get:Internal
     abstract val ndk: DirectoryProperty
@@ -79,20 +82,21 @@ abstract class CargoBuild : Cargo() {
 
     @TaskAction
     fun build() {
+        val selected = Abi.named(abi.get())
         val host = ndk.dir("toolchains/llvm/prebuilt").get().asFile.listFiles().orEmpty().single(File::isDirectory)
         // Only here is the app a shared library, so only here does it say so.
-        cargo("rustc", "--lib", "--crate-type", "cdylib", "--target", TRIPLE) {
-            environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", "$host/bin/$TRIPLE${minSdk.get()}-clang")
+        cargo("rustc", "--lib", "--crate-type", "cdylib", "--target", selected.triple) {
+            environment(selected.linker, "$host/bin/${selected.clang}${minSdk.get()}-clang")
             if (release.get()) args("--release")
         }
+        // Switching ABI must not leave the library of the other one in the package.
+        files.delete { delete(libraries.get().asFile) }
         files.sync {
-            from(target.dir("$TRIPLE/${if (release.get()) "release" else "debug"}")) { include("lib${library.get()}.so") }
-            into(libraries.dir("arm64-v8a"))
+            from(target.dir("${selected.triple}/${if (release.get()) "release" else "debug"}")) {
+                include("lib${library.get()}.so")
+            }
+            into(File(libraries.get().asFile, selected.tag))
             rename { "libferrux.so" } // The name the renderer loads, whatever the app is called.
         }
-    }
-
-    private companion object {
-        const val TRIPLE = "aarch64-linux-android"
     }
 }

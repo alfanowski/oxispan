@@ -43,16 +43,30 @@ class RustPlugin : Plugin<Project> {
 
         extensions.configure<ApplicationAndroidComponentsExtension> {
             onVariants { variant ->
+                val isRelease = variant.buildType != "debug"
+                val targetAbi = Abi.forBuild(isRelease, requestedAbi())
                 val cargo = tasks.register<CargoBuild>("cargo${variant.name.replaceFirstChar(Char::uppercase)}") {
                     crate.set(rust.crate)
                     target.set(rust.target)
                     library.set(rust.library)
                     ndk.set(sdkComponents.ndkDirectory)
                     minSdk.set(variant.minSdk.apiLevel)
-                    release.set(variant.buildType != "debug")
+                    abi.set(targetAbi.tag)
+                    release.set(isRelease)
                 }
                 variant.sources.jniLibs?.addGeneratedSourceDirectory(cargo, CargoBuild::libraries)
             }
         }
+    }
+
+    /**
+     * The ABI the build asks for: `-Pferrux.abi`, else the device Android Studio injects as
+     * `android.injected.build.abi` (its comma-separated list goes through [Abi.forBuild]).
+     */
+    private fun Project.requestedAbi(): String? {
+        val explicit = providers.gradleProperty("ferrux.abi")
+        if (explicit.isPresent) return explicit.get()
+        val injected = providers.gradleProperty("android.injected.build.abi")
+        return if (injected.isPresent) injected.get() else null
     }
 }

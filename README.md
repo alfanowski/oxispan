@@ -244,7 +244,7 @@ chart.
 | 67 of the 73 words, in the core | Written and tested |
 | Reference renderer, without a screen | Written and tested |
 | iOS renderer, in UIKit | Compiles and starts; its plain tests pass, the ones that need a simulator have not run |
-| Android renderer, in Jetpack Compose | Compiles; its plain tests pass, the ones that need a device have not run |
+| Android renderer, in Jetpack Compose | Compiles; its plain tests pass, and CI runs its tests with a fake core on an x86_64 emulator; the app with its Rust core has not run on a device yet |
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Kept state across reloads and killed apps | Store writes and restores one sealed message, tested; no renderer, tool or ffi asks yet |
@@ -299,6 +299,7 @@ ferrux
     ├── check         everything CI checks, in one command
     ├── check-ios     builds and tests the iOS side, on a simulator
     ├── check-android the same for Android
+    ├── drive-android uses the notes app on the connected phone with adb
     ├── bindings      writes the Swift and Kotlin of a custom component
     ├── catalog       looks for native components we forgot
     └── figures       draws the pictures on this page from the real code
