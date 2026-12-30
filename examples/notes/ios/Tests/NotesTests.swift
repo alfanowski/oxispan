@@ -45,7 +45,11 @@ final class NotesTests: XCTestCase {
         // Dismissed by hand, it can be opened again, and starts empty.
         field.tap()
         field.typeText("Forgotten")
-        app.navigationBars["New note"].swipeDown(velocity: .fast)
+        // By its bar and down the screen: `swipeDown` would stay within the bar, too short to close a sheet.
+        app.navigationBars["New note"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+            withVelocity: .fast, thenHoldForDuration: 0
+        )
         XCTAssert(field.waitForNonExistence(timeout: patience))
         app.buttons["Add"].tap()
         XCTAssert(field.waitForExistence(timeout: patience))
