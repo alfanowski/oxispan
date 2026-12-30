@@ -23,6 +23,7 @@ final class Renderer: Owner {
         self.window = window
         registry = Registry(modules: modules)
         self.drawings = Dictionary(uniqueKeysWithValues: drawings.map { ($0.component, $0) })
+        saved = kept
         tree.renderer = self
         AskFiles.reset()
         tree.root.owner = self

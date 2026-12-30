@@ -23,6 +23,18 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(renderer.save(), Data([4]))
     }
 
+    func testARestoredAppKeepsItsStartingBytesWhenTheFirstSaveIsLate() {
+        let sink = Sink()
+        let kept = Data([1, 2, 3])
+        let renderer = Renderer(window: nil, modules: [], drawings: [], kept: kept, sink: sink)
+        XCTAssertNil(sink.next)
+        XCTAssertEqual(renderer.save(), kept)
+        sink.next = Data([4])
+        XCTAssertEqual(renderer.save(), Data([4]))
+        sink.next = nil
+        XCTAssertEqual(renderer.save(), Data([4]))
+    }
+
     func testConfirmedActionStaysPerformedWhenItsNodeGoesDuringAlertDismissal() throws {
         let sink = Sink()
         let renderer = Renderer(window: nil, modules: [], drawings: [], sink: sink)
