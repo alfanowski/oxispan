@@ -1,0 +1,22 @@
+[package]
+name = "ferrux-dev"
+description = "Runs an app's core on the computer and reloads it when a source file is saved."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ferrux-dev"
+path = "src/main.rs"
+
+[dependencies]
+ferrux-ffi = { workspace = true, features = ["loader"] }
+ferrux-headless.workspace = true
+ferrux-protocol.workspace = true

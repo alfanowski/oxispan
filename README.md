@@ -249,7 +249,7 @@ chart.
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
 | Kept state across reloads and killed apps | Store writes and restores one sealed message; renderers save it to Android's saved state and iOS's scene restoration activity; tested, not yet run on a phone |
-| Hot reload | Designed; the tool does not save the old core yet |
+| Hot reload | The computer's side works: `cargo run -p ferrux-dev -- notes` builds the core on save, carries kept state over and replaces the tree in one ordinary batch; neither phone has connected yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it
@@ -301,6 +301,7 @@ ferrux
     ├── check-ios     builds and tests the iOS side, on a simulator
     ├── check-android the same for Android
     ├── bindings      writes the Swift and Kotlin of a custom component
+    ├── dev           runs the core on the computer and reloads it on save
     ├── catalog       looks for native components we forgot
     └── figures       draws the pictures on this page from the real code
 ```

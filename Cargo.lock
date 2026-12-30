@@ -29,6 +29,15 @@ name = "ferrux-core"
 version = "0.0.0"
 
 [[package]]
+name = "ferrux-dev"
+version = "0.0.0"
+dependencies = [
+ "ferrux-ffi",
+ "ferrux-headless",
+ "ferrux-protocol",
+]
+
+[[package]]
 name = "ferrux-ffi"
 version = "0.0.0"
 dependencies = [
