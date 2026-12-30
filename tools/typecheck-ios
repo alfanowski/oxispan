@@ -48,11 +48,13 @@ for mode in release debug; do
         examples/theatre/ios/Tests/*.swift
 
     probe=$root/dev-probe.swift
-    printf '@testable import Ferrux\nfunc devIsPresent() { _ = DevFailure.self; _ = DevConfig.self; _ = DevLog.self; _ = DevEndpoint.self; _ = DevContract.self; _ = DevWire.self; _ = DevChannel.self; _ = DevSocket.self; _ = DevLine.self; _ = DevCore.self }\n' > "$probe"
-    if [ "$mode" = debug ]; then
-        check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe"
-    elif check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe" >/dev/null 2>&1; then
-        echo "release Ferrux still has development code" >&2
-        exit 1
-    fi
+    for symbol in DevFailure DevConfig DevLog DevEndpoint DevContract DevWire DevChannel DevSocket DevLine DevCore; do
+        printf '@testable import Ferrux\nfunc devIsPresent() { _ = %s.self }\n' "$symbol" > "$probe"
+        if [ "$mode" = debug ]; then
+            check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe"
+        elif check -I "$dir" -I platforms/ios/Sources/CFerrux "$probe" >/dev/null 2>&1; then
+            echo "release Ferrux still has $symbol" >&2
+            exit 1
+        fi
+    done
 done

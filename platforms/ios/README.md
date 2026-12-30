@@ -24,13 +24,15 @@ cargo run -p ferrux-dev -- notes --ios dev.ferrux.notes
 
 Each save reloads the app from the core on this computer, keeping the state the tool holds. With
 several simulators booted, set `IOS_SIMULATOR` to one's name or UDID. A real iPhone cannot reach
-this computer's `127.0.0.1`, so only the simulator is supported.
+this computer's `127.0.0.1`, so only the simulator is supported. The iOS development connection has
+been tested over a socket, not yet with an app on a simulator.
 
 ## How it is made
 
 | File | Does |
 | --- | --- |
 | `Core` | Starts the Rust side and reads its batches, on the core thread |
+| `Dev` | Connects a debug app to the dev tool on this computer; absent from release |
 | `Wire`, `Vocabulary` | The protocol, as Swift types |
 | `Tree` | The app as it is now, and who has to hear of a change |
 | `Renderer` | Gives each screen its controller, and does what an action asks |

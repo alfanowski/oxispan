@@ -7,25 +7,25 @@ protocol CoreSink: AnyObject {
     func send(_ event: Event)
     /// The bytes of the kept values, or `nil` when the core is gone or late.
     func save() -> Data?
-    func stop()
-}
-
-extension CoreSink {
-    func stop() {}
 }
 
 /// Opens the one sink the renderer talks to: the development connection when a debug app was
 /// started with its environment, otherwise the app's own core. `saved` is the scene's kept
 /// baseline; development keeps none, so a nil save leaves the scene's previous activity alone.
+/// Only a debug build reads the process environment.
 @MainActor
 func openCore(
     kept: Data?,
     drawings: [any Drawing.Type],
-    environment: [String: String] = ProcessInfo.processInfo.environment,
+    environment: [String: String]? = nil,
     show: @escaping @MainActor (Batch) -> Void
 ) -> (sink: any CoreSink, saved: Data?) {
     #if DEBUG
-    if let dev = DevCore.open(drawings: drawings, environment: environment, show: show) {
+    if let dev = DevCore.open(
+        drawings: drawings,
+        environment: environment ?? ProcessInfo.processInfo.environment,
+        show: show
+    ) {
         return (dev, nil)
     }
     #endif

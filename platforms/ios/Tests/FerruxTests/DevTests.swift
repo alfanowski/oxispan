@@ -1,4 +1,5 @@
 #if DEBUG
+import Darwin
 import Network
 import Synchronization
 import UIKit
@@ -150,35 +151,101 @@ private final class Buffer: Sendable {
     }
 }
 
-private actor Gate {
-    private var isOpen = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+private final class Gate: Sendable {
+    private struct State: Sendable {
+        var fired = false
+        var waiters: [CheckedContinuation<Void, Never>] = []
+    }
+
+    private let state = Mutex(State())
 
     func wait() async {
-        if isOpen { return }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let ready = state.withLock { state -> Bool in
+                if state.fired { return true }
+                state.waiters.append(continuation)
+                return false
+            }
+            if ready { continuation.resume() }
         }
     }
 
     func fire() {
-        guard !isOpen else { return }
-        isOpen = true
-        let pending = waiters
-        waiters.removeAll()
-        for waiter in pending { waiter.resume() }
+        let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            guard !state.fired else { return [] }
+            state.fired = true
+            let pending = state.waiters
+            state.waiters.removeAll()
+            return pending
+        }
+        for waiter in waiters { waiter.resume() }
     }
+}
+
+private final class Signal: Sendable {
+    private struct State: Sendable {
+        var value: Bool?
+        var waiter: CheckedContinuation<Bool, Never>?
+    }
+
+    private let state = Mutex(State())
+
+    func fire(_ value: Bool) {
+        let waiter = state.withLock { state -> CheckedContinuation<Bool, Never>? in
+            guard state.value == nil else { return nil }
+            state.value = value
+            let pending = state.waiter
+            state.waiter = nil
+            return pending
+        }
+        waiter?.resume(returning: value)
+    }
+
+    func wait() async -> Bool {
+        await withCheckedContinuation { continuation in
+            let ready = state.withLock { state -> Bool? in
+                if let value = state.value { return value }
+                state.waiter = continuation
+                return nil
+            }
+            if let ready { continuation.resume(returning: ready) }
+        }
+    }
+}
+
+/// Waits for `gate` to open, failing instead of hanging if the code under test never opens it.
+private func waited(on gate: Gate, timeout: Duration = .seconds(2)) async -> Bool {
+    let signal = Signal()
+    let timer = Task {
+        try? await Task.sleep(for: timeout)
+        signal.fire(false)
+    }
+    let watcher = Task {
+        await gate.wait()
+        signal.fire(true)
+    }
+    let arrived = await signal.wait()
+    timer.cancel()
+    watcher.cancel()
+    return arrived
 }
 
 private func startAccepted(_ connection: NWConnection) async throws {
     let states = AsyncStream<NWConnection.State> { continuation in
-        connection.stateUpdateHandler = { state in continuation.yield(state) }
+        connection.stateUpdateHandler = { state in
+            continuation.yield(state)
+            switch state {
+            case .ready, .failed, .cancelled:
+                continuation.finish()
+            default:
+                break
+            }
+        }
         connection.start(queue: DispatchQueue(label: "test.ferrux.dev.server"))
     }
     for await state in states {
         switch state {
         case .ready:
-            connection.stateUpdateHandler = nil
             return
         case .failed(let error):
             throw DevFailure("the server connection failed: \(error)")
@@ -221,20 +288,6 @@ final class DevTests: XCTestCase {
         return Data(bytes)
     }
 
-    private func waitUntil(
-        _ condition: @MainActor () -> Bool,
-        timeout: Duration = .seconds(2)
-    ) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while !condition() {
-            if ContinuousClock.now >= deadline {
-                XCTFail("timed out")
-                return
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
     private func core(
         channel: TestChannel,
         answerWait: Duration = DevConfig.answerWait,
@@ -249,6 +302,55 @@ final class DevTests: XCTestCase {
             show: show,
             report: report
         )
+    }
+
+    private func openListener() async throws -> (listener: NWListener, connections: AsyncStream<NWConnection>, port: UInt16) {
+        let tcp = NWProtocolTCP.Options()
+        tcp.noDelay = true
+        let listener = try NWListener(using: NWParameters(tls: nil, tcp: tcp), on: .any)
+        let connections = AsyncStream<NWConnection> { continuation in
+            listener.newConnectionHandler = { connection in
+                continuation.yield(connection)
+            }
+        }
+        let states = AsyncStream<NWListener.State> { continuation in
+            listener.stateUpdateHandler = { continuation.yield($0) }
+            listener.start(queue: DispatchQueue(label: "test.ferrux.dev.listener"))
+        }
+        var port: UInt16?
+        for await state in states {
+            if case .ready = state {
+                port = listener.port?.rawValue
+                break
+            }
+            if case .failed = state { break }
+        }
+        listener.stateUpdateHandler = nil
+        return (listener, connections, try XCTUnwrap(port))
+    }
+
+    private func closedPort() throws -> UInt16 {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw DevFailure("socket failed") }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        address.sin_port = 0
+        let bound = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard bound == 0 else { throw DevFailure("bind failed") }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(fd, $0, &length)
+            }
+        }
+        guard named == 0 else { throw DevFailure("getsockname failed") }
+        return UInt16(bigEndian: address.sin_port)
     }
 
     func testDevVectorsAreTheSharedWire() throws {
@@ -282,6 +384,25 @@ final class DevTests: XCTestCase {
         XCTAssertEqual(first, Data([1, 2, 3]))
         XCTAssertEqual(second, Data("second".utf8))
         XCTAssertNil(end)
+    }
+
+    func testDevFramesCutInTheLengthAndPayloadAreBroken() async throws {
+        let bytes = try DevWire.frame(Data("hello".utf8))
+        for cut in 1..<bytes.count {
+            let buffer = Buffer(bytes.prefix(cut))
+            let line = DevLine(channel: TestChannel(read: { max in buffer.next(max: max) }))
+            do {
+                _ = try await line.readFrame()
+                XCTFail("accepted a frame cut at \(cut)")
+            } catch let failure as DevFailure {
+                XCTAssertTrue(failure.sentence.contains("inside a frame"), failure.sentence)
+                if cut < 4 {
+                    XCTAssertTrue(failure.sentence.contains("frame length"), failure.sentence)
+                } else {
+                    XCTAssertTrue(failure.sentence.contains("frame of 5 bytes"), failure.sentence)
+                }
+            }
+        }
     }
 
     func testADevFrameOverTheLimitIsRefusedBeforeItsPayload() async throws {
@@ -318,6 +439,17 @@ final class DevTests: XCTestCase {
             XCTFail("accepted a refusal")
         } catch let failure as DevFailure {
             XCTAssertEqual(failure.sentence, "ferrux dev: refused")
+        }
+    }
+
+    func testDevEmptyRefusalIsABadAnswer() async throws {
+        let buffer = Buffer(try DevWire.frame(Data([1])))
+        let line = DevLine(channel: TestChannel(read: { max in buffer.next(max: max) }))
+        do {
+            try await line.readAnswer()
+            XCTFail("accepted an empty refusal")
+        } catch let failure as DevFailure {
+            XCTAssertEqual(failure.sentence, DevConfig.badAnswer)
         }
     }
 
@@ -369,10 +501,11 @@ final class DevTests: XCTestCase {
     func testDevUnreadableExtraSaysSoAndDoesNotFallBack() async throws {
         var shown = 0
         var reported: [String] = []
+        let arrived = Gate()
         let core = try XCTUnwrap(DevCore.open(
             drawings: [],
             environment: ["FERRUX_DEV": "54321:000102"],
-            report: { reported.append($0) },
+            report: { reported.append($0); arrived.fire() },
             show: { _ in shown += 1 }
         ))
         let opened = openCore(
@@ -383,11 +516,11 @@ final class DevTests: XCTestCase {
         )
         XCTAssertTrue(opened.sink is DevCore)
         XCTAssertNil(opened.saved)
-        try await waitUntil { !reported.isEmpty }
-        XCTAssertTrue(reported[0].contains("cannot be read"), "\(reported)")
+        let told = await waited(on: arrived)
+        XCTAssertTrue(told)
+        XCTAssertTrue(reported[0].contains("environment variable FERRUX_DEV"), "\(reported)")
         XCTAssertEqual(shown, 0)
-        core.stop()
-        opened.sink.stop()
+        _ = core
     }
 
     func testDevSaveIsNil() {
@@ -399,25 +532,20 @@ final class DevTests: XCTestCase {
             report: { _ in }
         )
         XCTAssertNil(core.save())
-        core.stop()
     }
 
     func testDevStopDuringConnectSendsNoHelloAndClosesTheSocket() async throws {
         let log = ChannelLog()
-        let channel = TestChannel(log: log)
+        let closed = Gate()
+        let channel = TestChannel(log: log, close: { closed.fire() })
         let started = Gate()
         let release = Gate()
         var reported: [String] = []
-        let core = DevCore(
+        var core: DevCore? = DevCore(
             connect: {
-                try await withTaskCancellationHandler {
-                    await started.fire()
-                    await release.wait()
-                    if Task.isCancelled { throw CancellationError() }
-                    return DevLine(channel: channel)
-                } onCancel: {
-                    channel.close()
-                }
+                started.fire()
+                await release.wait()
+                return DevLine(channel: channel)
             },
             secret: Array(repeating: UInt8(0), count: 32),
             contracts: [],
@@ -425,11 +553,12 @@ final class DevTests: XCTestCase {
             report: { reported.append($0) }
         )
         await started.wait()
-        core.stop()
-        await release.fire()
-        try await Task.sleep(for: .milliseconds(30))
+        core = nil
+        XCTAssertNil(core)
+        release.fire()
+        let shut = await waited(on: closed)
+        XCTAssertTrue(shut)
         XCTAssertTrue(log.writes.isEmpty)
-        XCTAssertGreaterThanOrEqual(log.closeCount, 1)
         XCTAssertTrue(reported.isEmpty, "\(reported)")
     }
 
@@ -441,30 +570,105 @@ final class DevTests: XCTestCase {
         let announced = OnceFlag()
         let waiting = Gate()
         let release = Gate()
+        let finished = Gate()
+        let closes = Mutex(0)
         let log = ChannelLog()
         let channel = TestChannel(
             log: log,
             read: { max in
                 if let chunk = first.next(max: max) { return chunk }
-                if announced.first() { await waiting.fire() }
-                await release.wait()
+                if announced.first() {
+                    waiting.fire()
+                    await release.wait()
+                }
                 return second.next(max: max)
+            },
+            close: {
+                let count = closes.withLock { value -> Int in
+                    value += 1
+                    return value
+                }
+                if count == 2 { finished.fire() }
             }
         )
         var shown = 0
         var reported: [String] = []
-        let core = self.core(
+        var core: DevCore? = self.core(
             channel: channel,
             show: { _ in shown += 1 },
             report: { reported.append($0) }
         )
-        await waiting.wait()
-        core.stop()
-        await release.fire()
-        try await Task.sleep(for: .milliseconds(30))
+        let reached = await waited(on: waiting)
+        XCTAssertTrue(reached)
+        core = nil
+        XCTAssertNil(core)
+        release.fire()
+        let done = await waited(on: finished)
+        XCTAssertTrue(done)
         XCTAssertEqual(shown, 0)
         XCTAssertTrue(reported.isEmpty, "\(reported)")
+    }
+
+    func testDroppingDevCoreClosesItsChannel() async throws {
+        let announced = Gate()
+        let release = Gate()
+        let log = ChannelLog()
+        let channel = TestChannel(
+            log: log,
+            read: { _ in
+                announced.fire()
+                await release.wait()
+                return nil
+            }
+        )
+        var reported: [String] = []
+        var core: DevCore? = self.core(
+            channel: channel,
+            show: { _ in },
+            report: { reported.append($0) }
+        )
+        await announced.wait()
+        core = nil
+        XCTAssertNil(core)
         XCTAssertGreaterThanOrEqual(log.closeCount, 1)
+        XCTAssertTrue(reported.isEmpty, "\(reported)")
+        release.fire()
+    }
+
+    func testDevBatchAfterTheAnswerWaitStillArrives() async throws {
+        let accept = try DevWire.frame(Data([0]))
+        let batch = try DevWire.frame(Data([1, 1, 0]))
+        let first = Buffer(accept)
+        let second = Buffer(batch)
+        let announced = OnceFlag()
+        let waiting = Gate()
+        let release = Gate()
+        let shown = Gate()
+        let log = ChannelLog()
+        let channel = TestChannel(
+            log: log,
+            read: { max in
+                if let chunk = first.next(max: max) { return chunk }
+                if announced.first() {
+                    waiting.fire()
+                    await release.wait()
+                }
+                return second.next(max: max)
+            }
+        )
+        var reported: [String] = []
+        let core = self.core(
+            channel: channel,
+            show: { _ in shown.fire() },
+            report: { reported.append($0) }
+        )
+        let accepted = await waited(on: waiting)
+        XCTAssertTrue(accepted)
+        release.fire()
+        let displayed = await waited(on: shown)
+        XCTAssertTrue(displayed)
+        XCTAssertTrue(reported.isEmpty, "\(reported)")
+        _ = core
     }
 
     func testDevCleanEndLogsTheSentenceAndClosesTheSocket() async throws {
@@ -475,18 +679,20 @@ final class DevTests: XCTestCase {
         let buffer = Buffer(wire)
         let log = ChannelLog()
         let channel = TestChannel(log: log, read: { max in buffer.next(max: max) })
+        let told = Gate()
         var shown = 0
         var reported: [String] = []
         let core = self.core(
             channel: channel,
             show: { _ in shown += 1 },
-            report: { reported.append($0) }
+            report: { reported.append($0); told.fire() }
         )
-        try await waitUntil { !reported.isEmpty }
+        let arrived = await waited(on: told)
+        XCTAssertTrue(arrived)
         XCTAssertEqual(shown, 1)
         XCTAssertTrue(reported[0].contains("tool stopped"), "\(reported)")
         XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-        core.stop()
+        _ = core
     }
 
     func testDevRefusalLogsTheSentenceAndClosesTheSocket() async throws {
@@ -494,18 +700,20 @@ final class DevTests: XCTestCase {
         let buffer = Buffer(vectors["refuse"]!)
         let log = ChannelLog()
         let channel = TestChannel(log: log, read: { max in buffer.next(max: max) })
+        let told = Gate()
         var shown = 0
         var reported: [String] = []
         let core = self.core(
             channel: channel,
             show: { _ in shown += 1 },
-            report: { reported.append($0) }
+            report: { reported.append($0); told.fire() }
         )
-        try await waitUntil { !reported.isEmpty }
+        let arrived = await waited(on: told)
+        XCTAssertTrue(arrived)
         XCTAssertEqual(reported, ["ferrux dev: refused"])
         XCTAssertEqual(shown, 0)
         XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-        core.stop()
+        _ = core
     }
 
     func testDevSilentAnswerTimesOutAndClosesTheSocket() async throws {
@@ -518,48 +726,23 @@ final class DevTests: XCTestCase {
                 return nil
             }
         )
+        let told = Gate()
         var reported: [String] = []
-        let start = ContinuousClock.now
         let core = self.core(
             channel: channel,
             answerWait: .milliseconds(100),
             show: { _ in },
-            report: { reported.append($0) }
+            report: { reported.append($0); told.fire() }
         )
-        try await waitUntil { !reported.isEmpty }
-        let elapsed = start.duration(to: .now)
-        XCTAssertLessThan(elapsed, .seconds(2))
+        let arrived = await waited(on: told)
+        XCTAssertTrue(arrived)
         XCTAssertTrue(reported[0].contains("did not answer"), "\(reported)")
         XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-        core.stop()
+        _ = core
     }
 
     func testDevEveryFailureClosesTheSocket() async throws {
         let vectors = try devVectors()
-
-        // Refusal.
-        do {
-            let buffer = Buffer(vectors["refuse"]!)
-            let log = ChannelLog()
-            let channel = TestChannel(log: log, read: { max in buffer.next(max: max) })
-            var reported: [String] = []
-            let core = self.core(channel: channel, show: { _ in }, report: { reported.append($0) })
-            try await waitUntil { !reported.isEmpty }
-            XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-            core.stop()
-        }
-
-        // The end of the stream after the answer.
-        do {
-            let buffer = Buffer(vectors["accept"]!)
-            let log = ChannelLog()
-            let channel = TestChannel(log: log, read: { max in buffer.next(max: max) })
-            var reported: [String] = []
-            let core = self.core(channel: channel, show: { _ in }, report: { reported.append($0) })
-            try await waitUntil { !reported.isEmpty }
-            XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-            core.stop()
-        }
 
         // A frame length over the limit.
         do {
@@ -568,12 +751,18 @@ final class DevTests: XCTestCase {
             let buffer = Buffer(wire)
             let log = ChannelLog()
             let channel = TestChannel(log: log, read: { max in buffer.next(max: max) })
+            let told = Gate()
             var reported: [String] = []
-            let core = self.core(channel: channel, show: { _ in }, report: { reported.append($0) })
-            try await waitUntil { !reported.isEmpty }
-            XCTAssertTrue(reported[0].contains("over the limit") || reported[0].contains("limit is"), "\(reported)")
+            let core = self.core(
+                channel: channel,
+                show: { _ in },
+                report: { reported.append($0); told.fire() }
+            )
+            let arrived = await waited(on: told)
+            XCTAssertTrue(arrived)
+            XCTAssertTrue(reported[0].contains("limit is"), "\(reported)")
             XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-            core.stop()
+            _ = core
         }
 
         // A batch that cannot be read.
@@ -583,12 +772,18 @@ final class DevTests: XCTestCase {
             let buffer = Buffer(wire)
             let log = ChannelLog()
             let channel = TestChannel(log: log, read: { max in buffer.next(max: max) })
+            let told = Gate()
             var reported: [String] = []
-            let core = self.core(channel: channel, show: { _ in }, report: { reported.append($0) })
-            try await waitUntil { !reported.isEmpty }
+            let core = self.core(
+                channel: channel,
+                show: { _ in },
+                report: { reported.append($0); told.fire() }
+            )
+            let arrived = await waited(on: told)
+            XCTAssertTrue(arrived)
             XCTAssertTrue(reported[0].contains("batch that cannot be read"), "\(reported)")
             XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-            core.stop()
+            _ = core
         }
 
         // A write of an event fails.
@@ -598,14 +793,18 @@ final class DevTests: XCTestCase {
             let waiting = Gate()
             let release = Gate()
             let announced = OnceFlag()
+            let failed = Gate()
+            let told = Gate()
             let log = ChannelLog()
             let writes = Mutex(0)
             let channel = TestChannel(
                 log: log,
                 read: { max in
                     if let chunk = first.next(max: max) { return chunk }
-                    if announced.first() { await waiting.fire() }
-                    await release.wait()
+                    if announced.first() {
+                        waiting.fire()
+                        await release.wait()
+                    }
                     return nil
                 },
                 write: { _ in
@@ -613,44 +812,125 @@ final class DevTests: XCTestCase {
                         value += 1
                         return value
                     }
-                    if count > 1 { throw DevFailure("ferrux dev: send failed") }
+                    if count > 1 {
+                        failed.fire()
+                        throw DevFailure("ferrux dev: send failed")
+                    }
                 }
             )
             var reported: [String] = []
-            let core = self.core(channel: channel, show: { _ in }, report: { reported.append($0) })
-            await waiting.wait()
+            let core = self.core(
+                channel: channel,
+                show: { _ in },
+                report: { reported.append($0); told.fire() }
+            )
+            let accepted = await waited(on: waiting)
+            XCTAssertTrue(accepted)
             core.send(.activated(1))
-            try await waitUntil { !reported.isEmpty }
+            let tried = await waited(on: failed)
+            XCTAssertTrue(tried)
+            release.fire()
+            let arrived = await waited(on: told)
+            XCTAssertTrue(arrived)
             XCTAssertTrue(reported[0].contains("send failed"), "\(reported)")
             XCTAssertGreaterThanOrEqual(log.closeCount, 1)
-            core.stop()
-            await release.fire()
+            _ = core
         }
     }
 
-        func testDevThousandEventsLeaveInOrderOverARealSocket() async throws {
-        let tcp = NWProtocolTCP.Options()
-        tcp.noDelay = true
-        let listener = try NWListener(using: NWParameters(tls: nil, tcp: tcp), on: .any)
-        let connections = AsyncStream<NWConnection> { continuation in
-            listener.newConnectionHandler = { connection in
-                continuation.yield(connection)
+    func testDevSocketRefusesAClosedPort() async throws {
+        let port = try closedPort()
+        do {
+            _ = try await DevSocket.connect(port: port, timeout: .seconds(1))
+            XCTFail("connected to port \(port)")
+        } catch let failure as DevFailure {
+            XCTAssertTrue(
+                failure.sentence.contains("cannot reach the tool on 127.0.0.1:\(port)"),
+                failure.sentence
+            )
+        } catch {
+            XCTFail("\(error)")
+        }
+    }
+
+    func testDevCleanEndOnTheRealSocketIsNil() async throws {
+        let (listener, connections, port) = try await openListener()
+        defer { listener.cancel() }
+        let secret = Array(repeating: UInt8(0), count: 32)
+        let expectedHello = DevWire.hello(secret: secret, version: wireVersion, contracts: [])
+        let server = Task.detached { () throws -> Void in
+            var iterator = connections.makeAsyncIterator()
+            guard let connection = await iterator.next() else {
+                throw DevFailure("no connection")
             }
-        }
-        let states = AsyncStream<NWListener.State> { continuation in
-            listener.stateUpdateHandler = { state in continuation.yield(state) }
-            listener.start(queue: DispatchQueue(label: "test.ferrux.dev.listener"))
-        }
-        var port: UInt16?
-        for await state in states {
-            if case .ready = state {
-                port = listener.port?.rawValue
-                break
+            defer { connection.cancel() }
+            try await startAccepted(connection)
+            let socket = DevSocket(connection: connection)
+            let line = DevLine(channel: socket)
+            var hello = Data()
+            while hello.count < expectedHello.count {
+                guard let chunk = try await socket.read(max: expectedHello.count - hello.count) else {
+                    throw DevFailure("the hello ended early")
+                }
+                hello.append(chunk)
             }
-            if case .failed = state { break }
+            guard hello == expectedHello else { throw DevFailure("the hello differs") }
+            try await line.writeFrame(Data([0]))
         }
-        listener.stateUpdateHandler = nil
-        let chosenPort = try XCTUnwrap(port)
+        let socket = try await DevSocket.connect(port: port, timeout: .seconds(3))
+        let line = DevLine(channel: socket)
+        try await line.sendHello(secret: secret, version: wireVersion, contracts: [])
+        try await line.readAnswer()
+        let end = try await line.readFrame()
+        XCTAssertNil(end)
+        try await server.value
+    }
+
+    func testDevSocketCancellationIsNotAFailure() async throws {
+        let (listener, connections, port) = try await openListener()
+        defer { listener.cancel() }
+        let done = Gate()
+        let server = Task.detached { () -> Void in
+            var iterator = connections.makeAsyncIterator()
+            guard let connection = await iterator.next() else { return }
+            defer { connection.cancel() }
+            try? await startAccepted(connection)
+            await done.wait()
+        }
+        let socket = try await DevSocket.connect(port: port, timeout: .seconds(3))
+        defer { socket.close() }
+
+        let reading = Task { try await socket.read(max: 1) }
+        reading.cancel()
+        do {
+            _ = try await reading.value
+            XCTFail("the cancelled read succeeded")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("the cancelled read threw \(error)")
+        }
+
+        let started = Gate()
+        let writing = Task {
+            await started.wait()
+            try await socket.write(Data([1]))
+        }
+        writing.cancel()
+        started.fire()
+        do {
+            try await writing.value
+            XCTFail("the cancelled write succeeded")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("the cancelled write threw \(error)")
+        }
+
+        done.fire()
+        await server.value
+    }
+
+    func testDevThousandEventsLeaveInOrderOverARealSocket() async throws {
+        let (listener, connections, port) = try await openListener()
         defer { listener.cancel() }
 
         let secret = Array(0..<32).map { UInt8($0) }
@@ -689,7 +969,7 @@ final class DevTests: XCTestCase {
         var reported: [String] = []
         let core = DevCore(
             connect: {
-                let socket = try await DevSocket.connect(port: chosenPort, timeout: .seconds(3))
+                let socket = try await DevSocket.connect(port: port, timeout: .seconds(3))
                 return DevLine(channel: socket)
             },
             secret: secret,
@@ -718,7 +998,7 @@ final class DevTests: XCTestCase {
             XCTAssertEqual(frames[index], expected[index], "frame \(index)")
         }
         XCTAssertTrue(reported.isEmpty, "\(reported)")
-        core.stop()
+        _ = core
     }
 }
 #endif

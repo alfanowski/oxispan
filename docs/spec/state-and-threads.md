@@ -267,9 +267,12 @@ says so.
 
 **iOS.** The same wire and answer byte are in `platforms/ios/Sources/Ferrux/Dev.swift`, all inside
 `#if DEBUG`: `DevWire` speaks the hello and frames, `DevLine` reads a frame only after checking its
-length against the limit, and `DevCore` is the `CoreSink`. `openCore` in `Core.swift` is the one
-place that chooses between it and `Core`; the renderer knows nothing else. Network.framework is the
-transport: one send and one receive stream per connection stay ordered, and `NWConnection` is
+length against the limit, and `DevCore` is the `CoreSink`. It runs one structured task that reads
+and writes through an `AsyncStream` of events, and the task holds the sink only weakly, so dropping
+the sink closes the socket; cancelling is never reported as a failure. `openCore` in `Core.swift`
+is the one place that chooses between it and `Core`; the renderer knows nothing else, and only a
+debug build reads the environment. Network.framework is the transport: one send and one receive
+stream per connection stay ordered, and `NWConnection` is
 `Sendable`, so there is no lock or thread of its own and the main thread only waits in suspension.
 The answer has the same 10 s limit as Android for the same reason. `save()` returns null, and the
 scene's kept bytes are neither used nor overwritten with an empty activity: when a save is null,
@@ -293,12 +296,13 @@ calls against a fake `xcrun`, that answer each case. On Android, `DevLineTest` r
 over a real socket: the hello bytes, frames split one byte at a time, a length over the limit, a
 refusal, the end of the stream, and a thousand events leaving in order. `tools/reload-android` runs
 on the emulator in CI. On iOS, `DevTests` runs on this Mac without a window: the same vectors from
-`tools/dev/vectors/dev.txt`, frames one byte at a time, a length over the limit refused before
-allocating, a refusal, a clean end, a thousand events in order over a real socket, and the
-development sink's stop, failure, timeout, nil save and unreadable value cases.
-`tools/typecheck-ios` checks the package with and without `-DDEBUG`, and that the release module
-has no development types. No physical phone and no app on an iOS simulator have connected to the
-tool yet.
+`tools/dev/vectors/dev.txt`, frames one byte at a time and cut in the length or payload, a length
+over the limit refused before allocating, a refusal including an empty one, a clean end in memory
+and on a real socket, a refused port, a batch after the answer wait, cancellation, a thousand events
+in order over a real socket, and the development sink's drop, failure, timeout, nil save and
+unreadable value cases. `tools/typecheck-ios` checks the package with and without `-DDEBUG`, and
+that the release module has no development types. No physical phone and no app on an iOS simulator
+have connected to the tool yet.
 
 **Measured on this Mac, with the headless renderer.** Twenty title edits of a
 small test app, one after the other, at 1-minute load 2.5. The gap is from the

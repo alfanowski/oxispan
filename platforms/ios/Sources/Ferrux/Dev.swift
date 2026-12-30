@@ -27,7 +27,7 @@ enum DevConfig {
     static let answerWait: Duration = .milliseconds(10_000)
 
     static let unreadableExtra =
-        "ferrux dev: the start extra FERRUX_DEV cannot be read; run the tool again and start the app"
+        "ferrux dev: the environment variable FERRUX_DEV cannot be read; run the tool again and start the app"
     static let closedBeforeAnswer =
         "ferrux dev: the tool closed the connection before accepting it; run the tool again and start the app"
     static let unanswered =
@@ -186,7 +186,7 @@ final class DevSocket: DevChannel, Sendable {
 
     static func connect(port: UInt16, timeout: Duration) async throws -> DevSocket {
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
-            throw DevFailure("ferrux dev: cannot reach the tool on 127.0.0.1:\(port); run the tool again and start the app")
+            throw DevFailure(unreachable(port))
         }
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
@@ -197,20 +197,30 @@ final class DevSocket: DevChannel, Sendable {
             using: parameters
         )
         do {
-            try await ready(connection, timeout: timeout)
+            try await ready(connection, port: port, timeout: timeout)
+            try Task.checkCancellation()
             return DevSocket(connection: connection)
         } catch {
             connection.cancel()
-            if error is CancellationError { throw error }
-            if let failure = error as? DevFailure { throw failure }
-            throw DevFailure("ferrux dev: cannot reach the tool on 127.0.0.1:\(port); run the tool again and start the app")
+            throw error
         }
     }
 
-    private static func ready(_ connection: NWConnection, timeout: Duration) async throws {
+    private static func unreachable(_ port: UInt16, _ reason: String? = nil) -> String {
+        let why = reason.map { ": \($0)" } ?? ""
+        return "ferrux dev: cannot reach the tool on 127.0.0.1:\(port)\(why); run the tool again and start the app"
+    }
+
+    private static func ready(_ connection: NWConnection, port: UInt16, timeout: Duration) async throws {
         let states = AsyncStream<NWConnection.State> { continuation in
             connection.stateUpdateHandler = { state in
                 continuation.yield(state)
+                switch state {
+                case .ready, .waiting, .failed, .cancelled:
+                    continuation.finish()
+                default:
+                    break
+                }
             }
             connection.start(queue: DispatchQueue(label: "dev.ferrux.dev.socket"))
         }
@@ -220,25 +230,21 @@ final class DevSocket: DevChannel, Sendable {
                     for await state in states {
                         switch state {
                         case .ready:
-                            connection.stateUpdateHandler = nil
                             return
-                        case .waiting, .failed:
-                            throw DevFailure("ferrux dev: cannot reach the tool on 127.0.0.1; run the tool again and start the app")
+                        case .waiting(let error), .failed(let error):
+                            throw DevFailure(unreachable(port, "\(error)"))
                         case .cancelled:
                             throw CancellationError()
                         default:
                             continue
                         }
                     }
-                    throw DevFailure("ferrux dev: cannot reach the tool; run the tool again and start the app")
+                    try Task.checkCancellation()
+                    throw DevFailure(unreachable(port))
                 }
                 group.addTask {
-                    do {
-                        try await Task.sleep(for: timeout)
-                    } catch {
-                        return
-                    }
-                    throw DevFailure("ferrux dev: the tool did not answer in time; run the tool again and start the app")
+                    try await Task.sleep(for: timeout)
+                    throw DevFailure(unreachable(port, "the connect wait ended"))
                 }
                 do {
                     try await group.next()
@@ -254,29 +260,42 @@ final class DevSocket: DevChannel, Sendable {
         }
     }
 
+    /// Runs one operation and never lets a cancelled task report it as a failure or a result.
+    private func cancelled<T>(_ operation: () async throws -> T) async throws -> T {
+        try Task.checkCancellation()
+        do {
+            let value = try await operation()
+            if Task.isCancelled { throw CancellationError() }
+            return value
+        } catch {
+            if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            throw error
+        }
+    }
+
     func read(max: Int) async throws -> Data? {
         while true {
-            let outcome = try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ReadOutcome, Error>) in
-                    connection.receive(
-                        minimumIncompleteLength: 1,
-                        maximumLength: max
-                    ) { content, _, isComplete, error in
-                        if let error {
-                            continuation.resume(throwing: DevFailure(
-                                "ferrux dev: the connection failed: \(String(describing: error))"
-                            ))
-                        } else if let content, !content.isEmpty {
-                            continuation.resume(returning: .bytes(content))
-                        } else if isComplete {
-                            continuation.resume(returning: .end)
-                        } else {
-                            continuation.resume(returning: .again)
+            let outcome = try await cancelled {
+                try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ReadOutcome, Error>) in
+                        connection.receive(
+                            minimumIncompleteLength: 1,
+                            maximumLength: max
+                        ) { content, _, isComplete, error in
+                            if let error {
+                                continuation.resume(throwing: DevFailure("ferrux dev: the connection failed: \(String(describing: error))"))
+                            } else if let content, !content.isEmpty {
+                                continuation.resume(returning: .bytes(content))
+                            } else if isComplete {
+                                continuation.resume(returning: .end)
+                            } else {
+                                continuation.resume(returning: .again)
+                            }
                         }
                     }
+                } onCancel: {
+                    connection.cancel()
                 }
-            } onCancel: {
-                connection.cancel()
             }
             switch outcome {
             case .bytes(let data): return data
@@ -287,20 +306,20 @@ final class DevSocket: DevChannel, Sendable {
     }
 
     func write(_ data: Data) async throws {
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                connection.send(content: data, completion: .contentProcessed { error in
-                    if let error {
-                        continuation.resume(throwing: DevFailure(
-                            "ferrux dev: the connection failed while sending: \(String(describing: error))"
-                        ))
-                    } else {
-                        continuation.resume()
-                    }
-                })
+        try await cancelled {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    connection.send(content: data, completion: .contentProcessed { error in
+                        if let error {
+                            continuation.resume(throwing: DevFailure("ferrux dev: the connection failed while sending: \(String(describing: error))"))
+                        } else {
+                            continuation.resume()
+                        }
+                    })
+                }
+            } onCancel: {
+                connection.cancel()
             }
-        } onCancel: {
-            connection.cancel()
         }
     }
 
@@ -334,9 +353,8 @@ struct DevLine: Sendable {
             if bytes.count == 1 { return }
         case 1:
             let sentenceData = Data(bytes.dropFirst())
-            guard let sentence = String(data: sentenceData, encoding: .utf8) else {
-                throw DevFailure(DevConfig.badRefusal)
-            }
+            guard let sentence = String(data: sentenceData, encoding: .utf8) else { throw DevFailure(DevConfig.badRefusal) }
+            guard !sentence.isEmpty else { throw DevFailure(DevConfig.badAnswer) }
             throw DevFailure(sentence)
         default:
             break
@@ -377,11 +395,7 @@ struct DevLine: Sendable {
         var out = Data()
         out.reserveCapacity(count)
         while out.count < count {
-            guard let chunk = try await channel.read(max: count - out.count) else {
-                if out.isEmpty && cleanEnd { return nil }
-                throw DevFailure("ferrux dev: \(missing)")
-            }
-            if chunk.isEmpty {
+            guard let chunk = try await channel.read(max: count - out.count), !chunk.isEmpty else {
                 if out.isEmpty && cleanEnd { return nil }
                 throw DevFailure("ferrux dev: \(missing)")
             }
@@ -391,27 +405,15 @@ struct DevLine: Sendable {
     }
 }
 
-/// The development `CoreSink` on iOS: one socket, one life, batches on the main thread, events
-/// sent in order without the main thread waiting. A failure closes the socket and logs one
-/// sentence; nothing is retried and the screen stays as it is.
+/// The development `CoreSink` on iOS: one structured task reads and writes, events wait in an
+/// `AsyncStream`, and the task holds its owner weakly so dropping the sink closes the socket.
 @MainActor
 final class DevCore: CoreSink {
-    private enum Life { case open, ended, stopped }
-
-    private let connect: @Sendable () async throws -> DevLine
-    private let secret: [UInt8]
-    private let contracts: [DevContract]
-    private let answerWait: Duration
     private let show: @MainActor (Batch) -> Void
-    private let report: @MainActor (String) -> Void
-
-    private var life = Life.open
-    private var accepted = false
+    private let notify: @MainActor (String) -> Void
     private var line: DevLine?
-    private var outbox: [Data] = []
-    private var head = 0
+    private var outbox: AsyncStream<Data>.Continuation?
     private var runner: Task<Void, Never>?
-    private var sender: Task<Void, Never>?
 
     init(
         connect: @escaping @Sendable () async throws -> DevLine,
@@ -421,23 +423,24 @@ final class DevCore: CoreSink {
         show: @escaping @MainActor (Batch) -> Void,
         report: @escaping @MainActor (String) -> Void = DevLog.report
     ) {
-        self.connect = connect
-        self.secret = secret
-        self.contracts = contracts
-        self.answerWait = answerWait
         self.show = show
-        self.report = report
-        runner = Task { [weak self] in await self?.run() }
+        notify = report
+        let owner: @MainActor @Sendable () -> DevCore? = { [weak self] in self }
+        runner = Task.detached {
+            await DevCore.run(owner: owner, connect: connect, secret: secret, contracts: contracts, answerWait: answerWait)
+        }
     }
 
     isolated deinit {
-        stop()
+        runner?.cancel()
+        line?.close()
+        outbox?.finish()
     }
 
     /// Picks the development sink when `FERRUX_DEV` is present, or `nil` for the app's own core.
     static func open(
         drawings: [any Drawing.Type],
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        environment: [String: String],
         report: @escaping @MainActor (String) -> Void = DevLog.report,
         show: @escaping @MainActor (Batch) -> Void
     ) -> DevCore? {
@@ -470,80 +473,100 @@ final class DevCore: CoreSink {
     }
 
     func send(_ event: Event) {
-        guard life == .open, accepted, line != nil else { return }
+        guard let outbox else { return }
         do {
-            outbox.append(Data(try event.bytes))
+            outbox.yield(Data(try event.bytes))
         } catch {
             fatalError("Ferrux: the app sent an event that cannot be written: \(error)")
-        }
-        if sender == nil {
-            sender = Task { await self.drain() }
         }
     }
 
     /// In development the state lives in the tool, so there are no bytes to keep here.
     func save() -> Data? { nil }
 
-    func stop() {
-        guard life != .stopped else { return }
-        life = .stopped
-        accepted = false
-        closeLine()
-        runner?.cancel()
-        runner = nil
-        sender?.cancel()
-        sender = nil
-        outbox.removeAll()
-        head = 0
+    private func attach(_ line: DevLine) -> Bool { self.line = line; return true }
+    private func accept(_ outbox: AsyncStream<Data>.Continuation) -> Bool { self.outbox = outbox; return true }
+    private func done() { line = nil; outbox = nil }
+
+    private func display(_ batch: Batch) {
+        if outbox != nil { show(batch) }
     }
 
-    private func run() async {
+    private nonisolated static func run(
+        owner: @escaping @MainActor @Sendable () -> DevCore?,
+        connect: @escaping @Sendable () async throws -> DevLine,
+        secret: [UInt8],
+        contracts: [DevContract],
+        answerWait: Duration
+    ) async {
+        var failure: String?
         do {
             let connected = try await connect()
-            guard life == .open, !Task.isCancelled else {
-                connected.close()
-                return
-            }
-            line = connected
+            defer { connected.close() }
+            try Task.checkCancellation()
+            guard await owner()?.attach(connected) == true else { return }
             try await connected.sendHello(secret: secret, version: wireVersion, contracts: contracts)
-            guard life == .open, !Task.isCancelled else { return }
+            try Task.checkCancellation()
             try await readAnswer(from: connected, within: answerWait)
-            guard life == .open, !Task.isCancelled else { return }
-            accepted = true
-            while life == .open {
-                guard let bytes = try await connected.readFrame() else {
-                    throw DevFailure(DevConfig.toolStopped)
-                }
-                guard life == .open, !Task.isCancelled else { return }
-                let batch: Batch
-                do {
-                    batch = try await Task.detached { try DevWire.batch(from: bytes) }.value
-                } catch {
-                    throw DevFailure("ferrux dev: the tool sent a batch that cannot be read: \(error)")
-                }
-                guard life == .open, !Task.isCancelled else { return }
-                show(batch)
-            }
+            try Task.checkCancellation()
+            let (events, outbox) = AsyncStream.makeStream(of: Data.self)
+            defer { outbox.finish() }
+            guard await owner()?.accept(outbox) == true else { return }
+            try await exchange(connected, events: events, owner: owner)
         } catch is CancellationError {
-            closeLine()
         } catch {
-            let sentence = DevFailure.sentence(for: error)
-            closeLine()
-            finish(sentence)
+            if !Task.isCancelled {
+                failure = DevFailure.sentence(for: error)
+            }
+        }
+        await owner()?.done()
+        if let failure {
+            await owner()?.notify(failure)
         }
     }
 
-    private func readAnswer(from line: DevLine, within wait: Duration) async throws {
+    private nonisolated static func exchange(
+        _ connected: DevLine,
+        events: AsyncStream<Data>,
+        owner: @escaping @MainActor @Sendable () -> DevCore?
+    ) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                for await payload in events {
+                    try await connected.writeFrame(payload)
+                }
+            }
+            group.addTask {
+                while let bytes = try await connected.readFrame() {
+                    let batch: Batch
+                    do {
+                        batch = try DevWire.batch(from: bytes)
+                    } catch {
+                        throw DevFailure("ferrux dev: the tool sent a batch that cannot be read: \(error)")
+                    }
+                    try Task.checkCancellation()
+                    await owner()?.display(batch)
+                }
+                throw DevFailure(DevConfig.toolStopped)
+            }
+            do {
+                try await group.next()
+                group.cancelAll()
+            } catch {
+                group.cancelAll()
+                await owner()?.done()
+                throw error
+            }
+        }
+    }
+
+    private nonisolated static func readAnswer(from line: DevLine, within wait: Duration) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
                 try await line.readAnswer()
             }
             group.addTask {
-                do {
-                    try await Task.sleep(for: wait)
-                } catch {
-                    return
-                }
+                try await Task.sleep(for: wait)
                 throw DevFailure(DevConfig.unanswered)
             }
             do {
@@ -555,44 +578,6 @@ final class DevCore: CoreSink {
                 throw error
             }
         }
-    }
-
-    private func drain() async {
-        while life == .open, accepted, let line, head < outbox.count {
-            let next = outbox[head]
-            head += 1
-            if head == outbox.count {
-                outbox.removeAll(keepingCapacity: true)
-                head = 0
-            }
-            do {
-                try await line.writeFrame(next)
-            } catch {
-                sender = nil
-                let sentence = DevFailure.sentence(for: error)
-                closeLine()
-                finish(sentence)
-                return
-            }
-        }
-        sender = nil
-    }
-
-    private func closeLine() {
-        line?.close()
-        line = nil
-    }
-
-    private func finish(_ sentence: String) {
-        guard life == .open else { return }
-        life = .ended
-        accepted = false
-        closeLine()
-        sender?.cancel()
-        sender = nil
-        outbox.removeAll()
-        head = 0
-        report(sentence)
     }
 }
 #endif

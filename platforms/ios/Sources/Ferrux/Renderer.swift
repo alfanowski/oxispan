@@ -38,10 +38,6 @@ final class Renderer: Owner {
         }
     }
 
-    isolated deinit {
-        core?.stop()
-    }
-
     func node(_ id: NodeId) -> Node? { tree[id] }
 
     func apply(_ batch: Batch) { tree.apply(batch) }
