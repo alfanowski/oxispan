@@ -21,6 +21,9 @@
 
 <br>
 
+*Oxide* is what iron becomes when it meets the air. A *span* is the part of a bridge with nothing under
+it. The piers were already there, iOS and Android, each with its own ground. Oxispan is what holds between them.
+
 Bring a magnet near iron filings and nobody has to place them one by one. Oxispan works
 like that. You describe a page by its meaning, once, and each system arranges itself around
 it with its own components, its own motion, its own manners.
