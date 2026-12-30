@@ -137,7 +137,13 @@ impl Logs {
             );
             match self.rx.recv_timeout(remaining) {
                 Ok(line) => self.lines.push(line),
-                Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => {
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    panic!(
+                        "timed out waiting for a log line containing {needle:?}; recent lines:\n{}",
+                        self.tail()
+                    );
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
                     panic!(
                         "the tool closed its log before {needle:?}; recent lines:\n{}",
                         self.tail()

@@ -157,6 +157,9 @@ fn the_computer_side_reloads_a_running_app() {
         Duration::from_secs(10),
         |tree| has_page(tree, "After kill"),
     );
+    let field = screen.tree.find(Kind::Field, "Name").expect("Name");
+    assert_eq!(screen.tree.view(field).expect("the field").text(), "Half");
+    assert!(screen.tree.find(Kind::Sheet, "").is_some());
 
     screen
         .client

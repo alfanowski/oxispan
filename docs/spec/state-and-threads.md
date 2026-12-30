@@ -222,11 +222,11 @@ batch applied by the headless renderer:
 
 | 20 reloads, ms | Median | Worst |
 | --- | --- | --- |
-| Noticing the save (50 ms poll) | 33 | 54 |
-| Cargo (`cargo rustc`, cdylib, debug) | 215 | 223 |
-| New process, load, first batch | 209 | 274 |
+| Noticing the save (50 ms poll) | 40 | 54 |
+| Cargo (`cargo rustc`, cdylib, debug) | 214 | 220 |
+| New process, load, first batch | 202 | 279 |
 | Send, decode and apply | 0.4 | 0.6 |
-| **From save to applied** | **468** | **517** |
+| **From save to applied** | **463** | **513** |
 
 Nearly all of the third row is macOS checking a library it has not seen before;
 the prototype measured the same 185 ms for a first `dlopen` and 1 ms for a later
