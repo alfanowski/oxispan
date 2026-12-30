@@ -10,6 +10,7 @@ on:
       - examples/notes/Cargo.toml
       - examples/theatre/src/**
       - examples/theatre/Cargo.toml
+      - examples/theatre/ios/App/*View.swift # The Rust side reads them, whatever it is built for.
       - tools/bindings/**
       - tools/come-back-android
       - crates/**

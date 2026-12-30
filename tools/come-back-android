@@ -40,7 +40,7 @@ def shell(*words):
 
 def screen():
     """What the app shows, by what it says; `None` while that cannot be read, which is not an empty screen."""
-    run("shell", "rm", "-f", WINDOW)
+    shell("rm", "-f", WINDOW)  # Or an old screen could pass for this one.
     run("shell", "uiautomator", "dump", WINDOW)
     try:
         nodes = list(ElementTree.fromstring(run("exec-out", "cat", WINDOW).stdout).iter("node"))
