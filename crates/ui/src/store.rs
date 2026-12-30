@@ -533,9 +533,9 @@ mod tests {
 
     #[test]
     fn a_discarded_entry_leaves_the_returned_capacity_to_the_bytes_kept() {
-        let huge = "x".repeat(1024 * 1024);
+        let huge = vec![7_u8; 1024 * 1024];
         let bytes = saved_with(OverLimit::LeaveOut, || {
-            kept("a", String::new()).set(huge);
+            kept("a", Vec::<u8>::new()).set(huge);
             kept("b", String::new()).set("kept".into());
         });
         assert!(bytes.len() <= LIMIT);
@@ -546,7 +546,7 @@ mod tests {
             bytes.len()
         );
         restored(&bytes, || {
-            assert_eq!(kept("a", String::new()).get(), "");
+            assert_eq!(kept("a", Vec::<u8>::new()).get(), Vec::<u8>::new());
             assert_eq!(kept("b", String::new()).get(), "kept");
         });
     }
