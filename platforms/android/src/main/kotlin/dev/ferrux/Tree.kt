@@ -137,6 +137,11 @@ internal class Tree(val send: (Event) -> Unit, private val forgot: (Node) -> Uni
         check(nodes.put(op.id, Node(op.id, op.kind, op.props, typing)) == null) { "node ${op.id} was created twice" }
     }
 
+    /** Tells the core what is typed in every field, before a save. */
+    fun settle() {
+        nodes.values.sortedBy { it.id }.forEach { it.typing?.settle() }
+    }
+
     private fun node(id: NodeId): Node = checkNotNull(nodes[id]) { "there is no node ${id.toUInt()}" }
 
     /** Its links stay: what has been removed is still drawn while it leaves the screen. */
