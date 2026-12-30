@@ -208,6 +208,7 @@ impl Tool {
             .current_dir(&work.root)
             .env("CARGO_TARGET_DIR", &work.target)
             .env("CARGO_BUILD_JOBS", "2")
+            .env("CARGO_TERM_COLOR", "never") // The tests read what cargo says; CI asks for colours.
             .envs(env)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
