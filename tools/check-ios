@@ -10,6 +10,9 @@ phone=${1:?which simulator?}
 shift
 [ $# -gt 0 ] || set -- renderer notes theatre
 
+# One that is still starting can take longer to open an app than a test waits.
+udid=$(python3 -B tools/simulator.py "$phone")
+
 for part; do
     results=target/xcode/$part.xcresult
     core=
@@ -29,7 +32,7 @@ for part; do
     status=0
     (cd "$dir" && xcodebuild test \
         -scheme "$scheme" \
-        -destination "platform=iOS Simulator,name=$phone" \
+        -destination "platform=iOS Simulator,id=$udid" \
         -derivedDataPath "$root/target/xcode" \
         -resultBundlePath "$root/$results" \
         -parallel-testing-enabled NO \

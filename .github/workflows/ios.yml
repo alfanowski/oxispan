@@ -12,6 +12,7 @@ on:
       - tools/check-ios
       - tools/dev/**
       - tools/reload-ios
+      - tools/simulator.py
       - tools/typecheck-ios
       - crates/**
       - Cargo.toml

@@ -19,12 +19,14 @@ log, a screenshot and the app's log.
 
 import contextlib
 import os
-import re
 import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import simulator
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "examples/notes/src/pages.rs"
@@ -34,7 +36,6 @@ APP = "dev.oxispan.notes"
 TEST = "NotesUITests/ReloadTests/testASaveReloadsTheApp"
 READY = "ready"
 SECONDS = "reload-seconds"
-BOOT_TIME = 180
 BUILD_TIME = 600
 READY_TIME = 240
 TOOL_START = 180
@@ -51,43 +52,6 @@ def read(path):
 
 def tail(text, length=4000):
     return text[-length:]
-
-
-def parse_simulators(text):
-    """The available iOS simulators as (name, udid, state, version), ignoring other runtimes and pairs."""
-    devices = []
-    in_devices = False
-    in_ios = False
-    version = ()
-    for raw in text.splitlines():
-        line = raw.strip()
-        if line.startswith("==") and line.endswith("=="):
-            in_devices = line == "== Devices =="
-            in_ios = False
-            continue
-        if line.startswith("--") and line.endswith("--"):
-            in_ios = in_devices and line.startswith("-- iOS ")
-            version = tuple(int(part) for part in re.findall(r"\d+", line))
-            continue
-        if not in_ios or not line.endswith(")"):
-            continue
-        rest = line[:-1]
-        state_open = rest.rfind("(")
-        if state_open < 0:
-            continue
-        state = rest[state_open + 1 :].strip()
-        head = rest[:state_open].rstrip()
-        if not head.endswith(")"):
-            continue
-        head = head[:-1]
-        udid_open = head.rfind("(")
-        if udid_open < 0:
-            continue
-        name = head[:udid_open].strip()
-        udid = head[udid_open + 1 :].strip()
-        if name and udid:
-            devices.append((name, udid, state, version))
-    return devices
 
 
 def run_bounded(words, log_path, timeout, what):
@@ -190,29 +154,6 @@ def keep(directory, udid):
         text = f"the app's log could not be read: {error}\n"
         print(text, file=sys.stderr, end="")
     (directory / "app.log").write_text(text)
-
-
-def resolve_simulator(simulator, log_path):
-    output = run_bounded(
-        ["xcrun", "simctl", "list", "devices", "available"],
-        log_path,
-        COMMAND_TIME,
-        "step simulator: listing the available simulators",
-    )
-    matches = [device for device in parse_simulators(output) if device[1] == simulator or device[0] == simulator]
-    if not matches:
-        raise AssertionError(f"step simulator: {simulator!r} is not an available iOS simulator")
-    # The same phone is there once for each system installed: the booted one, or else the newest.
-    matches = [device for device in matches if device[2] == "Booted"] or matches
-    newest = max(device[3] for device in matches)
-    matches = [device for device in matches if device[3] == newest]
-    if len(matches) > 1:
-        names = ", ".join(f"{name} ({udid})" for name, udid, _, _ in matches)
-        raise AssertionError(
-            f"step simulator: {simulator!r} matches more than one iOS simulator; give its UDID: {names}"
-        )
-    _, udid, state, _ = matches[0]
-    return udid, state == "Booted"
 
 
 def shutdown(udid):
@@ -344,38 +285,24 @@ def wait_test(test, tool, test_log_path, tool_log_path):
     raise AssertionError(f"step UI test: waited {TEST_TIME} s for the test to finish")
 
 
-def main(simulator, directory):
+def main(name, directory):
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=True)
-    for name in (READY, SECONDS):
+    for left in (READY, SECONDS):
         with contextlib.suppress(FileNotFoundError):
-            (directory / name).unlink()
+            (directory / left).unlink()
     tool_log_path = directory / "tool.log"
     tool_log_path.write_text("")
     build_log_path = directory / "build.log"
     test_log_path = directory / "test.log"
-    boot_log_path = directory / "boot.log"
     original = SOURCE.read_text()
     udid = None
     booted = False
     test = None
     tool = None
     try:
-        udid, was_booted = resolve_simulator(simulator, build_log_path)
-        if not was_booted:
-            run_bounded(
-                ["xcrun", "simctl", "boot", udid],
-                boot_log_path,
-                BOOT_TIME,
-                f"step simulator: booting {simulator} ({udid})",
-            )
-            booted = True
-            run_bounded(
-                ["xcrun", "simctl", "bootstatus", udid, "-b"],
-                boot_log_path,
-                BOOT_TIME,
-                f"step simulator: waiting for {simulator} ({udid}) to finish booting",
-            )
+        udid, was_on = simulator.start(name)
+        booted = not was_on
         run_bounded(
             xcodebuild(udid, "build-for-testing"),
             build_log_path,
