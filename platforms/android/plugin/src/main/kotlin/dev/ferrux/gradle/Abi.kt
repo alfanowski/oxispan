@@ -3,7 +3,7 @@ package dev.ferrux.gradle
 import org.gradle.api.GradleException
 
 /** A kind of processor that the Rust side is built for: Android's name for it, and Rust's. */
-internal enum class Abi(val tag: String, val triple: String) {
+enum class Abi(val tag: String, val triple: String) {
     Arm64("arm64-v8a", "aarch64-linux-android"),
     X86("x86_64", "x86_64-linux-android");
 

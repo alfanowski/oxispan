@@ -66,7 +66,7 @@ abstract class CargoBuild : Cargo() {
     abstract val library: Property<String>
 
     @get:Input
-    internal abstract val abi: Property<Abi>
+    abstract val abi: Property<Abi>
 
     @get:Internal
     abstract val ndk: DirectoryProperty
