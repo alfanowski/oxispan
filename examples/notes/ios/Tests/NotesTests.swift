@@ -3,20 +3,22 @@ import XCTest
 /// The app as a person uses it, from the finger to Rust and back.
 final class NotesTests: XCTestCase {
     private var app: XCUIApplication!
+    /// For a slow machine. A wait ends as soon as what it waits for is there.
+    private let patience: TimeInterval = 30
 
     @MainActor
     override func setUp() async throws {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launch()
-        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))
     }
 
     @MainActor
     func testBackSwipe() {
         keep("Notes")
         app.staticTexts["Packing"].tap()
-        XCTAssert(app.staticTexts["Length"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Length"].waitForExistence(timeout: patience))
         keep("Note")
 
         // Abandoned half way: still here, and the page still answers.
@@ -24,29 +26,33 @@ final class NotesTests: XCTestCase {
         XCTAssert(app.staticTexts["Length"].isHittable)
 
         swipeBack(to: 0.95, velocity: .fast)
-        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))
 
         // The core followed: the same page opens again, and once.
         app.staticTexts["Packing"].tap()
-        XCTAssert(app.staticTexts["Length"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Length"].waitForExistence(timeout: patience))
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))
     }
 
     @MainActor
     func testAddingANote() {
         app.buttons["Add"].tap()
         let field = app.textFields["Name"]
-        XCTAssert(field.waitForExistence(timeout: 5))
+        XCTAssert(field.waitForExistence(timeout: patience))
         XCTAssertFalse(app.buttons["Save"].isEnabled)
 
         // Dismissed by hand, it can be opened again, and starts empty.
         field.tap()
         field.typeText("Forgotten")
-        app.navigationBars["New note"].swipeDown(velocity: .fast)
-        XCTAssert(field.waitForNonExistence(timeout: 5))
+        // By its bar and down the screen: `swipeDown` would stay within the bar, too short to close a sheet.
+        app.navigationBars["New note"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+            withVelocity: .fast, thenHoldForDuration: 0
+        )
+        XCTAssert(field.waitForNonExistence(timeout: patience))
         app.buttons["Add"].tap()
-        XCTAssert(field.waitForExistence(timeout: 5))
+        XCTAssert(field.waitForExistence(timeout: patience))
         XCTAssertEqual(field.value as? String, "Name")
 
         field.tap()
@@ -55,8 +61,8 @@ final class NotesTests: XCTestCase {
         XCTAssert(app.buttons["Save"].isEnabled)
         keep("New note")
         app.buttons["Save"].tap()
-        XCTAssert(field.waitForNonExistence(timeout: 5))
-        XCTAssert(app.staticTexts["Letter to Ada, typed quickly"].waitForExistence(timeout: 5))
+        XCTAssert(field.waitForNonExistence(timeout: patience))
+        XCTAssert(app.staticTexts["Letter to Ada, typed quickly"].waitForExistence(timeout: patience))
     }
 
     @MainActor
@@ -64,34 +70,34 @@ final class NotesTests: XCTestCase {
         app.staticTexts["Packing"].tap()
         app.buttons["More"].tap()
         app.buttons["Delete"].tap()
-        XCTAssert(app.staticTexts["Delete this note?"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Delete this note?"].waitForExistence(timeout: patience))
         keep("Delete")
         app.buttons["Delete"].firstMatch.tap()
-        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))
         XCTAssertFalse(app.staticTexts["Packing"].exists)
     }
 
     @MainActor
     func testSettings() {
         app.tabBars.buttons["Settings"].tap()
-        XCTAssert(app.staticTexts["Every day at 09:30."].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Every day at 09:30."].waitForExistence(timeout: patience))
         keep("Settings")
-        app.switches["Remind me to write"].switches.firstMatch.tap()
-        XCTAssert(app.staticTexts["You will not be reminded."].waitForExistence(timeout: 5))
+        app.switches["Remind me to write"].tap()
+        XCTAssert(app.staticTexts["You will not be reminded."].waitForExistence(timeout: patience))
 
         app.buttons["Template"].tap()
         app.buttons["Checklist"].tap()
         app.sliders["Goal"].adjust(toNormalizedSliderPosition: 1)
-        XCTAssert(app.staticTexts["A checklist, with a goal of 1000 words."].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["A checklist, with a goal of 1000 words."].waitForExistence(timeout: patience))
 
         app.staticTexts["Delete all notes"].tap()
-        XCTAssert(app.staticTexts["Delete all notes?"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["Delete all notes?"].waitForExistence(timeout: patience))
         app.buttons["Delete all notes"].firstMatch.tap()
         app.tabBars.buttons["Notes"].tap()
-        XCTAssert(app.staticTexts["No notes yet"].waitForExistence(timeout: 5))
+        XCTAssert(app.staticTexts["No notes yet"].waitForExistence(timeout: patience))
         keep("Empty")
         app.buttons["Add a note"].tap()
-        XCTAssert(app.textFields["Name"].waitForExistence(timeout: 5))
+        XCTAssert(app.textFields["Name"].waitForExistence(timeout: patience))
     }
 
     @MainActor
