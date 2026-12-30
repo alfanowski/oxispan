@@ -614,7 +614,7 @@ class WebNavigationRuleTest {
         assertFalse(before.isLoadingAddress)
         before.back()
         // Protocol: "What it reached is forgotten when it is left before it commits, or when its view goes away."
-        assertEquals(WebDecision.OpenInBrowser, follow(before, "https://hop.example/"))
+        assertEquals(WebDecision.Cancel, before.started(page("https://hop.example/")))
 
         val after = WebNavigation("example.com", emptyList())
         open(after, "https://example.com/")
@@ -623,7 +623,7 @@ class WebNavigationRuleTest {
         assertTrue(after.failed(page("https://hop.example/")))
         assertFalse(after.isLoadingAddress)
         after.back()
-        assertEquals(WebDecision.Allow, follow(after, "https://hop.example/"))
+        assertEquals(WebDecision.Allow, after.started(page("https://hop.example/")))
     }
 
     @Test
@@ -1193,6 +1193,34 @@ class WebNavigationRuleTest {
         nav.back()
         assertEquals(WebDecision.Allow, nav.started(page("https://example.com/a")))
         assertEquals(WebFinish("https://example.com/a"), nav.finished(page("https://example.com/a")))
+    }
+
+    @Test
+    fun goingBackToAPageOutsideKeepsTheStandInAndItsRetry() {
+        val nav = WebNavigation("example.com", listOf("old.example"))
+        shown(nav, "https://old.example/a")
+        shown(nav, "https://example.com/b")
+        nav.setHosts(emptyList())
+        assertEquals(WebDecision.Allow, follow(nav, "https://example.com/c"))
+        assertTrue(nav.failed(page("https://example.com/c")))
+        nav.back()
+        assertEquals(WebDecision.Cancel, follow(nav, "https://example.com/d"))
+        assertEquals(WebDecision.Cancel, nav.started(page("https://old.example/a")))
+        assertEquals(WebDecision.Cancel, nav.started(page("https://example.com/d")))
+        assertEquals(WebEffect.Load("https://example.com/c"), nav.retry())
+    }
+
+    @Test
+    fun goingBackCountsOnlyForTheStandInItWasAskedFrom() {
+        val nav = WebNavigation("example.com", emptyList())
+        shown(nav, "https://example.com/a")
+        nav.back()
+        nav.lost()
+        assertEquals(WebDecision.Cancel, nav.started(page("https://example.com/a")))
+        nav.back()
+        nav.retry()
+        nav.lost()
+        assertEquals(WebDecision.Cancel, nav.started(page("https://example.com/a")))
     }
 
     @Test

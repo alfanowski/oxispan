@@ -14,6 +14,7 @@ class WebAddressTest {
     fun anEscapeIsPartOfTheAddress() {
         assertFalse(same("https://example.com/a%2Fb", "https://example.com/a/b"))
         assertFalse(same("https://example.com/?q=a%26b", "https://example.com/?q=a&b"))
+        assertFalse(same("https://example.com/?q={a}", "https://example.com/?q=%7Ba%7D"))
         assertTrue(same("https://example.com/a%2Fb?q=a%26b", "https://example.com/a%2Fb?q=a%26b"))
     }
 

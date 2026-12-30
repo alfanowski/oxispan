@@ -429,10 +429,10 @@ internal fun pageOf(uri: Uri): WebPage = WebPage(
     uri.scheme,
     uri.host,
     uri.port,
-    escaped(uri.encodedPath).orEmpty(),
-    escaped(uri.encodedQuery)?.replace("'", "%27"),
+    Uri.encode(uri.encodedPath.orEmpty(), PLAIN),
+    Uri.encode(uri.encodedQuery, "$PLAIN{}\\^`")?.replace("'", "%27"),
     uri.toString(),
 )
 
-/** Leaves alone the escapes already there and the characters that separate; nothing to escape, no copy. */
-private fun escaped(part: String?): String? = Uri.encode(part, "%/?:@&=+$,;[]")
+/** What the WebView leaves as it is, everywhere: the escapes already there and the characters that separate. */
+private const val PLAIN = "%/?:@&=+$,;[]|"

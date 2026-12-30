@@ -153,6 +153,9 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     /** The stand-in is on the screen: the page under it may be alive, but it goes nowhere. */
     private var stopped = false
 
+    /** The user asked to go back from under the stand-in: the next start may take it away. */
+    private var leaving = false
+
     val isLoadingAddress: Boolean get() = pending?.let { it.own && it.redirects } ?: false
 
     /** The last readable page that finished showing. */
@@ -169,6 +172,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         retryTarget = null
         reported = null
         stopped = false
+        leaving = false
         val valid = page?.takeIf { WebNavigation.isWebAddress(it.scheme, it.host) }
         address = valid
         rule.setAddress(valid?.host)
@@ -184,9 +188,9 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
         return issue(Load(own, Source.Own))
     }
 
-    /** The user goes back in the page's history, also from under the stand-in. */
+    /** The user goes back in the page's history: the stand-in goes only for a page the rule lets in. */
     fun back() {
-        stopped = false
+        leaving = stopped
     }
 
     /**
@@ -210,6 +214,7 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
             return WebEffect.None
         }
         stopped = false
+        leaving = false
         if (paused) {
             held = chosen
             return WebEffect.Held
@@ -289,7 +294,12 @@ internal class WebNavigation(addressHost: String?, hosts: List<String>) {
     /** `onPageStarted`: the WebView starts a main-frame navigation. */
     fun started(page: WebPage): WebDecision {
         if (paused || detached) return WebDecision.Allow
-        if (stopped) return WebDecision.Cancel
+        if (stopped) {
+            val back = leaving && rule.decide(page.scheme, page.host, WebFrame.Main, isLink = false) == WebDecision.Allow
+            leaving = false
+            if (!back) return WebDecision.Cancel
+            stopped = false
+        }
         val current = pending
         if (current != null && current.redirects && !current.started && current.page.same(page)) {
             current.started = true
