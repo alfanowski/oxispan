@@ -150,13 +150,13 @@ fn tabs_open_from_either_side() {
             unreachable!("nothing is pushed")
         })
     };
-    let mut device = Device::launch(
-        &tabs(&open).tab("Home", Symbol::Home, place("Welcome")).tab(
+    let mut device = Device::launch(|| {
+        tabs(&open).tab("Home", Symbol::Home, place("Welcome")).tab(
             "Search",
             Symbol::Search,
             place("Find"),
-        ),
-    );
+        )
+    });
     device.find(Kind::Stack, "Search");
     let id = device.find(Kind::Tabs, "");
 

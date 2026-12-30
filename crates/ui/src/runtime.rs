@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::thread;
+use std::thread::{self, ThreadId};
 
 use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
@@ -19,6 +19,8 @@ enum Message {
     Done(u64, Box<dyn Any + Send>),
     /// The work with this number panicked, so there is no result.
     Lost(u64),
+    /// Asks the core thread for the bytes of the kept values.
+    Save(Sender<Option<Vec<u8>>>),
     /// Nobody holds the runtime any more.
     Stop,
 }
@@ -44,12 +46,15 @@ thread_local! {
 #[derive(Clone)]
 pub struct Runtime(Arc<Handle>);
 
-struct Handle(Sender<Message>);
+struct Handle {
+    outbox: Sender<Message>,
+    core: ThreadId,
+}
 
 impl Drop for Handle {
     fn drop(&mut self) {
         // Fails only if the core thread is gone already.
-        let _ = self.0.send(Message::Stop);
+        let _ = self.outbox.send(Message::Stop);
     }
 }
 
@@ -70,11 +75,32 @@ impl Runtime {
         launch: impl FnOnce() -> App + Send + 'static,
         show: impl Fn(Batch) + Send + 'static,
     ) -> Self {
+        Self::start_with(None, launch, show)
+    }
+
+    /// Starts the core thread from saved bytes, before `launch` builds the
+    /// application, so every [`kept`](crate::kept()) it asks for is restored.
+    pub fn start_from(
+        bytes: impl Into<Vec<u8>>,
+        launch: impl FnOnce() -> App + Send + 'static,
+        show: impl Fn(Batch) + Send + 'static,
+    ) -> Self {
+        Self::start_with(Some(bytes.into()), launch, show)
+    }
+
+    fn start_with(
+        bytes: Option<Vec<u8>>,
+        launch: impl FnOnce() -> App + Send + 'static,
+        show: impl Fn(Batch) + Send + 'static,
+    ) -> Self {
         let (outbox, inbox) = channel();
         let results = outbox.clone();
-        thread::Builder::new()
+        let spawned = thread::Builder::new()
             .name("ferrux".into())
             .spawn(move || {
+                if let Some(bytes) = bytes {
+                    crate::store::restore_next(bytes);
+                }
                 LOCAL.set(Some(Local {
                     outbox: results,
                     next: 0,
@@ -83,19 +109,42 @@ impl Runtime {
                 run(launch, &inbox, show);
             })
             .expect("the system can start a thread");
-        Self(Arc::new(Handle(outbox)))
+        let core = spawned.thread().id();
+        Self(Arc::new(Handle { outbox, core }))
     }
 
     /// Hands over something the user did, and returns at once.
     pub fn dispatch(&self, event: Event) {
         // Fails only if the core thread is gone: the answer's files, if any,
         // have nobody to reach and are deleted here.
-        if let Err(error) = self.0.0.send(Message::Event(event)) {
+        if let Err(error) = self.0.outbox.send(Message::Event(event)) {
             match error.0 {
                 Message::Event(event) => crate::ask::discard_event(&event),
-                Message::Done(..) | Message::Lost(_) | Message::Stop => {}
+                Message::Done(..) | Message::Lost(_) | Message::Stop | Message::Save(_) => {}
             }
         }
+    }
+
+    /// What [`App::save`] returns, or `None` when the core thread is gone.
+    ///
+    /// Ask from outside: the request goes through the queue. A save ends the
+    /// turn it meets: what came before is settled and shown, then the snapshot
+    /// is taken, then the queue goes on.
+    ///
+    /// # Panics
+    ///
+    /// When called on this runtime's own core thread — inside `show` or the
+    /// continuation of [`spawn`]. Ask from another thread.
+    pub fn save(&self) -> Option<Vec<u8>> {
+        if thread::current().id() == self.0.core {
+            std::panic::panic_any(
+                "Runtime::save was called on its own core thread; ask for it from another thread"
+                    .to_owned(),
+            );
+        }
+        let (answer, bytes) = channel();
+        self.0.outbox.send(Message::Save(answer)).ok()?;
+        bytes.recv().ok().flatten()
     }
 }
 
@@ -122,7 +171,8 @@ fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Ba
         }
         let Ok(first) = inbox.recv() else { return };
         // What has piled up meanwhile belongs to the same turn.
-        for message in std::iter::once(first).chain(inbox.try_iter()) {
+        let mut queued = Some(first);
+        while let Some(message) = queued.take().or_else(|| inbox.try_iter().next()) {
             match message {
                 Message::Stop => return,
                 Message::Event(event) => app.dispatch(&event),
@@ -134,6 +184,13 @@ fn run(launch: impl FnOnce() -> App, inbox: &Receiver<Message>, show: impl Fn(Ba
                     }
                 }
                 Message::Lost(number) => drop(take_waiting(number)),
+                Message::Save(answer) => {
+                    // Save ends the turn: what came before is shown, then taken.
+                    if let Some(batch) = app.turn() {
+                        show(batch);
+                    }
+                    let _ = answer.send(Some(app.save()));
+                }
             }
         }
     }
@@ -203,4 +260,88 @@ pub fn spawn<T: Send + 'static>(
             },
         )
         .expect("the system can start a thread");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use ferrux_protocol::Kind;
+
+    use super::*;
+    use crate::{Signal, action, kept, page, stack};
+
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    fn saved_app() -> App {
+        App::launch(|| {
+            let a = kept("save-a", 0_u32);
+            let b = kept("save-b", 0_u32);
+            let title = {
+                let (a, b) = (a.clone(), b.clone());
+                move || format!("{}:{}", a.get(), b.get())
+            };
+            let bump_a = {
+                let a = a.clone();
+                move || a.update(|value| *value += 1)
+            };
+            let bump_b = {
+                let b = b.clone();
+                move || b.update(|value| *value += 1)
+            };
+            let body = page(title)
+                .action(action("A", bump_a))
+                .action(action("B", bump_b));
+            stack(body, &Signal::new(Vec::<()>::new()), |()| page(""))
+        })
+    }
+
+    #[test]
+    fn a_save_ends_the_turn_before_the_next_event() {
+        let (outbox, inbox) = channel();
+        let (shown_tx, shown) = channel();
+        // The first turn stays on the screen until all three messages wait.
+        let (release, queued) = channel::<()>();
+        let worker = thread::spawn(move || {
+            run(saved_app, &inbox, move |batch| {
+                kept("save-shown", 0_u32).update(|turns| *turns += 1);
+                let _ = shown_tx.send(batch);
+                let _ = queued.recv();
+            });
+        });
+        let initial = shown.recv_timeout(PATIENCE).expect("the first turn");
+        let mut screen = ferrux_headless::Headless::new();
+        screen.apply(&initial).expect("a valid batch");
+        let a = screen.find(Kind::Action, "A").expect("A");
+        let b = screen.find(Kind::Action, "B").expect("B");
+        outbox
+            .send(Message::Event(Event::Activated { id: a }))
+            .expect("the queue");
+        let (answer, saved) = channel();
+        outbox.send(Message::Save(answer)).expect("the queue");
+        outbox
+            .send(Message::Event(Event::Activated { id: b }))
+            .expect("the queue");
+        drop(release);
+        let after_a = shown.recv_timeout(PATIENCE).expect("A's turn");
+        screen.apply(&after_a).expect("a valid batch");
+        assert!(screen.find(Kind::Page, "1:0").is_some());
+        let bytes = saved
+            .recv_timeout(PATIENCE)
+            .expect("the save answered")
+            .expect("the app is alive");
+        let after_b = shown.recv_timeout(PATIENCE).expect("B's turn");
+        screen.apply(&after_b).expect("a valid batch");
+        assert!(screen.find(Kind::Page, "1:1").is_some());
+        let _ = outbox.send(Message::Stop);
+        worker.join().expect("the loop ends");
+        let restored = App::launch_from(&bytes, || {
+            assert_eq!(kept("save-a", 0_u32).get(), 1);
+            assert_eq!(kept("save-b", 0_u32).get(), 0);
+            // The first turn and A's: what is saved has been shown.
+            assert_eq!(kept("save-shown", 0_u32).get(), 2);
+            stack(page("R"), &Signal::new(Vec::<()>::new()), |()| page(""))
+        });
+        drop(restored);
+    }
 }

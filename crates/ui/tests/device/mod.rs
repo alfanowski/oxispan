@@ -13,9 +13,9 @@ pub(crate) struct Device {
 }
 
 impl Device {
-    pub(crate) fn launch(root: &impl Root) -> Self {
+    pub(crate) fn launch<R: Root>(build: impl FnOnce() -> R) -> Self {
         let mut device = Self {
-            app: App::launch(root),
+            app: App::launch(build),
             screen: Headless::new(),
         };
         device.turn();
@@ -23,11 +23,13 @@ impl Device {
     }
 
     pub(crate) fn page<S: Body + 'static>(page: Page<S>) -> Self {
-        Self::launch(&stack(
-            page,
-            &Signal::new(Vec::<()>::new()),
-            |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-        ))
+        Self::launch(|| {
+            stack(
+                page,
+                &Signal::new(Vec::<()>::new()),
+                |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+            )
+        })
     }
 
     /// Runs one turn and returns the ops it took.

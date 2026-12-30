@@ -26,11 +26,13 @@ fn start() -> (Runtime, Receiver<Batch>) {
                 }
             };
             let page = page(move || title.get()).action(action("Work", work));
-            App::launch(&stack(
-                page,
-                &Signal::new(Vec::<()>::new()),
-                |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-            ))
+            App::launch(|| {
+                stack(
+                    page,
+                    &Signal::new(Vec::<()>::new()),
+                    |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                )
+            })
         },
         move |batch| {
             let _ = show.send(batch);
@@ -107,7 +109,7 @@ fn trigger_app(
                     }))
                     .action(action("Work", move || work()))
             };
-            App::launch(&stack(page("Home"), &path, ask_page))
+            App::launch(|| stack(page("Home"), &path, ask_page))
         },
         move |batch| {
             let _ = show.send(batch);
@@ -243,11 +245,13 @@ fn a_panic_on_the_core_thread_ends_the_process() {
         let (show, shown) = channel();
         let runtime = Runtime::start(
             || {
-                App::launch(&stack(
-                    page("Page").action(action("Break", || panic!("the app is broken"))),
-                    &Signal::new(Vec::<()>::new()),
-                    |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-                ))
+                App::launch(|| {
+                    stack(
+                        page("Page").action(action("Break", || panic!("the app is broken"))),
+                        &Signal::new(Vec::<()>::new()),
+                        |()| -> ferrux::Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+                    )
+                })
             },
             move |batch| {
                 let _ = show.send(batch);

@@ -75,6 +75,17 @@ page(title).action(action("Add", add))
 Changing `count` marks one effect, the title. The page is never described again and there is no
 tree to compare. Ten changes in one turn still make one batch.
 
+State that must outlive the core and the process asks the store instead:
+
+```rust
+let draft = kept("draft", String::new());
+```
+
+The store owns the value from the first call, so dismissing the page does not lose it. It writes
+and restores one sealed message; no renderer or tool asks for those bytes yet. A wrong seal,
+damaged bytes or a changed shape leaves the initial value. The bytes sit on disk in the clear, so
+passwords and tokens belong in the credential store, never in `kept`.
+
 ### 2. A turn becomes bytes
 
 The user taps *Add*. The renderer sends three bytes:
@@ -236,7 +247,8 @@ chart.
 | Android renderer, in Jetpack Compose | Compiles; its plain tests pass, the ones that need a device have not run |
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
-| Hot reload | Designed |
+| Kept state across reloads and killed apps | Store writes and restores one sealed message, tested; no renderer, tool or ffi asks yet |
+| Hot reload | Designed; the tool does not save the old core yet |
 | [Pay](docs/decisions/0008-asking-the-system.md), and five words of Apple's services | Not started |
 
 ## Try it
@@ -267,7 +279,7 @@ App
 ```text
 ferrux
 ├── crates
-│   ├── ui            the components: what an app imports
+│   ├── ui            the components and kept state: what an app imports
 │   ├── core          signals and effects
 │   ├── protocol      what crosses to the renderers
 │   ├── ffi           the way across, and the only unsafe code

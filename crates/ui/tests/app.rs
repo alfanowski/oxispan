@@ -226,7 +226,7 @@ fn a_tap_that_crosses_a_disable_does_nothing() {
 #[test]
 fn the_path_and_the_stack_follow_each_other() {
     let path = Signal::new(Vec::new());
-    let mut device = Device::launch(&stack(page("Home"), &path, |route: &&str| page(*route)));
+    let mut device = Device::launch(|| stack(page("Home"), &path, |route: &&str| page(*route)));
     let pages = |device: &Device| {
         let stack = device.find(Kind::Stack, "");
         device.screen.titles(stack).join(" > ")

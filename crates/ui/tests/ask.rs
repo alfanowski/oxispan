@@ -304,6 +304,7 @@ fn a_long_text_and_many_files_cross_the_wire() {
         }))
     );
 
+    drop(device);
     let seen = Rc::new(RefCell::new(Vec::<(usize, Outcome<Vec<File>>)>::new()));
     let mut device = Device::page(page("P").action(ask("Pick", pick_media(100), {
         let seen = Rc::clone(&seen);
@@ -479,9 +480,11 @@ fn files_delivered_to_the_app_stay_the_apps() {
 #[test]
 fn files_are_deleted_when_the_page_is_gone() {
     let path = Signal::new(Vec::<u8>::new());
-    let mut device = Device::launch(&stack(page("Home"), &path, |_| {
-        page("Ask").action(ask("Pick", pick_media(1), |_| {}))
-    }));
+    let mut device = Device::launch(|| {
+        stack(page("Home"), &path, |_| {
+            page("Ask").action(ask("Pick", pick_media(1), |_| {}))
+        })
+    });
     path.set(vec![1]);
     device.turn();
     let action = device.find(Kind::Action, "Pick");
@@ -526,6 +529,7 @@ fn a_wrong_shaped_answer_is_refused_and_its_files_deleted() {
         "files of a refused answer are not left behind"
     );
     clean_up(&file);
+    drop(device);
 
     let single = scratch("single.txt", "hello");
     let seen = Rc::new(RefCell::new(Vec::new()));
@@ -647,6 +651,7 @@ fn only_ios_actions_say_what_the_other_system_shows() {
         Some(&Prop::Symbol(Symbol::Info))
     );
     assert!(nothing.has(Kind::Elsewhere, ""));
+    drop(nothing);
 
     let fallback = Device::page(page("P").action(
         ask("Where", current_location(), |_| {}).elsewhere(ferrux::action("Locate", || {})),
@@ -742,10 +747,12 @@ fn an_answer_is_dropped_when_its_page_left_in_the_same_turn() {
     let path = Signal::new(vec![()]);
     let heard = Rc::new(Cell::new(false));
     let listener = Rc::clone(&heard);
-    let mut device = Device::launch(&stack(page("Home"), &path, move |()| {
-        let heard = Rc::clone(&listener);
-        page("Pushed").action(ask("Pick", pick_file(false), move |_| heard.set(true)))
-    }));
+    let mut device = Device::launch(|| {
+        stack(page("Home"), &path, move |()| {
+            let heard = Rc::clone(&listener);
+            page("Pushed").action(ask("Pick", pick_file(false), move |_| heard.set(true)))
+        })
+    });
     let ask = ask_node(&device, device.find(Kind::Action, "Pick"));
 
     path.set(Vec::new());

@@ -19,11 +19,13 @@ fn launch() -> App {
         let count = count.clone();
         move || format!("{} taps", count.get())
     };
-    App::launch(&stack(
-        page(title).action(action("Tap", move || count.update(|count| *count += 1))),
-        &Signal::new(Vec::<()>::new()),
-        |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
-    ))
+    App::launch(|| {
+        stack(
+            page(title).action(action("Tap", move || count.update(|count| *count += 1))),
+            &Signal::new(Vec::<()>::new()),
+            |()| -> Page<ferrux::Blank> { unreachable!("nothing is pushed") },
+        )
+    })
 }
 
 /// Keeps what it is given, and gives its context back with the last call.

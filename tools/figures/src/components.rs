@@ -26,45 +26,119 @@ type Word = (&'static str, &'static str, On);
 /// A family and its columns, filled from the top.
 type Family = (&'static str, &'static [&'static [Word]]);
 
-#[rustfmt::skip]
 const FAMILIES: [Family; 7] = [
-    ("Structure", &[&[
-        ("Ap", "App", Both), ("Tb", "Tabs", Both), ("St", "Stack", Both), ("Sp", "Split", Both),
-        ("Pp", "Pages", Both), ("Pg", "Page", Both), ("Sh", "Sheet", Both),
-    ]]),
-    ("Content", &[&[
-        ("Se", "Section", Both), ("Li", "List", Both), ("Gr", "Grid", Both), ("Ca", "Carousel", Both),
-        ("Ro", "Row", Both), ("Tx", "Text", Both), ("Im", "Image", Both), ("Bd", "Badge", Both),
-    ]]),
-    ("Input", &[&[
-        ("Fi", "Field", Both), ("Ed", "Editor", Both), ("Sc", "Search", Both), ("Tg", "Toggle", Both),
-        ("Ch", "Choice", Both), ("Ft", "Filters", Both), ("Tk", "Tokens", Both), ("Pt", "Paste", Ios),
-    ], &[
-        ("Dp", "DatePicker", Both), ("Dr", "DateRange", Android), ("Cl", "Calendar", Ios), ("Sl", "Slider", Both),
-        ("Rs", "RangeSlider", Android), ("Sr", "Stepper", Ios), ("Cp", "ColorPicker", Ios), ("Fp", "FontPicker", Ios),
-    ]]),
-    ("Actions", &[&[
-        ("Ac", "Action", Both), ("Ta", "Toggle action", Both), ("Sw", "Swipe action", Both),
-        ("Me", "Menu", Both), ("Co", "Confirm", Both), ("Ti", "Tip", Both),
-    ]]),
-    ("States", &[&[
-        ("Lo", "Loading", Both), ("Pr", "Progress", Both), ("Re", "Refresh", Both),
-        ("No", "Notice", Both), ("Em", "Empty", Both), ("Fa", "Failed", Both),
-    ]]),
-    ("Views", &[&[
-        ("We", "Web", Both), ("Vi", "Video", Both), ("Ma", "Map", Both),
-        ("Lp", "LinkPreview", Ios), ("Dw", "Drawing", Ios),
-    ]]),
-    ("The system", &[&[
-        ("Si", "sign_in", Both), ("Ev", "add_event", Both), ("Ps", "add_pass", Both), ("Pc", "pick_contact", Both),
-        ("Ct", "show_contact", Both), ("Lc", "location", Ios),
-    ], &[
-        ("Sa", "share", Both), ("Br", "browse", Both), ("Mp", "pick_media", Both), ("Tp", "take_photo", Both),
-        ("Pf", "pick_file", Both), ("Sn", "scan", Both),
-    ], &[
-        ("Cm", "mail", Both), ("Ms", "message", Both), ("Pv", "preview", Both), ("Df", "define", Ios),
-        ("Ve", "edit_video", Ios), ("Pl", "show_place", Ios), ("La", "look_around", Ios),
-    ]]),
+    (
+        "Structure",
+        &[&[
+            ("Ap", "App", Both),
+            ("Tb", "Tabs", Both),
+            ("St", "Stack", Both),
+            ("Sp", "Split", Both),
+            ("Pp", "Pages", Both),
+            ("Pg", "Page", Both),
+            ("Sh", "Sheet", Both),
+        ]],
+    ),
+    (
+        "Content",
+        &[&[
+            ("Se", "Section", Both),
+            ("Li", "List", Both),
+            ("Gr", "Grid", Both),
+            ("Ca", "Carousel", Both),
+            ("Ro", "Row", Both),
+            ("Tx", "Text", Both),
+            ("Im", "Image", Both),
+            ("Bd", "Badge", Both),
+        ]],
+    ),
+    (
+        "Input",
+        &[
+            &[
+                ("Fi", "Field", Both),
+                ("Ed", "Editor", Both),
+                ("Sc", "Search", Both),
+                ("Tg", "Toggle", Both),
+                ("Ch", "Choice", Both),
+                ("Ft", "Filters", Both),
+                ("Tk", "Tokens", Both),
+                ("Pt", "Paste", Ios),
+            ],
+            &[
+                ("Dp", "DatePicker", Both),
+                ("Dr", "DateRange", Android),
+                ("Cl", "Calendar", Ios),
+                ("Sl", "Slider", Both),
+                ("Rs", "RangeSlider", Android),
+                ("Sr", "Stepper", Ios),
+                ("Cp", "ColorPicker", Ios),
+                ("Fp", "FontPicker", Ios),
+            ],
+        ],
+    ),
+    (
+        "Actions",
+        &[&[
+            ("Ac", "Action", Both),
+            ("Ta", "Toggle action", Both),
+            ("Sw", "Swipe action", Both),
+            ("Me", "Menu", Both),
+            ("Co", "Confirm", Both),
+            ("Ti", "Tip", Both),
+        ]],
+    ),
+    (
+        "States",
+        &[&[
+            ("Lo", "Loading", Both),
+            ("Pr", "Progress", Both),
+            ("Re", "Refresh", Both),
+            ("No", "Notice", Both),
+            ("Em", "Empty", Both),
+            ("Fa", "Failed", Both),
+        ]],
+    ),
+    (
+        "Views",
+        &[&[
+            ("We", "Web", Both),
+            ("Vi", "Video", Both),
+            ("Ma", "Map", Both),
+            ("Lp", "LinkPreview", Ios),
+            ("Dw", "Drawing", Ios),
+        ]],
+    ),
+    (
+        "The system",
+        &[
+            &[
+                ("Si", "sign_in", Both),
+                ("Ev", "add_event", Both),
+                ("Ps", "add_pass", Both),
+                ("Pc", "pick_contact", Both),
+                ("Ct", "show_contact", Both),
+                ("Lc", "location", Ios),
+            ],
+            &[
+                ("Sa", "share", Both),
+                ("Br", "browse", Both),
+                ("Mp", "pick_media", Both),
+                ("Tp", "take_photo", Both),
+                ("Pf", "pick_file", Both),
+                ("Sn", "scan", Both),
+            ],
+            &[
+                ("Cm", "mail", Both),
+                ("Ms", "message", Both),
+                ("Pv", "preview", Both),
+                ("Df", "define", Ios),
+                ("Ve", "edit_video", Ios),
+                ("Pl", "show_place", Ios),
+                ("La", "look_around", Ios),
+            ],
+        ],
+    ),
 ];
 
 /// The words of the catalogue that nobody has written.

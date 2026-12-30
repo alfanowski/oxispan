@@ -41,6 +41,81 @@ A `Signal` holds a value. An `Effect` runs again when a signal it read has chang
 There are no derived signals yet. A closure does the same job, and memoising one is
 worth adding only when a measurement asks for it.
 
+## Kept state
+
+Some state has to outlive the core and the process. `kept("draft", String::new())` returns an
+ordinary `Signal<String>`, with one word more than `Signal::new`:
+
+```rust
+let draft = kept("draft", String::new());
+```
+
+- **The store owns the value from the first call.** Dismissing the page that asked does not take
+  it away; asking again with the same name and type gives the same signal back. A name that
+  repeats per item carries the item's key, for example `format!("note/{id}/draft")`.
+- **A name has one type in one run.** Asking for the same name with another type is an error of
+  the app and panics with the name and both types.
+- **The app lets a name go** with `forget(name)`: it is no longer restored or saved, and the next
+  `kept` with that name starts from its initial value. Signals already handed out stay usable,
+  but are no longer kept.
+- **One store belongs to one `App` on its thread.** It is cleared when the app starts and when it
+  is dropped; a second live `App` on the same thread is refused. From the moment the
+  app is dropped the store is closing, its pages' destructors included: a `kept` asked then starts
+  from its initial value and nothing saves it, and a launch is refused until the last destructor
+  has finished. A `kept` asked for before the app starts is
+  refused when the app launches: ask inside the builder passed to `App::launch` or
+  `App::launch_from`.
+- **No bytes make reading panic.** A value whose shape changed, bytes cut short or damaged,
+  and bytes from another version fall back to the initial value. A name that was saved but never
+  asked for waits instead: it keeps its bytes, is not replaced by an initial value, and is saved
+  back unchanged. A name whose shape changed is reported once on stderr in a debug build, naming
+  it. A value nested deeper than 128 levels is left out on writing, with the same debug report;
+  reading applies the same limit. `f64` keeps its bits, `NaN` and infinities included.
+
+`kept` is a codec of its own, not `Datum` and not part of any component fingerprint. It carries
+`bool`, every integer (`u8`–`u128`, `usize`, `i8`–`i128`, `isize`), `f64`, `String`, `()`,
+`Option`, `Vec`, tuples up to four, the protocol's `Date`, `Time`, `DateTime`, `Moment`, `Color`
+and `Coordinate`, and the app's own structs and enums declared with `kept!` — a declarative macro
+with no proc macro, which adds no derive to the type. The codec is hidden for `kept!` alone; a
+type it cannot express is not a supported case.
+
+Each saved entry carries a 64-bit FNV-1a hash of its value's shape, shared with the contract
+fingerprints rather than copied. `Kept` describes its shape from the type's own name
+(`stringify!`), its fields' or variants' names in order, and the shape of each field, nested
+types included. The stack of open types is keyed by `TypeId`, so two types with one name in two
+modules are two types; a type that contains itself through `Vec` or `Option` ends inside its own
+description with how many levels up the open type it repeats. Renaming, reordering, adding or
+changing the type of a field changes the hash; moving the type to another file does not.
+
+The bytes are one message: magic `FRXK`, format version `2`, then for every entry its UTF-8 name,
+8-byte shape hash, 8-byte value length and value bytes, then one 8-byte FNV-1a seal over everything
+before it. If the seal is wrong, nothing is restored. This is enough because the bytes are the
+app's private state, handed back by the system that kept them; a renderer must never take them
+from another app (an Android intent, an iOS link). There are no markers, resynchronisation or
+per-entry damage isolation, and no item limit: what passes the seal was written by our own
+writer. Reading is still total: slices are checked, nothing is reserved from a count, and no
+input panics. Entries restored but not yet asked for are saved back as they came, so a lazy page
+is not lost when another page saves first. The format belongs to the core, not to the screen, and
+changes only with its version byte.
+
+`App::save` takes the app exclusively: call it on the core thread between turns, never inside
+`update` or an effect. It flushes pending effects and returns the bytes of the kept values, but
+for those nested too deep.
+`App::launch_from` adopts them before the builder asks for its signals. `Runtime::save` asks the
+core thread through the queue and returns `Option<Vec<u8>>`: `None` when the core thread is gone,
+so a failed save is never stored as an empty one. A save ends the turn it meets: what came before
+it is settled and shown, then the snapshot is taken, then the queue goes on. Called on its own
+core thread — inside `show` or the continuation of `spawn` — it panics and says to ask from
+another thread. The core does not write files itself.
+
+> [!WARNING]
+> These bytes sit on disk in the clear. Do not keep passwords, tokens or other secrets with
+> `kept`: they belong in the system credential store, not in app state.
+
+Today the store can write and restore these bytes. No renderer, tool or `ffi` function asks for
+them yet: persisting them atomically in app storage, and asking the old core before a reload
+kills it, are still to do.
+
 ## A turn
 
 1. The renderer dispatches an event, or background work hands over a result.
@@ -88,6 +163,6 @@ delay by which the example pretends to load, and without the 25 ms or so it take
 save. Nearly all of the second row is macOS checking a file it has never run. Simulators, phones
 and Android have not been tried.
 
-**Missing:** the state. Today every reload starts the app again from its first page, and Flutter
-does not. Values that the app asks to keep will survive a reload, and the same bytes will bring
-them back after the system has killed the app.
+**Kept state:** the core owns the value from the first call and writes and restores one sealed
+message. Still to do: no renderer or tool asks for those bytes yet, no `ffi` function exposes
+saving or starting from bytes, and the tool must ask the old core before a reload kills it.
