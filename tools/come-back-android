@@ -49,7 +49,7 @@ def node(says):
         nodes = ElementTree.fromstring(hierarchy()).iter("node")
     except ElementTree.ParseError:
         return None
-    return next((n for n in nodes if says in (n.get("text"), n.get("content-desc"))), None)
+    return next((n.attrib for n in nodes if says in (n.get("text"), n.get("content-desc"))), None)
 
 
 def shown(says):
