@@ -67,8 +67,8 @@ impl App {
         }
     }
 
-    /// The bytes of the kept values. One nested deeper than 128 levels is left
-    /// out.
+    /// The bytes of the kept values. One nested deeper than 128 levels, or one
+    /// that would take the message over 256 KiB, is left out.
     ///
     /// Takes the driver exclusively: call between turns, on the core thread,
     /// never inside `Signal::update` or an effect. Pending effects run first,

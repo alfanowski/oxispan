@@ -14,6 +14,13 @@ use crate::fingerprint::Hash;
 
 const MAGIC: &[u8; 4] = b"FRXK";
 const VERSION: u8 = 2;
+/// The largest sealed message the store writes: 256 KiB.
+const LIMIT: usize = 256 * 1024;
+/// Where a debug build starts warning about the size of one entry's message.
+#[cfg(debug_assertions)]
+const WARN: usize = 50 * 1024;
+/// The seal that ends every message.
+const SEAL: usize = 8;
 
 trait Entry: Any {
     fn write(&self, out: &mut Out<'_>);
@@ -230,10 +237,16 @@ fn finish_entry(out: &mut [u8], length_at: usize, value_start: usize) {
 }
 
 /// Writes every live and waiting value, sealed as one message.
+///
+/// Entries are taken in name order. An entry that would take the sealed
+/// message over [`LIMIT`] is left out, and the entries after it are still
+/// considered.
 pub(crate) fn snapshot() -> Vec<u8> {
     STORE.with_borrow(|store| {
         let mut out = Vec::from(MAGIC.as_slice());
         out.push(VERSION);
+        #[cfg(debug_assertions)]
+        let mut warned = false;
         for (name, entry) in &store.values {
             let shape = match entry {
                 Value::Live(stored) => stored.shape,
@@ -262,6 +275,22 @@ pub(crate) fn snapshot() -> Vec<u8> {
                 continue;
             }
             finish_entry(&mut out, length_at, value_start);
+            let total = out.len() + SEAL;
+            if total > LIMIT {
+                out.truncate(start);
+                #[cfg(debug_assertions)]
+                eprintln!("kept({name:?}) was not saved: {total} bytes would pass {LIMIT}");
+                #[cfg(not(debug_assertions))]
+                eprintln!("kept({name:?}) was not saved: over the size limit");
+                continue;
+            }
+            #[cfg(debug_assertions)]
+            if !warned && total > WARN {
+                warned = true;
+                eprintln!(
+                    "kept({name:?}) took the saved state to {total} bytes, over {WARN}; put large documents in the app's own files"
+                );
+            }
         }
         let seal = Hash::NEW.bytes(&out).finish();
         out.extend_from_slice(&seal.to_le_bytes());
