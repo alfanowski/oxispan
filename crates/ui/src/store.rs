@@ -54,12 +54,15 @@ enum State {
 
 struct Store {
     state: State,
+    /// Which app the store serves: it changes when one closes.
+    session: u64,
     values: BTreeMap<String, Value>,
 }
 
 thread_local! {
     static STORE: RefCell<Store> = const { RefCell::new(Store {
         state: State::Idle,
+        session: 0,
         values: BTreeMap::new(),
     }) };
     static RESTORE: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
@@ -144,7 +147,8 @@ pub fn kept<T: Kept>(name: &str, initial: T) -> Signal<T> {
         return signal;
     }
     let shape = shape_of::<T>();
-    let waiting = STORE.with_borrow_mut(|store| store.values.remove(name));
+    let (session, waiting) =
+        STORE.with_borrow_mut(|store| (store.session, store.values.remove(name)));
     let restored = match waiting {
         Some(Value::Waiting(raw)) if raw.shape == shape => {
             let mut input = Input::new(&raw.value);
@@ -158,7 +162,10 @@ pub fn kept<T: Kept>(name: &str, initial: T) -> Signal<T> {
         None => None,
     };
     // A value that does not read to its end is dropped, which runs the app's
-    // code: that may have asked for this very name, and there is one signal.
+    // code: that may have closed this app, or asked for this very name.
+    if STORE.with_borrow(|store| store.session != session) {
+        return Signal::new(initial);
+    }
     if let Some(signal) = live(name) {
         return signal;
     }
@@ -196,7 +203,10 @@ fn live<T: Kept>(name: &str) -> Option<Signal<T>> {
 
 /// From here on nothing is read or kept, until the [`Guard`] is gone.
 pub(crate) fn close() {
-    STORE.with_borrow_mut(|store| store.state = State::Closing);
+    STORE.with_borrow_mut(|store| {
+        store.state = State::Closing;
+        store.session += 1;
+    });
 }
 
 /// Lets a name go: it is no longer restored or saved.
@@ -304,6 +314,7 @@ mod tests {
 
     thread_local! {
         static ASKED: RefCell<Option<Signal<Vec<Reentry>>>> = const { RefCell::new(None) };
+        static RUNNING: RefCell<Option<Guard>> = const { RefCell::new(None) };
     }
 
     impl Drop for Reentry {
@@ -311,6 +322,13 @@ mod tests {
             if self.0 == 1 {
                 let asked = kept("x", vec![Reentry(2)]);
                 ASKED.with_borrow_mut(|slot| *slot = Some(asked));
+            }
+            if self.0 == 4 {
+                // One app goes and another starts, with a value of its own.
+                drop(RUNNING.with_borrow_mut(Option::take));
+                let body = entry_body("x", shape_of::<Vec<Reentry>>(), &[1, 5]);
+                let next = Guard::start(Some(&sealed_body(&body)));
+                RUNNING.with_borrow_mut(|slot| *slot = Some(next));
             }
         }
     }
@@ -471,6 +489,17 @@ mod tests {
         drop(guard);
         let _guard = Guard::start(Some(&bytes));
         assert_eq!(kept("x", Vec::<Reentry>::new()).get(), [Reentry(3)]);
+    }
+
+    #[test]
+    fn a_value_read_while_its_app_closes_does_not_reach_the_next_one() {
+        let body = entry_body("x", shape_of::<Vec<Reentry>>(), &[2, 4]);
+        let guard = Guard::start(Some(&sealed_body(&body)));
+        RUNNING.with_borrow_mut(|slot| *slot = Some(guard));
+        let orphan = kept("x", vec![Reentry(6)]);
+        assert_eq!(orphan.get(), [Reentry(6)]);
+        assert_eq!(kept("x", Vec::<Reentry>::new()).get(), [Reentry(5)]);
+        drop(RUNNING.with_borrow_mut(Option::take));
     }
 
     #[test]

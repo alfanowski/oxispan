@@ -139,14 +139,24 @@ mod tests {
             .find(Kind::Page, "")
             .expect("the page, still unnamed");
         assert!(!enabled(&screen, "Delete"));
+        assert!(screen.find(Kind::Text, "50 words").is_none());
+        // Saved again before the notes are here, nothing is lost.
+        assert_eq!(app.save(), bytes);
         arrive(&state, &mut app, &mut screen, &[(0, "Renamed")]);
         assert_eq!(screen.find(Kind::Page, "Renamed"), Some(open));
         assert!(enabled(&screen, "Delete"));
+        assert!(screen.find(Kind::Text, "50 words").is_some());
+        state.edit(|notes| notes[0] = Note::new(0, "Renamed", 51));
+        turn(&mut app, &mut screen);
+        assert!(screen.find(Kind::Text, "51 words").is_some());
         drop(app);
 
         let (state, mut app, mut screen) = start(&bytes);
         arrive(&state, &mut app, &mut screen, &[(1, "Garden")]);
         assert_eq!(screen.find(Kind::Page, ""), None);
+        let bytes = app.save();
+        drop(app);
+        let (state, _app, _screen) = start(&bytes);
         assert_eq!(state.path.get(), Vec::<u32>::new());
     }
 

@@ -125,7 +125,7 @@ impl Runtime {
         }
     }
 
-    /// The bytes of every kept value, or `None` when the core thread is gone.
+    /// What [`App::save`] returns, or `None` when the core thread is gone.
     ///
     /// Ask from outside: the request goes through the queue. A save ends the
     /// turn it meets: what came before is settled and shown, then the snapshot
