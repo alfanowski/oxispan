@@ -5,8 +5,6 @@
 //! references and looking for an exception after each call are rules that
 //! nothing checks; here they are types. Only Android builds pay for it.
 
-use std::ffi::c_void;
-
 use ferrux::{App, Batch, Runtime};
 use jni::errors::{Result, ThrowRuntimeExAndDefault};
 use jni::objects::{Global, JByteArray, JObject};
@@ -77,32 +75,21 @@ pub fn start(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
-/// Copies the bytes the boundary hands to `take` into the local slot.
-unsafe extern "C" fn take_bytes(context: *mut c_void, bytes: *const u8, length: usize) {
-    // SAFETY: `context` points to the slot for the duration of the call, and
-    // `bytes` is readable for `length` bytes during it.
-    let bytes = unsafe { std::slice::from_raw_parts(bytes, length) };
-    // SAFETY: as above, the slot is there for this call.
-    unsafe { *context.cast::<Option<Vec<u8>>>() = Some(bytes.to_vec()) };
-}
-
 /// Saves the kept values as a Java byte array, or null when the core is gone
 /// or late. A zero handle answers null.
-pub fn save<'local>(mut env: EnvUnowned<'local>, runtime: jlong) -> JByteArray<'local> {
+///
+/// # Safety
+///
+/// `runtime` is zero, or comes from [`start`] and was not stopped, and `stop`
+/// is not called for it during this call. Never call from `show`: a save
+/// waits for the core and would panic on its own thread.
+pub unsafe fn save<'local>(mut env: EnvUnowned<'local>, runtime: jlong) -> JByteArray<'local> {
     env.with_env(|env| -> Result<JByteArray<'local>> {
         if runtime == 0 {
             return Ok(JByteArray::null());
         }
-        let mut saved: Option<Vec<u8>> = None;
-        // SAFETY: `runtime` comes from `start`, and `saved` and `take_bytes`
-        // stay valid for the duration of the call.
-        unsafe {
-            crate::save(
-                runtime as *const Runtime,
-                (&raw mut saved).cast::<c_void>(),
-                Some(take_bytes),
-            );
-        }
+        // SAFETY: the caller promises a live runtime, not stopped.
+        let saved = unsafe { crate::save_bytes(runtime as *const Runtime) };
         match saved {
             Some(bytes) => env.byte_array_from_slice(&bytes),
             None => Ok(JByteArray::null()),
@@ -159,17 +146,20 @@ macro_rules! export_android {
             runtime: $crate::jni::sys::jlong,
             event: $crate::jni::objects::JByteArray<'_>,
         ) {
+            // SAFETY: the JNI caller passes a live handle and readable event bytes.
             unsafe { $crate::android::dispatch(env, runtime, &event) }
         }
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub extern "system" fn Java_dev_ferrux_Native_save<'caller>(
+        pub unsafe extern "system" fn Java_dev_ferrux_Native_save<'caller>(
             env: $crate::jni::EnvUnowned<'caller>,
             _native: $crate::jni::objects::JObject<'caller>,
             runtime: $crate::jni::sys::jlong,
         ) -> $crate::jni::objects::JByteArray<'caller> {
-            $crate::android::save(env, runtime)
+            // SAFETY: the JNI caller passes a live handle, not stopped, and not
+            // calling from `show`.
+            unsafe { $crate::android::save(env, runtime) }
         }
 
         #[doc(hidden)]
@@ -179,6 +169,7 @@ macro_rules! export_android {
             _native: $crate::jni::objects::JObject<'_>,
             runtime: $crate::jni::sys::jlong,
         ) {
+            // SAFETY: the JNI caller passes the only handle and will not use it again.
             unsafe { $crate::android::stop(runtime) }
         }
     };

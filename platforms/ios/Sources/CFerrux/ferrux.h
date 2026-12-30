@@ -18,6 +18,8 @@ typedef void (*FerruxTake)(void *_Nullable context, const uint8_t *_Nonnull byte
 FerruxRuntime *_Nonnull ferrux_start(void *_Nonnull context, FerruxShow _Nonnull show,
     const uint8_t *_Nullable kept, size_t length);
 void ferrux_dispatch(const FerruxRuntime *_Nonnull runtime, const uint8_t *_Nonnull bytes, size_t length);
+// Asks for the kept bytes and calls `take` at most once, on the calling thread, before returning.
+// `take` may be null. Never call from `show`: the core cannot wait for itself.
 void ferrux_save(const FerruxRuntime *_Nonnull runtime, void *_Nullable context, FerruxTake _Nullable take);
 void ferrux_stop(FerruxRuntime *_Nonnull runtime);
 
