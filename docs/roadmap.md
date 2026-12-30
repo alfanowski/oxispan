@@ -75,6 +75,6 @@ components it needed.
 
 ## 4. Public release
 
-- Name and trademark check, since `oxispan` is already taken on crates.io
-- Published crates, Swift package and Maven artifact
+- A trademark check of the name
+- Crates that can be relied on, a Swift package and a Maven artifact
 - A guide, and a policy for new OS versions
