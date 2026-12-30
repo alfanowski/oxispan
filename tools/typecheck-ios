@@ -46,6 +46,8 @@ for mode in release debug; do
         examples/theatre/ios/UnitTests/*.swift
     check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
         examples/theatre/ios/Tests/*.swift
+    check -F "$frameworks" -I "$platform/Developer/usr/lib" -I "$dir" -I platforms/ios/Sources/COxispan \
+        examples/notes/ios/Tests/*.swift
 
     probe=$root/dev-probe.swift
     for symbol in DevFailure DevConfig DevLog DevEndpoint DevContract DevWire DevChannel DevSocket DevLine DevCore; do
