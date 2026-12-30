@@ -1,4 +1,4 @@
-//! The same boundary for Kotlin: the three operations, as the methods of
+//! The same boundary for Kotlin: the four operations, as the methods of
 //! `dev.ferrux.Native`.
 //!
 //! It stands on the `jni` crate. In raw JNI, detaching a thread, freeing local
@@ -47,15 +47,53 @@ impl Screen {
 }
 
 /// Starts the app, and returns the handle to speak to it. `show` receives each
-/// batch, on the core thread.
-pub fn start(launch: fn() -> App, mut env: EnvUnowned<'_>, show: &JObject<'_>) -> jlong {
+/// batch, on the core thread. `kept` is the state to start from, copied before
+/// this returns; a null or empty array starts fresh.
+pub fn start(
+    launch: fn() -> App,
+    mut env: EnvUnowned<'_>,
+    kept: JObject<'_>,
+    show: &JObject<'_>,
+) -> jlong {
     env.with_env(|env| -> Result<jlong> {
+        let bytes = if kept.as_raw().is_null() {
+            None
+        } else {
+            let array = env.cast_local::<JByteArray>(kept)?;
+            Some(env.convert_byte_array(&array)?)
+        };
         let screen = Screen {
             vm: env.get_java_vm()?,
             show: env.new_global_ref(show)?,
         };
-        let runtime = Runtime::start(launch, move |batch| screen.show(&batch));
+        let runtime = match bytes {
+            Some(bytes) => Runtime::start_from(bytes, launch, move |batch| screen.show(&batch)),
+            None => Runtime::start(launch, move |batch| screen.show(&batch)),
+        };
         Ok(Box::into_raw(Box::new(runtime)) as jlong)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Saves the kept values as a Java byte array, or null when the core is gone
+/// or late. A zero handle answers null.
+///
+/// # Safety
+///
+/// `runtime` is zero, or comes from [`start`] and was not stopped, and `stop`
+/// is not called for it during this call. Never call from `show`: a save
+/// waits for the core and would panic on its own thread.
+pub unsafe fn save<'local>(mut env: EnvUnowned<'local>, runtime: jlong) -> JByteArray<'local> {
+    env.with_env(|env| -> Result<JByteArray<'local>> {
+        if runtime == 0 {
+            return Ok(JByteArray::null());
+        }
+        // SAFETY: the caller promises a live runtime, not stopped.
+        let saved = unsafe { crate::save_bytes(runtime as *const Runtime) };
+        match saved {
+            Some(bytes) => env.byte_array_from_slice(&bytes),
+            None => Ok(JByteArray::null()),
+        }
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
@@ -94,9 +132,10 @@ macro_rules! export_android {
         pub extern "system" fn Java_dev_ferrux_Native_start(
             env: $crate::jni::EnvUnowned<'_>,
             _native: $crate::jni::objects::JObject<'_>,
+            kept: $crate::jni::objects::JObject<'_>,
             show: $crate::jni::objects::JObject<'_>,
         ) -> $crate::jni::sys::jlong {
-            $crate::android::start($launch, env, &show)
+            $crate::android::start($launch, env, kept, &show)
         }
 
         #[doc(hidden)]
@@ -107,7 +146,20 @@ macro_rules! export_android {
             runtime: $crate::jni::sys::jlong,
             event: $crate::jni::objects::JByteArray<'_>,
         ) {
+            // SAFETY: the JNI caller passes a live handle and readable event bytes.
             unsafe { $crate::android::dispatch(env, runtime, &event) }
+        }
+
+        #[doc(hidden)]
+        #[unsafe(no_mangle)]
+        pub unsafe extern "system" fn Java_dev_ferrux_Native_save<'caller>(
+            env: $crate::jni::EnvUnowned<'caller>,
+            _native: $crate::jni::objects::JObject<'caller>,
+            runtime: $crate::jni::sys::jlong,
+        ) -> $crate::jni::objects::JByteArray<'caller> {
+            // SAFETY: the JNI caller passes a live handle, not stopped, and not
+            // calling from `show`.
+            unsafe { $crate::android::save(env, runtime) }
         }
 
         #[doc(hidden)]
@@ -117,6 +169,7 @@ macro_rules! export_android {
             _native: $crate::jni::objects::JObject<'_>,
             runtime: $crate::jni::sys::jlong,
         ) {
+            // SAFETY: the JNI caller passes the only handle and will not use it again.
             unsafe { $crate::android::stop(runtime) }
         }
     };

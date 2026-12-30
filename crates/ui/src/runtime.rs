@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, ThreadId};
+use std::time::Duration;
 
 use ferrux_core::flush;
 use ferrux_protocol::{Batch, Event};
@@ -125,17 +126,19 @@ impl Runtime {
         }
     }
 
-    /// What [`App::save`] returns, or `None` when the core thread is gone.
+    /// What [`App::save`] returns, or `None` when the core thread is gone or
+    /// does not answer within `patience`.
     ///
     /// Ask from outside: the request goes through the queue. A save ends the
     /// turn it meets: what came before is settled and shown, then the snapshot
-    /// is taken, then the queue goes on.
+    /// is taken, then the queue goes on. A late answer reaches nobody, and
+    /// the next save works.
     ///
     /// # Panics
     ///
     /// When called on this runtime's own core thread — inside `show` or the
     /// continuation of [`spawn`]. Ask from another thread.
-    pub fn save(&self) -> Option<Vec<u8>> {
+    pub fn save(&self, patience: Duration) -> Option<Vec<u8>> {
         if thread::current().id() == self.0.core {
             std::panic::panic_any(
                 "Runtime::save was called on its own core thread; ask for it from another thread"
@@ -144,7 +147,14 @@ impl Runtime {
         }
         let (answer, bytes) = channel();
         self.0.outbox.send(Message::Save(answer)).ok()?;
-        bytes.recv().ok().flatten()
+        match bytes.recv_timeout(patience) {
+            Ok(answer) => answer,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                eprintln!("ferrux: the core did not answer a save within {patience:?}");
+                None
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+        }
     }
 }
 
@@ -343,5 +353,32 @@ mod tests {
             stack(page("R"), &Signal::new(Vec::<()>::new()), |()| page(""))
         });
         drop(restored);
+    }
+
+    #[test]
+    fn a_save_with_no_core_returns_none() {
+        let (outbox, inbox) = channel();
+        drop(inbox);
+        let handle = thread::spawn(|| {});
+        let core = handle.thread().id();
+        handle.join().expect("the empty thread ends");
+        let runtime = Runtime(Arc::new(Handle { outbox, core }));
+        assert!(runtime.save(Duration::from_millis(1)).is_none());
+    }
+
+    #[test]
+    fn a_save_whose_answer_is_dropped_returns_none() {
+        let (outbox, inbox) = channel();
+        let worker = thread::spawn(move || {
+            let Ok(Message::Save(answer)) = inbox.recv() else {
+                panic!("a save request");
+            };
+            drop(answer);
+        });
+        let core = worker.thread().id();
+        let runtime = Runtime(Arc::new(Handle { outbox, core }));
+        // Long enough that only the dropped answer can end the wait.
+        assert!(runtime.save(Duration::from_secs(60)).is_none());
+        worker.join().expect("the worker ends");
     }
 }

@@ -18,6 +18,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.ferrux.custom.Drawing
 
+/** Where the activity's saved instance state carries the kept bytes. */
+private const val KEPT = "dev.ferrux.kept"
+
 /**
  * An app written in Rust with Ferrux. This is all the Kotlin it needs:
  *
@@ -36,15 +39,27 @@ open class FerruxActivity : ComponentActivity() {
     /** The optional modules this app links, for system screens and view words alike. */
     protected open val modules: List<Module> get() = emptyList()
 
-    private val renderer: Renderer by viewModels { viewModelFactory { initializer { Renderer(drawings, modules) } } }
+    private var kept: ByteArray? = null
+    private val renderer: Renderer by viewModels {
+        viewModelFactory { initializer { Renderer(drawings, modules, kept) } }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        kept = savedInstanceState?.getByteArray(KEPT)
         enableEdgeToEdge()
         // Saved state is kept by node id. Without a previous instance the core starts anew, and so do its ids.
         super.onCreate(savedInstanceState.takeIf { lastNonConfigurationInstance != null })
         AskFiles.prepare(applicationContext)
         renderer.attach(this)
+        // The renderer has its copy now.
+        kept = null
         setContent { Theme { Screen(renderer) } }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (isChangingConfigurations) return
+        renderer.save()?.let { outState.putByteArray(KEPT, it) }
     }
 
     override fun onDestroy() {
