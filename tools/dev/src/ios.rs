@@ -27,7 +27,11 @@ pub(crate) fn join(bundle: &str, port: u16, secret: &str) -> Result<(), String> 
         .output()
         .map_err(|error| format!("cannot run xcrun: {error}"))?;
     if !output.status.success() {
-        return Err(failed(&words, &output));
+        return Err(format!(
+            "{}\nif {bundle} is not on {} yet, build it for debug and run it there once",
+            failed(&words, &output),
+            device.name
+        ));
     }
     eprintln!("oxispan dev: started {bundle} on {}", device.udid);
     Ok(())
