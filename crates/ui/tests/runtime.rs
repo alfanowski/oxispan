@@ -240,6 +240,33 @@ fn crash(test: &str) -> std::process::Output {
 }
 
 #[test]
+fn a_late_save_says_so_in_the_log() {
+    if std::env::var_os("LATE_LOG").is_some() {
+        let (release, gate) = channel::<()>();
+        let first = std::sync::atomic::AtomicBool::new(true);
+        let runtime = Runtime::start(
+            || App::launch(|| stack(page("Page"), &Signal::new(Vec::<()>::new()), |()| page(""))),
+            move |_| {
+                if first.swap(false, Ordering::SeqCst) {
+                    let _ = gate.recv();
+                }
+            },
+        );
+        assert!(runtime.save(Duration::from_millis(20)).is_none());
+        release.send(()).expect("the show returns");
+        return;
+    }
+    let ended = std::process::Command::new(std::env::current_exe().expect("this program"))
+        .args(["a_late_save_says_so_in_the_log", "--exact", "--nocapture"])
+        .env("LATE_LOG", "yes")
+        .output()
+        .expect("this program runs");
+    assert!(ended.status.success());
+    let said = String::from_utf8_lossy(&ended.stderr);
+    assert!(said.contains("did not answer a save"), "{said}");
+}
+
+#[test]
 fn a_panic_on_the_core_thread_ends_the_process() {
     if std::env::var_os("CRASH").is_some() {
         let (show, shown) = channel();

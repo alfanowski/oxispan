@@ -147,7 +147,14 @@ impl Runtime {
         }
         let (answer, bytes) = channel();
         self.0.outbox.send(Message::Save(answer)).ok()?;
-        bytes.recv_timeout(patience).ok().flatten()
+        match bytes.recv_timeout(patience) {
+            Ok(answer) => answer,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                eprintln!("ferrux: the core did not answer a save within {patience:?}");
+                None
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => None,
+        }
     }
 }
 
