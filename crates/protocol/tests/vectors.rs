@@ -1412,7 +1412,7 @@ fn moving_ids_there_and_back_gives_the_same_batch() {
         .iter()
         .map(|bytes| Batch::decode(bytes).expect("a read vector is a batch"))
         .collect();
-    assert!(!batches.is_empty());
+    assert_ne!(batches.len(), 0);
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
     for batch in &batches {
         let fixed = [0_i64, 1, -1, 7, -7, 1_000_000, -1_000_000];
