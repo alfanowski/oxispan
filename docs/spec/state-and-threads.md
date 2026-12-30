@@ -266,8 +266,8 @@ the contract sentence.
 the real socket. The tool's `adb` calls were tried against a fake `adb` that answers each case. On
 Android, `DevLineTest` runs on the plain JVM over a real socket: the hello bytes, frames split one
 byte at a time, a length over the limit, a refusal, the end of the stream, and a thousand events
-leaving in order. `tools/reload-android` runs on the emulator in CI, and was tried against a fake
-phone with lying answers. No physical phone and no iOS renderer have connected to the tool yet.
+leaving in order. `tools/reload-android` runs on the emulator in CI. No physical phone and no iOS
+renderer have connected to the tool yet.
 
 **Measured on this Mac, with the headless renderer.** Twenty title edits of a
 small test app, one after the other, at 1-minute load 2.5. The gap is from the

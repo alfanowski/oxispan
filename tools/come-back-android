@@ -50,17 +50,13 @@ def an_app_that_was_stopped_starts_fresh(phone):
     assert DRAFT not in now and SHEET not in now, "the draft outlived a stop"
 
 
-def nothing_broke(phone):
-    phone.nothing_broke()
-
-
 def main(directory):
     phone = Phone(window=WINDOW)
     try:
         phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
         phone.shell("wm", "dismiss-keyguard")
         phone.adb("logcat", "-c")
-        for step in (the_draft_comes_back, an_app_that_was_stopped_starts_fresh, nothing_broke):
+        for step in (the_draft_comes_back, an_app_that_was_stopped_starts_fresh, Phone.nothing_broke):
             try:
                 step(phone)
             except (AssertionError, subprocess.SubprocessError) as error:

@@ -1,7 +1,6 @@
 """What the Android scripts need to look at and touch a phone, once.
 
-The phone is always reached through `adb`. A test can replace `subprocess` and `time`
-in this module, and play a phone that lies; no answer is never a yes.
+The phone is always reached through `adb`; an answer that cannot be read is never a yes.
 """
 
 import re
@@ -86,10 +85,12 @@ class Phone:
             raise AssertionError(f"pidof ended with {done.returncode}: {said!r} {done.stderr!r}")
         return int(said)
 
-    def nothing_broke(self):
+    def nothing_broke(self, warning_tags=()):
         log = self.adb("logcat", "-d").decode(errors="replace")
         for sign in (f"Process: {self.app}", f"ANR in {self.app}", f">>> {self.app} <<<"):
             assert sign not in log, f"the log says “{sign}”"
+        for tag in warning_tags:
+            assert not re.search(rf"\bW[/ ]{re.escape(tag)}\b", log), f"the log warns from {tag}"
 
     def keep(self, directory):
         """What a person needs to see why. The screen that was read last is still on the phone."""

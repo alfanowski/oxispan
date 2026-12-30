@@ -11,6 +11,7 @@ sheet, breaks the source and sees the app still answer, then mends it. The sourc
     tools/reload-android <directory>
 """
 
+import contextlib
 import os
 import re
 import signal
@@ -67,27 +68,12 @@ def listening_port(text):
 def stop(tool):
     if tool is None or tool.poll() is not None:
         return
-    try:
-        os.killpg(os.getpgid(tool.pid), signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
-        try:
-            tool.terminate()
-        except OSError:
-            pass
-    try:
-        tool.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(os.getpgid(tool.pid), signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            try:
-                tool.kill()
-            except OSError:
-                pass
-        try:
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(tool.pid, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
             tool.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            pass
+            return
 
 
 def main(directory):
@@ -133,16 +119,19 @@ def main(directory):
 
         SOURCE.write_text(changed + "\nfn broken( {{\n")
         wait_log(phone, log_path, "build failed")
+        phone.tap(phone.shown(NEW_TEXT, "Save")["Save"])
+        saved = phone.shown(LIST, DRAFT)
+        assert NEW_TEXT not in saved, "the sheet did not close after saving"
+        phone.tap(phone.shown(LIST, "Add")["Add"])
         phone.tap(phone.shown(NEW_TEXT, "Name")["Name"])
-        phone.shell("input", "keyevent", "KEYCODE_MOVE_END")
         phone.shell("input", "text", MORE)
-        draft = DRAFT + MORE
-        phone.shown(NEW_TEXT, draft)
+        phone.shown(NEW_TEXT, MORE)
 
         SOURCE.write_text(original)
-        mended = phone.shown(SHEET, draft)
+        mended = phone.shown(SHEET, MORE)
         assert NEW_TEXT not in mended, "the old title did not come back"
-        phone.nothing_broke()
+        assert tool.poll() is None, f"the tool stopped:\n{read(log_path)[-4000:]}"
+        phone.nothing_broke(("ferrux-dev",))
         print("ok  reload, broken source and mended source")
     except (AssertionError, subprocess.SubprocessError, OSError) as error:
         phone.keep(directory)
