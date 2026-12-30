@@ -12,6 +12,6 @@ cd "$(dirname "$0")/../examples"
 abis=$(adb shell getprop ro.product.cpu.abilist)
 [ -n "$abis" ] || { echo "The device does not say which processor it has." >&2; exit 1; }
 
-(cd notes/android && ./gradlew --quiet "-Pferrux.abi=$abis" :ferrux:testDebugUnitTest :ferrux:connectedDebugAndroidTest :connectedDebugAndroidTest)
-(cd theatre/android && ./gradlew --quiet "-Pferrux.abi=$abis" :connectedDebugAndroidTest)
+(cd notes/android && ./gradlew --quiet "-Poxispan.abi=$abis" :oxispan:testDebugUnitTest :oxispan:connectedDebugAndroidTest :connectedDebugAndroidTest)
+(cd theatre/android && ./gradlew --quiet "-Poxispan.abi=$abis" :connectedDebugAndroidTest)
 echo "The examples work on Android."

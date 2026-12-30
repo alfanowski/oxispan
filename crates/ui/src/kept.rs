@@ -6,9 +6,9 @@
 /// Implements [`Kept`](crate::__kept::Kept) for a struct or enum.
 ///
 /// ```
-/// ferrux::kept! { #[derive(Clone, PartialEq)] pub struct Note { pub id: u32, pub name: String } }
-/// ferrux::kept! { #[derive(Clone, Copy, PartialEq)] pub struct Meters(pub u32); }
-/// ferrux::kept! { #[derive(Clone, PartialEq)] pub enum Mode { Off, Named { label: String }, Pair(u32, String) } }
+/// oxispan::kept! { #[derive(Clone, PartialEq)] pub struct Note { pub id: u32, pub name: String } }
+/// oxispan::kept! { #[derive(Clone, Copy, PartialEq)] pub struct Meters(pub u32); }
+/// oxispan::kept! { #[derive(Clone, PartialEq)] pub enum Mode { Off, Named { label: String }, Pair(u32, String) } }
 /// ```
 #[macro_export]
 macro_rules! kept {

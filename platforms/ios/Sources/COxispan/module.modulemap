@@ -1,0 +1,4 @@
+module COxispan {
+    header "oxispan.h"
+    export *
+}

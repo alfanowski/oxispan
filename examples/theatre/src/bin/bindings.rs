@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use ferrux::custom::Component;
-use ferrux_bindings::Bindings;
+use oxispan::custom::Component;
+use oxispan_bindings::Bindings;
 use theatre::{Chart, SeatingPlan};
 
 fn main() -> ExitCode {
@@ -15,7 +15,7 @@ fn main() -> ExitCode {
         command: "cargo run -p theatre --bin bindings",
         header: &app.join("ios/App/Bindings.h"),
         swift: &app.join("ios/App/Bindings.swift"),
-        kotlin: &app.join("android/src/main/kotlin/dev/ferrux/custom/Bindings.kt"),
+        kotlin: &app.join("android/src/main/kotlin/dev/oxispan/custom/Bindings.kt"),
     }
     .main()
 }

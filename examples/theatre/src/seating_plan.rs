@@ -6,7 +6,7 @@
     reason = "a finger is inside the plan before it becomes a row and a column"
 )]
 
-ferrux::record! {
+oxispan::record! {
     /// One place to sit.
     #[derive(Debug)]
     pub struct Seat {
@@ -17,7 +17,7 @@ ferrux::record! {
     }
 }
 
-ferrux_ffi::component! {
+oxispan_ffi::component! {
     /// A theatre seen from above, to choose a seat.
     pub struct SeatingPlan {
         /// The seats, row by row, from the stage.
@@ -30,7 +30,7 @@ ferrux_ffi::component! {
 
     drawn {
         ios: "../ios/App/SeatingPlanView.swift",
-        android: "../android/src/main/kotlin/dev/ferrux/theatre/SeatingPlanView.kt",
+        android: "../android/src/main/kotlin/dev/oxispan/theatre/SeatingPlanView.kt",
     }
 
     /// Each seat: its name, and whether it is free. A free one can be chosen.

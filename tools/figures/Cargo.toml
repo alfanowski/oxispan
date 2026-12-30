@@ -13,5 +13,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-ferrux-protocol.workspace = true
-ferrux-ui.workspace = true
+oxispan-protocol.workspace = true
+oxispan.workspace = true

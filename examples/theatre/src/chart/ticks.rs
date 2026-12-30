@@ -227,7 +227,7 @@ pub(crate) const fn dates(low: f64, high: f64, ticks: &mut [f64]) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use ferrux::Date;
+    use oxispan::Date;
 
     use super::super::calendar::day;
     use super::{around, dates, ticks};

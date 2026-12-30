@@ -2,8 +2,8 @@ use std::cell::Cell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use ferrux_core::{Effect, Signal, untracked};
-use ferrux_protocol::{Event, Kind, Op, Prop};
+use oxispan_core::{Effect, Signal, untracked};
+use oxispan_protocol::{Event, Kind, Op, Prop};
 
 use super::{Empty, Failed, Load, Row};
 use crate::host::{Describe, Host, Mount, Mounted};

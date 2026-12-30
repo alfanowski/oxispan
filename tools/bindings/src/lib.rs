@@ -1,6 +1,6 @@
 //! Writes the native side of custom components from their contracts.
 //!
-//! `ferrux_ffi::component!` leaves a [`Contract`] in the Rust code. From it
+//! `oxispan_ffi::component!` leaves a [`Contract`] in the Rust code. From it
 //! come three files: a C header with the geometry, and in Swift and in Kotlin
 //! the data, the events and the interface that a drawing has to satisfy.
 //!
@@ -22,7 +22,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::{env, fs, io};
 
-use ferrux::custom::{Contract, Record, Shape};
+use oxispan::custom::{Contract, Record, Shape};
 
 /// What to write, and where.
 #[derive(Clone, Copy, Debug)]

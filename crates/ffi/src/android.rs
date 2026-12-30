@@ -1,15 +1,15 @@
 //! The same boundary for Kotlin: the four operations, as the methods of
-//! `dev.ferrux.Native`.
+//! `dev.oxispan.Native`.
 //!
 //! It stands on the `jni` crate. In raw JNI, detaching a thread, freeing local
 //! references and looking for an exception after each call are rules that
 //! nothing checks; here they are types. Only Android builds pay for it.
 
-use ferrux::{App, Batch, Runtime};
 use jni::errors::{Result, ThrowRuntimeExAndDefault};
 use jni::objects::{Global, JByteArray, JObject};
 use jni::sys::jlong;
 use jni::{EnvUnowned, JavaVM, jni_sig, jni_str};
+use oxispan::{App, Batch, Runtime};
 
 /// The renderer, as seen from the core thread: a `Consumer<ByteArray>`.
 ///
@@ -38,7 +38,7 @@ impl Screen {
                     // Without this batch every later one is wrong. The log
                     // gets the Kotlin exception, then the process ends.
                     env.exception_describe();
-                    env.fatal_error(jni_str!("Ferrux: the renderer could not take a batch"));
+                    env.fatal_error(jni_str!("Oxispan: the renderer could not take a batch"));
                 }
                 Ok(())
             })
@@ -129,7 +129,7 @@ macro_rules! export_android {
     ($launch:path) => {
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub extern "system" fn Java_dev_ferrux_Native_start(
+        pub extern "system" fn Java_dev_oxispan_Native_start(
             env: $crate::jni::EnvUnowned<'_>,
             _native: $crate::jni::objects::JObject<'_>,
             kept: $crate::jni::objects::JObject<'_>,
@@ -140,7 +140,7 @@ macro_rules! export_android {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "system" fn Java_dev_ferrux_Native_dispatch(
+        pub unsafe extern "system" fn Java_dev_oxispan_Native_dispatch(
             env: $crate::jni::EnvUnowned<'_>,
             _native: $crate::jni::objects::JObject<'_>,
             runtime: $crate::jni::sys::jlong,
@@ -152,7 +152,7 @@ macro_rules! export_android {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "system" fn Java_dev_ferrux_Native_save<'caller>(
+        pub unsafe extern "system" fn Java_dev_oxispan_Native_save<'caller>(
             env: $crate::jni::EnvUnowned<'caller>,
             _native: $crate::jni::objects::JObject<'caller>,
             runtime: $crate::jni::sys::jlong,
@@ -164,7 +164,7 @@ macro_rules! export_android {
 
         #[doc(hidden)]
         #[unsafe(no_mangle)]
-        pub unsafe extern "system" fn Java_dev_ferrux_Native_stop(
+        pub unsafe extern "system" fn Java_dev_oxispan_Native_stop(
             _env: $crate::jni::EnvUnowned<'_>,
             _native: $crate::jni::objects::JObject<'_>,
             runtime: $crate::jni::sys::jlong,

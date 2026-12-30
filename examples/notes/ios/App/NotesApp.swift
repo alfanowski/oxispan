@@ -1,3 +1,3 @@
-import Ferrux
+import Oxispan
 
-@main final class NotesApp: FerruxApp {}
+@main final class NotesApp: OxispanApp {}

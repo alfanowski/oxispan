@@ -1,4 +1,4 @@
-# ferrux-bindings
+# oxispan-bindings
 
 Writes the Swift and Kotlin sides of a [custom component](../../docs/spec/custom-components.md)
 from its Rust declaration.

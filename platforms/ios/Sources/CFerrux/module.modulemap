@@ -1,4 +1,0 @@
-module CFerrux {
-    header "ferrux.h"
-    export *
-}

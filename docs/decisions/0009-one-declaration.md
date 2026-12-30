@@ -1,7 +1,7 @@
 # 9. One declaration, by a macro and a generator
 
 **Status:** accepted, December 2026. Carries out [decision 5](0005-custom-components.md). Its
-chart clause is replaced by [decision 10](0010-ferrux-draws-nothing.md).
+chart clause is replaced by [decision 10](0010-oxispan-draws-nothing.md).
 
 ## Context
 
@@ -19,9 +19,9 @@ geometry. The author's condition is that it exists on both systems, in the same 
 
 The last one.
 
-- `ferrux_ffi::component!` declares the component. It makes the Rust types, the C and JNI functions
+- `oxispan_ffi::component!` declares the component. It makes the Rust types, the C and JNI functions
   of its geometry, and a `CONTRACT` that describes it all.
-- `ferrux-bindings` writes a C header, a Swift file and a Kotlin file from that constant. They are
+- `oxispan-bindings` writes a C header, a Swift file and a Kotlin file from that constant. They are
   kept in the repository, and `--check` fails when they are old.
 - **Each contract has a fingerprint**, a hash of its names, its types and their order. The library
   exports it and the bindings hold the one they were written from. A renderer compares the two when

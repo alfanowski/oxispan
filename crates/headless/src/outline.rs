@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use ferrux_protocol::{Date, Moment, NodeId, Prop, Source};
+use oxispan_protocol::{Date, Moment, NodeId, Prop, Source};
 
 use crate::Headless;
 

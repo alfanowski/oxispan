@@ -1,4 +1,4 @@
-use ferrux::Date;
+use oxispan::Date;
 
 use super::Chart;
 use super::calendar::day;
@@ -101,7 +101,7 @@ impl Line {
 
 #[cfg(test)]
 mod tests {
-    use ferrux::Date;
+    use oxispan::Date;
 
     use super::Line;
 

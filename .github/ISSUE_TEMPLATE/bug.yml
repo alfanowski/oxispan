@@ -13,7 +13,7 @@ body:
     id: reproduce
     attributes:
       label: How to reproduce it
-      description: The smallest description that shows it. If it can be shown with `ferrux-headless`, even better.
+      description: The smallest description that shows it. If it can be shown with `oxispan-headless`, even better.
       render: rust
     validations:
       required: true

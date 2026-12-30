@@ -1,6 +1,6 @@
 [package]
 name = "theatre"
-description = "A small Ferrux app with a component of its own."
+description = "A small Oxispan app with a component of its own."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,8 +17,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-ferrux-bindings.workspace = true
-ferrux-ffi.workspace = true
-ferrux-headless.workspace = true
-ferrux-protocol.workspace = true
-ferrux-ui.workspace = true
+oxispan-bindings.workspace = true
+oxispan-ffi.workspace = true
+oxispan-headless.workspace = true
+oxispan-protocol.workspace = true
+oxispan.workspace = true

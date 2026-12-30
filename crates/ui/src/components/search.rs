@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::Signal;
-use ferrux_protocol::Kind;
+use oxispan_core::Signal;
+use oxispan_protocol::Kind;
 
 use crate::host::{Describe, Host, Mounted};
 

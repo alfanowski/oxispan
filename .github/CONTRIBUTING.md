@@ -1,6 +1,6 @@
 # Contributing
 
-Ferrux is young: the core works, and the renderers have still to prove themselves on a phone.
+Oxispan is young: the core works, and the renderers have still to prove themselves on a phone.
 Right now a bug seen on a real device, or a good argument against a
 [decision](../docs/decisions/README.md), is worth more than a feature.
 
@@ -35,7 +35,7 @@ tools/check   # formatting, lints, tests, documentation: the same as CI
 | --- | --- |
 | `crates/protocol` | What crosses the boundary. Depends on nothing |
 | `crates/core` | Signals and effects. Depends on nothing |
-| `crates/ui` | The components, what an app imports as `ferrux`. Depends on the two above |
+| `crates/ui` | The components, what an app imports as `oxispan`. Depends on the two above |
 | `crates/headless` | The reference renderer. Knows only the protocol |
 | `crates/ffi` | The C boundary, and the macro that declares a custom component. The only `unsafe` code |
 | `platforms` | The native renderers |

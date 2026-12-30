@@ -1,5 +1,5 @@
 // Written by `cargo run -p theatre --bin bindings` from the Rust declaration. Change that, not this.
-import Ferrux
+import Oxispan
 
 /// A theatre seen from above, to choose a seat.
 public struct SeatingPlan: Component {
@@ -29,7 +29,7 @@ extension SeatingPlan {
     public static let name = "SeatingPlan"
     public static let spoken = Spoken.parts
     public static var origin: Origin {
-        Origin(bindings: 0x16d6c987a020391b, library: ferrux_contract_SeatingPlan(), command: "cargo run -p theatre --bin bindings")
+        Origin(bindings: 0x16d6c987a020391b, library: oxispan_contract_SeatingPlan(), command: "cargo run -p theatre --bin bindings")
     }
 }
 
@@ -54,19 +54,19 @@ public protocol SeatingPlanDrawing: Drawing where Shown == SeatingPlan {}
 enum SeatingPlanGeometry {
     /// How high a plan of `seats` seats is, when it is 1 wide.
     static func height(seats: Int, columns: Int) -> Double {
-        ferrux_SeatingPlan_height(UInt32(seats), UInt32(columns))
+        oxispan_SeatingPlan_height(UInt32(seats), UInt32(columns))
     }
 
     /// Where `seat` is.
     static func place(seat: Int, columns: Int) -> SeatingPlanPlace {
         var place = SeatingPlanPlace()
-        ferrux_SeatingPlan_place(UInt32(seat), UInt32(columns), &place)
+        oxispan_SeatingPlan_place(UInt32(seat), UInt32(columns), &place)
         return place
     }
 
     /// The seat under a finger, or `seats` when there is none there.
     static func touched(left: Double, top: Double, seats: Int, columns: Int) -> Int {
-        Int(ferrux_SeatingPlan_touched(left, top, UInt32(seats), UInt32(columns)))
+        Int(oxispan_SeatingPlan_touched(left, top, UInt32(seats), UInt32(columns)))
     }
 }
 
@@ -110,7 +110,7 @@ extension Chart {
     public static let name = "Chart"
     public static let spoken = Spoken.values
     public static var origin: Origin {
-        Origin(bindings: 0x199715cf5601988b, library: ferrux_contract_Chart(), command: "cargo run -p theatre --bin bindings")
+        Origin(bindings: 0x199715cf5601988b, library: oxispan_contract_Chart(), command: "cargo run -p theatre --bin bindings")
     }
 }
 
@@ -136,7 +136,7 @@ enum ChartGeometry {
     /// The span that shows all of `xs`. It is never empty, even when they are.
     static func whole(xs: [Double]) -> ChartSpan {
         var place = ChartSpan()
-        ferrux_Chart_whole(xs, UInt32(xs.count), &place)
+        oxispan_Chart_whole(xs, UInt32(xs.count), &place)
         return place
     }
 
@@ -147,29 +147,29 @@ enum ChartGeometry {
     /// data, nor shows less than the average distance between two points.
     static func visible(xs: [Double], low: Double, high: Double, at: Double, shift: Double, zoom: Double) -> ChartSpan {
         var place = ChartSpan()
-        ferrux_Chart_visible(xs, UInt32(xs.count), low, high, at, shift, zoom, &place)
+        oxispan_Chart_visible(xs, UInt32(xs.count), low, high, at, shift, zoom, &place)
         return place
     }
 
     /// Where `value` is between `low` and `high`, from 0 to 1.
     static func place(value: Double, low: Double, high: Double) -> Double {
-        ferrux_Chart_place(value, low, high)
+        oxispan_Chart_place(value, low, high)
     }
 
     /// What is at `place`, from 0 to 1, between `low` and `high`.
     static func value(place: Double, low: Double, high: Double) -> Double {
-        ferrux_Chart_value(place, low, high)
+        oxispan_Chart_value(place, low, high)
     }
 
     /// Writes the round numbers from `low` to `high`, as many as fit in `round`, and gives
     /// back how many they are.
     static func ticks(low: Double, high: Double, round: inout [Double]) -> Int {
-        Int(ferrux_Chart_ticks(low, high, &round, UInt32(round.count)))
+        Int(oxispan_Chart_ticks(low, high, &round, UInt32(round.count)))
     }
 
     /// As `ticks`, for days: whole days, Mondays, or the first of a month or of a year.
     static func dates(low: Double, high: Double, round: inout [Double]) -> Int {
-        Int(ferrux_Chart_dates(low, high, &round, UInt32(round.count)))
+        Int(oxispan_Chart_dates(low, high, &round, UInt32(round.count)))
     }
 
     /// Writes the line between `low` and `high` and gives back how many points it has.
@@ -178,12 +178,12 @@ enum ChartGeometry {
     /// eight numbers for each pixel across, and four more: when the data has more points
     /// than that, the line keeps what a pixel can show, highest and lowest included.
     static func trace(xs: [Double], ys: [Double], low: Double, high: Double, bottom: Double, top: Double, points: inout [Double]) -> Int {
-        Int(ferrux_Chart_trace(xs, UInt32(xs.count), ys, UInt32(ys.count), low, high, bottom, top, &points, UInt32(points.count)))
+        Int(oxispan_Chart_trace(xs, UInt32(xs.count), ys, UInt32(ys.count), low, high, bottom, top, &points, UInt32(points.count)))
     }
 
     /// Which of `xs` is closest to `x`; 0 when there are none.
     static func nearest(xs: [Double], x: Double) -> Int {
-        Int(ferrux_Chart_nearest(xs, UInt32(xs.count), x))
+        Int(oxispan_Chart_nearest(xs, UInt32(xs.count), x))
     }
 }
 
@@ -207,7 +207,7 @@ extension Seat {
     public var value: WireValue { .list([name.value, taken.value]) }
 }
 
-/// Everything that draws a component of this app: what `FerruxApp.drawings` returns.
+/// Everything that draws a component of this app: what `OxispanApp.drawings` returns.
 enum Drawings {
     @MainActor static let all: [any Drawing.Type] = [
         SeatingPlanView.self,

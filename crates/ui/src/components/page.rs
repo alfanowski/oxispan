@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use ferrux_core::Signal;
-use ferrux_protocol::{Event, Kind, Prop};
+use oxispan_core::Signal;
+use oxispan_protocol::{Event, Kind, Prop};
 
 use super::search::{Search, search};
 use super::{Action, Canvas, Collection, Map, Menu, Notice, Section, Video, Web};
@@ -58,13 +58,13 @@ impl Body for Filled {
 /// A page-filling word is alone in its page, so it is not page content:
 ///
 /// ```compile_fail
-/// use ferrux::{page, section, web};
+/// use oxispan::{page, section, web};
 ///
 /// page("Web").content(section()).fill(web("https://example.com"));
 /// ```
 ///
 /// ```compile_fail
-/// use ferrux::{page, section, web};
+/// use oxispan::{page, section, web};
 ///
 /// page("Web").fill(web("https://example.com")).content(section());
 /// ```

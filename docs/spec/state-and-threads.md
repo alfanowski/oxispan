@@ -123,7 +123,7 @@ after it works. The bytes are opaque to the renderer.
 | | Android | iOS |
 | --- | --- | --- |
 | Asks when | `onSaveInstanceState`, after `onStop` | `stateRestorationActivity(for:)` |
-| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.ferrux.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
+| Where it keeps them | the activity's saved instance state `Bundle`, under `dev.oxispan.kept` | an `NSUserActivity` in the scene session's restoration activity, `userInfo["kept"]`, not eligible for Handoff |
 | Reads them when | `onCreate` reads that one `Bundle` entry before `super.onCreate` and gives it to the renderer | the first `sceneWillEnterForeground` reads `session.stateRestorationActivity` and starts the renderer; Apple says it may not be immediately available at connection, depending on the app's protection class and the device's lock state, and a locked phone has not been tried |
 | Killed by the system, then returned | comes back | comes back |
 | Swiped away, force stopped | fresh | fresh |

@@ -1,0 +1,438 @@
+package dev.oxispan
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Bundle
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import java.util.UUID
+
+private const val PROFILE_PREFIX = "oxispan-web-"
+
+/** Profiles whose WebViews are gone but that the store has not released yet. */
+private val pendingProfiles = mutableSetOf<String>()
+
+/** WebView profiles keep one page's cookies and data apart from the default store, where supported. */
+private val supportsProfiles: Boolean by lazy {
+    val supported = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+    if (supported) {
+        val store = ProfileStore.getInstance()
+        // A process killed before its nodes went leaves its ephemeral profiles behind; no page of
+        // this process has used one yet, so every one with our prefix is stale.
+        for (name in store.getAllProfileNames()) {
+            if (!name.startsWith(PROFILE_PREFIX)) continue
+            try {
+                store.deleteProfile(name)
+            } catch (_: IllegalStateException) {
+                pendingProfiles += name
+                Log.w("Oxispan", "a stale web profile was still in memory and could not be deleted")
+            } catch (_: UnsupportedOperationException) {
+                Log.w("Oxispan", "web profiles went away while a stale profile was being deleted")
+            }
+        }
+    }
+    supported
+}
+
+private fun retryPendingProfiles() {
+    if (pendingProfiles.isEmpty()) return
+    val store = ProfileStore.getInstance()
+    for (name in pendingProfiles.toList()) {
+        try {
+            store.deleteProfile(name)
+            pendingProfiles -= name
+        } catch (_: IllegalStateException) {
+            // The store still holds it; the next release or creation tries again.
+        } catch (_: UnsupportedOperationException) {
+            pendingProfiles.clear()
+            Log.w("Oxispan", "web profiles went away while a stale profile was being deleted")
+            return
+        }
+    }
+}
+
+private fun newProfile() = "$PROFILE_PREFIX${UUID.randomUUID()}"
+
+/** What the page is doing. Every change goes through [WebContent.move]. */
+private sealed interface PageState {
+    data object Nothing : PageState
+    data object Loading : PageState
+    data object Shown : PageState
+    data class Failed(val message: String) : PageState
+}
+
+/** The props that decide what the WebView loads and which store it uses. */
+private data class Asked(val address: String?, val hosts: List<String>, val persistent: Boolean)
+
+/**
+ * `Web`: a WebView with the spec's navigation rules, without a JavaScript interface, file or
+ * content access, mixed content or third-party cookies. A non-persistent node gets its own
+ * WebView profile where profiles exist and deletes it when the node goes; elsewhere its data
+ * shares the default store and is never cleared, so persistent pages keep theirs.
+ */
+internal class WebContent(private val node: Node, private val renderer: Renderer) : ViewContent {
+    private val navigation = WebNavigation(null, emptyList())
+    private var view: WebView? = null
+    private var saved: Bundle? = null
+    private var asked = Asked(null, emptyList(), node.props.persistent)
+    private var paused = true
+    private var released = false
+
+    private var generation by mutableIntStateOf(0)
+    private var state by mutableStateOf<PageState>(PageState.Nothing)
+    private var canGoBack by mutableStateOf(false)
+
+    /** Never used twice, in this process or the next: node ids start again, and data must not come back with them. */
+    private var profile = newProfile()
+
+    init {
+        navigation.pause()
+    }
+
+    @Composable
+    override fun Content(modifier: Modifier, padding: PaddingValues) {
+        val context = LocalContext.current
+        val props = node.props
+        val version = generation
+        LaunchedEffect(context, version, props.address, props.hosts, props.persistent) {
+            sync(context, Asked(props.address, props.hosts, props.persistent))
+        }
+        val failure = (state as? PageState.Failed)?.message
+        BackHandler(enabled = canGoBack) {
+            navigation.back()
+            view?.goBack()
+        }
+        Box(modifier.fillMaxSize().padding(padding)) {
+            key(version) {
+                AndroidView(
+                    factory = { obtain(it) },
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = ::releaseView,
+                )
+            }
+            if (failure != null) {
+                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface)) {
+                    Unavailable(failure, modifier = Modifier.fillMaxSize()) {
+                        Button(onClick = { retry(context) }) { Text(stringResource(R.string.oxispan_refresh)) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Applies the node's props; while paused the machine holds the load for resume. */
+    private fun sync(context: Context, next: Asked) {
+        if (released) return
+        val previous = asked
+        if (previous == next) {
+            if (state == PageState.Nothing) requestAddress(context)
+            return
+        }
+        asked = next
+        if (previous.hosts != next.hosts) navigation.setHosts(next.hosts)
+        if (previous.persistent != next.persistent) {
+            saved = null
+            destroyWebView(deleteProfile = !previous.persistent)
+            generation++
+            navigation.setAddress(next.address?.let(::pageOf))
+            requestAddress(context)
+            return
+        }
+        if (previous.address != next.address) {
+            navigation.setAddress(next.address?.let(::pageOf))
+        }
+        if (previous.address != next.address || state == PageState.Nothing) requestAddress(context)
+    }
+
+    private fun requestAddress(context: Context) {
+        val effect = navigation.start()
+        if (effect == WebEffect.None) move(PageState.Failed(context.getString(R.string.oxispan_bad_address)))
+        else run(effect)
+    }
+
+    /** Carries out what the navigation machine decided. */
+    private fun run(effect: WebEffect) {
+        when (effect) {
+            WebEffect.None -> {}
+            WebEffect.Stop -> view?.stopLoading()
+            WebEffect.Held, is WebEffect.Load -> {
+                move(PageState.Loading)
+                if (effect is WebEffect.Load && !paused) view?.loadUrl(effect.url)
+            }
+        }
+    }
+
+    private fun retry(context: Context) {
+        val effect = navigation.retry()
+        if (effect == WebEffect.None) requestAddress(context) else run(effect)
+    }
+
+    private fun move(next: PageState) {
+        state = next
+        view?.visibility = if (next is PageState.Failed) View.INVISIBLE else View.VISIBLE
+        refreshBack()
+    }
+
+    private fun obtain(context: Context): WebView {
+        val existing = view
+        if (existing != null && existing.context === context) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            return existing
+        }
+        if (existing != null) {
+            saved = if (state is PageState.Shown) Bundle().also { existing.saveState(it) } else null
+            destroyWebView(deleteProfile = false)
+        }
+        return createWebView(context)
+    }
+
+    private fun createWebView(context: Context): WebView {
+        val created = WebView(context)
+        val profiles = supportsProfiles
+        if (profiles) retryPendingProfiles()
+        if (!asked.persistent && profiles) WebViewCompat.setProfile(created, profile)
+        created.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            safeBrowsingEnabled = true
+            // New windows arrive as main-frame navigations, so the rule judges them as such.
+            setSupportMultipleWindows(false)
+        }
+        // Before any other CookieManager call: they have no effect afterwards.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(created, false)
+        created.webViewClient = Client()
+        view = created
+        val restored = saved?.let(created::restoreState)
+        saved = null
+        // restoreState starts the restored entry's load (state_serializer.cc: RestoreFromPickle
+        // calls LoadIfNecessary), but the page was already shown when it was saved; what cannot be
+        // restored is loaded again, now or when it is resumed.
+        if (state is PageState.Shown && restored == null) run(navigation.restoreShown())
+        if (paused) {
+            created.onPause()
+        } else {
+            created.onResume()
+            run(navigation.resume())
+        }
+        return created
+    }
+
+    private fun releaseView(view: WebView) {
+        if (view === this.view) (view.parent as? ViewGroup)?.removeView(view)
+    }
+
+    override fun pause() {
+        if (paused) return
+        paused = true
+        view?.onPause()
+        run(navigation.pause())
+    }
+
+    override fun resume() {
+        if (released || !paused) return
+        paused = false
+        val current = view ?: return
+        current.onResume()
+        run(navigation.resume())
+    }
+
+    override fun detach() {
+        val current = view ?: return
+        saved = if (state is PageState.Shown) Bundle().also { current.saveState(it) } else null
+        destroyWebView(deleteProfile = false)
+        paused = true
+    }
+
+    override fun release() {
+        if (released) return
+        released = true
+        paused = true
+        saved = null
+        destroyWebView(deleteProfile = !asked.persistent)
+    }
+
+    private fun destroyWebView(deleteProfile: Boolean) {
+        val current = view
+        view = null
+        canGoBack = false
+        navigation.pause()
+        navigation.detach()
+        if (current != null) {
+            (current.parent as? ViewGroup)?.removeView(current)
+            current.destroy()
+        }
+        if (deleteProfile) deleteProfile()
+    }
+
+    private fun deleteProfile() {
+        if (!supportsProfiles) return
+        val name = profile
+        profile = newProfile()
+        pendingProfiles += name
+        retryPendingProfiles()
+        if (name in pendingProfiles) {
+            Log.w("Oxispan", "a web profile was still in memory and will be deleted later")
+        }
+    }
+
+    private fun openBrowser(context: Context?, uri: Uri) {
+        if (context == null) {
+            Log.w("Oxispan", "a web link had no context to open in")
+            return
+        }
+        val intent = Intent(Intent.ACTION_VIEW, uri)
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Log.w("Oxispan", "no app opens a web link")
+        }
+    }
+
+    private fun refreshBack() {
+        canGoBack = view?.canGoBack() == true
+    }
+
+    /** Stops a navigation the rule refused and puts the page the user was on back in view, if it was in view. */
+    private fun leave(target: WebView) {
+        target.stopLoading()
+        if (state is PageState.Failed) return
+        val previous = navigation.shownPage?.address
+        if (target.canGoBack() && (previous == null || target.url != previous)) target.goBack()
+    }
+
+    private inner class Client : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+            if (view != null && view !== this@WebContent.view) return true
+            if (request == null) return true
+            val uri = request.url ?: return true
+            val main = request.isForMainFrame
+            val decision = navigation.request(
+                pageOf(uri),
+                if (main) WebFrame.Main else WebFrame.Subframe,
+                request.hasGesture(),
+                request.isRedirect,
+                request.method.equals("GET", ignoreCase = true),
+            )
+            return when (decision) {
+                WebDecision.Allow -> false
+                WebDecision.Cancel -> true
+                WebDecision.OpenInBrowser -> {
+                    openBrowser(view?.context ?: this@WebContent.view?.context, uri)
+                    true
+                }
+            }
+        }
+
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            val target = view?.takeIf { it === this@WebContent.view } ?: return
+            if (paused) return
+            val page = url?.let(::pageOf) ?: return
+            if (navigation.started(page) != WebDecision.Allow) return leave(target)
+            move(PageState.Loading)
+        }
+
+        override fun onPageCommitVisible(view: WebView?, url: String?) {
+            if (view == null || view !== this@WebContent.view || paused) return
+            navigation.commit(url?.let(::pageOf))
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            if (view != null && view === this@WebContent.view) refreshBack()
+        }
+
+        override fun onPageFinished(view: WebView?, url: String?) {
+            if (view == null || view !== this@WebContent.view || paused) return
+            val finish = navigation.finished(url?.let(::pageOf)) ?: return refreshBack()
+            finish.navigated?.let { renderer.send(Event.Navigated(node.id, it)) }
+            move(PageState.Shown)
+        }
+
+        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+            val target = view?.takeIf { it === this@WebContent.view } ?: return
+            if (request?.isForMainFrame != true || paused) return
+            val page = request.url?.let(::pageOf) ?: return
+            if (!navigation.failed(page)) return
+            val message = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                ?: target.context.getString(R.string.oxispan_page_failed)
+            move(PageState.Failed(message))
+        }
+
+        override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler, error: SslError?) {
+            handler.cancel()
+            val target = view?.takeIf { it === this@WebContent.view } ?: return
+            if (paused) return
+            val page = error?.url?.let(::pageOf) ?: return
+            if (!navigation.failed(page, frameKnown = false)) return
+            move(PageState.Failed(target.context.getString(R.string.oxispan_page_failed)))
+        }
+
+        override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            view?.takeIf { it === this@WebContent.view }?.let { gone ->
+                val message = gone.context.getString(R.string.oxispan_page_failed)
+                navigation.lost()
+                destroyWebView(deleteProfile = false)
+                move(PageState.Failed(message))
+                generation++
+            }
+            return true
+        }
+    }
+}
+
+private fun pageOf(url: String): WebPage = pageOf(Uri.parse(url))
+
+/**
+ * The parts of [uri] with their escapes: decoding them would make different addresses one page. What
+ * an author may write plainly and the WebView escapes, like `è` or a space, is escaped here too.
+ */
+internal fun pageOf(uri: Uri): WebPage = WebPage(
+    uri.scheme,
+    uri.host,
+    uri.port,
+    Uri.encode(uri.encodedPath.orEmpty(), PLAIN),
+    Uri.encode(uri.encodedQuery, "$PLAIN{}\\^`")?.replace("'", "%27"),
+    uri.toString(),
+)
+
+/** What the WebView leaves as it is, everywhere: the escapes already there and the characters that separate. */
+private const val PLAIN = "%/?:@&=+$,;[]|"

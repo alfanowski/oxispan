@@ -1,4 +1,4 @@
-//! The wire contract between the Ferrux core and its native renderers.
+//! The wire contract between the Oxispan core and its native renderers.
 //!
 //! The core speaks in [`Batch`]es of [`Op`]s; a renderer answers with
 //! [`Event`]s. Both cross the boundary as bytes, through [`Batch::encode`] and

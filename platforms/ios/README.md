@@ -6,9 +6,9 @@ later.
 An app needs two lines of Swift, and the rest is Rust:
 
 ```swift
-import Ferrux
+import Oxispan
 
-@main final class NotesApp: FerruxApp {}
+@main final class NotesApp: OxispanApp {}
 ```
 
 To see one, open `examples/notes/ios/Notes.xcodeproj` and run it. Xcode builds the Rust side by
@@ -59,7 +59,7 @@ The page says what it means, and the place decides the rest:
 
 ## Asking the system
 
-The `Ferrux` target knows the request and answer shapes, the `Registry`, the usage check, the
+The `Oxispan` target knows the request and answer shapes, the `Registry`, the usage check, the
 file directory and the screens that need only UIKit (`share`, `take_photo`, `pick_file`,
 `edit_video`, `define`), because UIKit is always linked. Every other system family is its own
 optional product, so an app that does not ask for photos does not link PhotosUI, PassKit,
@@ -67,37 +67,37 @@ Contacts, EventKit and the rest:
 
 | Product | Requests | Framework |
 | --- | --- | --- |
-| `FerruxAskSafari` | `browse` | SafariServices |
-| `FerruxAskPhotos` | `pick_media` | PhotosUI |
-| `FerruxAskVision` | `scan` | VisionKit |
-| `FerruxAskMessages` | `compose_mail`, `compose_message` | MessageUI |
-| `FerruxAskSignIn` | `sign_in` | AuthenticationServices |
-| `FerruxAskPasses` | `add_pass` | PassKit |
-| `FerruxAskLocation` | `current_location` | CoreLocation |
-| `FerruxAskContacts` | `pick_contact`, `show_contact` | Contacts, ContactsUI |
-| `FerruxAskEvents` | `add_event` | EventKit, EventKitUI |
-| `FerruxAskMap` | `show_place`, `look_around` | MapKit |
-| `FerruxAskPreview` | `preview` | QuickLook |
+| `OxispanAskSafari` | `browse` | SafariServices |
+| `OxispanAskPhotos` | `pick_media` | PhotosUI |
+| `OxispanAskVision` | `scan` | VisionKit |
+| `OxispanAskMessages` | `compose_mail`, `compose_message` | MessageUI |
+| `OxispanAskSignIn` | `sign_in` | AuthenticationServices |
+| `OxispanAskPasses` | `add_pass` | PassKit |
+| `OxispanAskLocation` | `current_location` | CoreLocation |
+| `OxispanAskContacts` | `pick_contact`, `show_contact` | Contacts, ContactsUI |
+| `OxispanAskEvents` | `add_event` | EventKit, EventKitUI |
+| `OxispanAskMap` | `show_place`, `look_around` | MapKit |
+| `OxispanAskPreview` | `preview` | QuickLook |
 
 The view words draw with frameworks that are optional the same way:
 
 | Product | Words | Framework |
 | --- | --- | --- |
-| `FerruxWeb` | `web` | WebKit |
-| `FerruxVideo` | `video` | AVKit |
-| `FerruxMap` | `map`, `pin` | MapKit |
-| `FerruxLinkPreview` | `link_preview` | LinkPresentation |
-| `FerruxDrawing` | `drawing` | PencilKit |
+| `OxispanWeb` | `web` | WebKit |
+| `OxispanVideo` | `video` | AVKit |
+| `OxispanMap` | `map`, `pin` | MapKit |
+| `OxispanLinkPreview` | `link_preview` | LinkPresentation |
+| `OxispanDrawing` | `drawing` | PencilKit |
 
 Every module conforms to `Module` and registers its screens or view content into the renderer's
-own `Registry`. An app names the modules it links on `FerruxApp`; there is no global state:
+own `Registry`. An app names the modules it links on `OxispanApp`; there is no global state:
 
 ```swift
-import Ferrux
-import FerruxAskPhotos
-import FerruxWeb
+import Oxispan
+import OxispanAskPhotos
+import OxispanWeb
 
-@main final class NotesApp: FerruxApp {
+@main final class NotesApp: OxispanApp {
     override var modules: [any Module.Type] { [AskPhotos.self, WebViews.self] }
 }
 ```
@@ -117,7 +117,7 @@ An app that has [components of its own](../../docs/spec/custom-components.md) ad
 drawing that is missing does not compile:
 
 ```swift
-@main final class TheatreApp: FerruxApp {
+@main final class TheatreApp: OxispanApp {
     override var drawings: [any Drawing.Type] { Drawings.all }
 }
 ```
@@ -129,7 +129,7 @@ sheet dragged away, every control in the settings.
 
 Each view word's content belongs to its node, so a reused cell only hosts its view. A kind
 whose module is not named stops with a sentence that says to link its module and add it to
-`FerruxApp.modules`.
+`OxispanApp.modules`.
 
 ## Type-check
 
