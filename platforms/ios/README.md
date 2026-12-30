@@ -24,8 +24,7 @@ cargo run -p oxispan-dev -- notes --ios dev.oxispan.notes
 
 Each save reloads the app from the core on this computer, keeping the state the tool holds. With
 several simulators booted, set `IOS_SIMULATOR` to one's name or UDID. A real iPhone cannot reach
-this computer's `127.0.0.1`, so only the simulator is supported. The iOS development connection has
-been tested over a socket, not yet with an app on a simulator.
+this computer's `127.0.0.1`, so only the simulator is supported.
 
 To see a save reload the notes app on a simulator, as a person would:
 

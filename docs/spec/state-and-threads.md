@@ -303,14 +303,14 @@ the real socket. The tool's `adb` calls were tried against a fake `adb`, and its
 calls against a fake `xcrun`, that answer each case. On Android, `DevLineTest` runs on the plain JVM
 over a real socket: the hello bytes, frames split one byte at a time, a length over the limit, a
 refusal, the end of the stream, and a thousand events leaving in order. `tools/reload-android` runs
-on the emulator in CI. On iOS, `DevTests` runs on this Mac without a window: the same vectors from
+on the emulator in CI. On iOS, `tools/reload-ios` runs on a simulator in
+CI, and `DevTests` covers what it cannot: the same vectors from
 `tools/dev/vectors/dev.txt`, frames one byte at a time and cut in the length or payload, a length
 over the limit refused before allocating, a refusal including an empty one, a clean end in memory
 and on a real socket, a refused port, a batch after the answer wait, cancellation, a thousand events
 in order over a real socket, and the development sink's drop, failure, timeout, nil save and
 unreadable value cases. `tools/typecheck-ios` checks the package with and without `-DDEBUG`, and
-that the release module has no development types. No physical phone and no app on an iOS simulator
-have connected to the tool yet.
+that the release module has no development types. No physical phone has connected to the tool yet.
 
 **Measured on this Mac, with the headless renderer.** Twenty title edits of a
 small test app, one after the other, at 1-minute load 2.5. The gap is from the
