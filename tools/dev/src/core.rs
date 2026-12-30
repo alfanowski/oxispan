@@ -19,7 +19,9 @@ use ferrux_ffi::loader::{
 
 use crate::session::Message;
 
+/// What a core gets to leave by itself.
 const STOP_LIMIT: Duration = Duration::from_millis(500);
+/// Messages waiting for a core. One that lets them pile up has stopped reading.
 const QUEUE_LIMIT: usize = 64;
 pub(crate) const SAVE_PATIENCE: Duration = Duration::from_millis(1500);
 
@@ -175,6 +177,7 @@ fn write_loop(mut output: UnixStream, inbox: &mpsc::Receiver<Vec<u8>>, stop: &At
     // Dropping the stream closes the child's input, which tells it to stop.
 }
 
+/// By hand, since a write that blocks could not be told to stop.
 fn write_all(output: &mut UnixStream, mut bytes: &[u8], stop: &AtomicBool) -> io::Result<()> {
     while !bytes.is_empty() && !stop.load(Ordering::Relaxed) {
         match output.write(bytes) {

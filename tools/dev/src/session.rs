@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -14,81 +14,19 @@ use ferrux_protocol::{Batch, Event, WIRE_VERSION};
 use crate::compile::{self, Built};
 use crate::core::{Answer, Core, SAVE_PATIENCE};
 use crate::depinfo;
-use crate::frame::{self, LIMIT};
+use crate::frame::LIMIT;
 use crate::hello::{Contract, Greeting};
-use crate::net::{self, Decision, NetEvent, WRITE_PATIENCE};
+use crate::net::{self, Decision, NetEvent};
+use crate::renderer::{Candidate, CoreState, Desk, Line, Renderer};
 use crate::secret::Secret;
 use crate::view::View;
 use crate::watch::{PERIOD, Watch};
 
-pub(crate) struct Line {
-    pub(crate) id: u64,
-    pub(crate) writer: TcpStream,
-    pub(crate) contracts: Vec<Contract>,
-}
-
-impl Line {
-    pub(crate) fn send(&mut self, bytes: &[u8]) -> Result<(), String> {
-        frame::write(&mut self.writer, bytes).map_err(|error| {
-            if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) {
-                format!(
-                    "the renderer stopped (did not read within {} ms); disconnected",
-                    WRITE_PATIENCE.as_millis()
-                )
-            } else {
-                format!("the renderer stopped (the connection failed: {error}); disconnected")
-            }
-        })
-    }
-
-    pub(crate) fn close(self) {
-        let _ = self.writer.shutdown(Shutdown::Both);
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct CoreState {
-    pub(crate) core: Option<Core>,
-    pub(crate) next: Option<Core>,
-}
-
-impl CoreState {
-    pub(crate) fn save(&self, patience: Duration) -> Option<Vec<u8>> {
-        self.core.as_ref()?.save(patience)
-    }
-
-    pub(crate) fn running(&self, core_id: u64) -> Option<&Core> {
-        self.core.as_ref().filter(|core| core.id == core_id)
-    }
-}
-
-pub(crate) struct Renderer {
-    pub(crate) line: Line,
-    pub(crate) view: View,
-    pub(crate) core: CoreState,
-}
-
-pub(crate) struct Candidate {
-    pub(crate) line: Line,
-    pub(crate) decide: Sender<Decision>,
-    pub(crate) loader: Core,
-}
-
-impl Candidate {
-    pub(crate) fn refuse(self, sentence: &str) {
-        let _ = self.decide.send(Decision::Refuse(sentence.to_owned()));
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct Desk {
-    pub(crate) active: Option<Renderer>,
-    pub(crate) candidate: Option<Candidate>,
-}
-
+/// Connections that have not said the secret yet. The oldest goes, so that silence keeps nobody out.
 const MAX_UNPROVEN: usize = 16;
 const CONTRACT_PATIENCE: Duration = Duration::from_millis(1000);
 
+/// What the threads tell the loop, the only one that changes anything.
 pub(crate) enum Message {
     Net(NetEvent),
     CoreReady(u64),
@@ -100,6 +38,7 @@ pub(crate) enum Message {
 struct Build {
     generation: u64,
     started: SystemTime,
+    /// A file was saved after cargo began: what comes out is not shown.
     stale: bool,
 }
 
@@ -107,6 +46,7 @@ struct Session {
     app: String,
     tx: Sender<Message>,
     library: PathBuf,
+    /// The last state any core gave: what the next one starts from, even if this one dies.
     kept: Option<Vec<u8>>,
     next_core: u64,
     next_connection: u64,
@@ -127,6 +67,7 @@ impl Session {
         Core::spawn(id, library, self.tx.clone())
     }
 
+    /// Saves now, in case the core dies before the swap, and gives up a library that is already old.
     fn noticed(&mut self) {
         let saved = self
             .desk
@@ -159,6 +100,7 @@ impl Session {
         }
     }
 
+    /// The old core keeps answering while this one loads, which takes most of the wait.
     fn install_loader(&mut self, core: Core) {
         if let Some(candidate) = self.desk.candidate.as_mut() {
             drop(std::mem::replace(&mut candidate.loader, core));
@@ -284,6 +226,8 @@ impl Session {
             }
         }
     }
+
+    /// Asked of a library that is loaded and not started, so nothing starts for an app that is refused.
     fn contracts_issue(&self, core: &Core, contracts: &[Contract]) -> Option<String> {
         contracts.iter().find_map(|contract| {
             match core.contract(&contract.name, CONTRACT_PATIENCE) {
@@ -299,6 +243,7 @@ impl Session {
         })
     }
 
+    /// Its state is asked for before its core goes: the renderer that comes next starts there.
     fn retire(&mut self, renderer: Renderer) {
         self.kept = renderer.core.save(SAVE_PATIENCE).or(self.kept.take());
         let Renderer { line, core, .. } = renderer;
@@ -354,6 +299,7 @@ impl Session {
         });
     }
 
+    /// The swap: the old core is asked for its state and gone before the new one starts from it.
     fn ready_renderer(&mut self, mut renderer: Renderer, core_id: u64) -> Renderer {
         let Some(pending) = renderer.core.next.take_if(|c| c.id == core_id) else {
             return renderer;
@@ -490,6 +436,7 @@ impl Session {
         }
     }
 
+    /// Shows what cargo built, unless a file has been saved since: then it is built again instead.
     fn handle_built(
         &mut self,
         generation: u64,
@@ -573,6 +520,7 @@ fn io<T>(result: std::io::Result<T>) -> Result<T, String> {
     result.map_err(|error| error.to_string())
 }
 
+/// Runs the tool for `app` until something ends the session, and says what.
 pub(crate) fn run(app: String) -> Result<(), String> {
     let built = compile::build(&app).map_err(|()| "the app did not build".to_owned())?;
     let dep_text = fs::read_to_string(&built.dep_info)

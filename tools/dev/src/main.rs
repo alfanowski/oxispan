@@ -13,6 +13,7 @@ mod frame;
 mod hello;
 mod ids;
 mod net;
+mod renderer;
 mod secret;
 mod session;
 mod view;

@@ -53,6 +53,7 @@ fn contracts(input: &mut impl Read) -> Option<Vec<Contract>> {
     Some(contracts)
 }
 
+/// Nothing after the secret is read unless the secret is right.
 pub(crate) fn read_for(input: &mut impl Read, expected: &Secret) -> Greeting {
     match exact::<SECRET_LEN>(input) {
         Some(secret) if expected.matches(&secret) => {}

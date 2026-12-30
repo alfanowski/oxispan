@@ -5,6 +5,7 @@
 
 use std::io::{self, Read, Write};
 
+/// The largest message either side may send.
 pub(crate) const LIMIT: usize = 16 * 1024 * 1024;
 
 pub(crate) fn write(out: &mut impl Write, bytes: &[u8]) -> io::Result<()> {
@@ -26,6 +27,7 @@ pub(crate) enum FrameRead {
     Closed,
 }
 
+/// The length is checked before anything is allocated for it.
 pub(crate) fn read(input: &mut impl Read) -> io::Result<FrameRead> {
     let mut length = [0_u8; 4];
     match input.read_exact(&mut length) {

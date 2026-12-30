@@ -5,6 +5,7 @@ use ferrux_protocol::{Batch, Event, NodeId, Op};
 
 use crate::ids::IdSpace;
 
+/// What one renderer has seen: it takes a change of core for one more batch.
 #[derive(Default)]
 pub(crate) struct View {
     ids: IdSpace,
@@ -14,6 +15,7 @@ pub(crate) struct View {
 }
 
 impl View {
+    /// The next batch is the first of another core: new ids above the old ones, the same count of batches.
     pub(crate) fn restart_core(&mut self) {
         self.ids.restart();
         self.origin = self.origin.saturating_add(std::mem::take(&mut self.local));
@@ -68,11 +70,13 @@ impl View {
         self.local == 0
     }
 
+    /// The event for the core that runs now, or `None` when its node was of an earlier one.
     pub(crate) fn event(&self, event: &Event) -> Option<Event> {
         self.ids.event(event)
     }
 }
 
+/// Takes away what is on the screen and puts `shifted` there, in one batch.
 pub(crate) fn splice(tree: &Headless, shifted: Batch, sequence: u64) -> Batch {
     let mut ops = Vec::new();
     if let Some(root) = tree.view(NodeId::ROOT) {

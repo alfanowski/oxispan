@@ -44,6 +44,8 @@ impl Watch {
         changed
     }
 
+    /// Takes the files of a new build. True when one that is new here was saved after `started`: cargo may have
+    /// read it before.
     pub(crate) fn replace(&mut self, paths: Vec<PathBuf>, started: SystemTime) -> bool {
         let old = std::mem::take(&mut self.files);
         let mut late = false;

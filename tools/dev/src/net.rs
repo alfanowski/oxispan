@@ -11,7 +11,9 @@ use crate::hello::{self, Greeting};
 use crate::secret::Secret;
 use crate::session::Message;
 
+/// For the whole hello, not for each read: a byte now and then buys no time.
 const HELLO_PATIENCE: Duration = Duration::from_secs(5);
+/// A renderer that reads nothing for so long, stopped in a debugger maybe, is let go.
 pub(crate) const WRITE_PATIENCE: Duration = Duration::from_millis(500);
 const REFUSAL_DRAIN: Duration = Duration::from_millis(200);
 const DRAIN_LIMIT: usize = 4096;
@@ -28,6 +30,7 @@ pub(crate) enum Decision {
     Refuse(String),
 }
 
+/// Reads until one moment, however many reads it takes.
 struct Until<'a> {
     stream: &'a mut TcpStream,
     deadline: Instant,

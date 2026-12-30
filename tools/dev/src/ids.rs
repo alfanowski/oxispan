@@ -14,16 +14,19 @@ impl IdSpace {
         Self::default()
     }
 
+    /// A new core starts above every id an earlier one used.
     pub(crate) const fn restart(&mut self) {
         self.offset = self.highest;
     }
 
+    /// Moves `batch` into the renderer's ids, or says that they ran out.
     pub(crate) fn admit(&mut self, batch: &Batch) -> Result<Batch, IdOverflow> {
         let shifted = batch.shifted(i64::from(self.offset))?;
         self.highest = self.highest.max(highest(&shifted).unwrap_or(0));
         Ok(shifted)
     }
 
+    /// `None` when the event names a node of an earlier core.
     pub(crate) fn event(&self, event: &Event) -> Option<Event> {
         event.brought_back(self.offset)
     }

@@ -24,6 +24,7 @@ impl Secret {
         out
     }
 
+    /// Looks at every byte, so that the time it takes tells nothing.
     pub(crate) fn matches(&self, given: &[u8]) -> bool {
         given.len() == LEN
             && given
