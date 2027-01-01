@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""Shows that a save reloads the notes app on an iOS simulator, as a person sees it.
+
+Needs Xcode, `rustup target add aarch64-apple-ios-sim`, and cargo. The script boots the named
+simulator if it is not booted, builds the notes UI test, then starts only
+ReloadTests.testASaveReloadsTheApp with TEST_RUNNER_OXISPAN_RELOAD set. The test, which is skipped
+without that variable, edits examples/notes/src/pages.rs itself: it opens the sheet, types half a
+note, changes a title in the source, sees the new title with the draft still in the field, breaks
+the source and waits for the tool's log to say that the build failed, saves the note and sees it in
+the list, mends the source and sees the old title. When the test writes that it is ready, the
+script starts the tool with `--ios dev.oxispan.notes` and IOS_SIMULATOR set; the tool starts the app.
+The test writes the seconds from the save to the new title in the directory, and the script prints
+them. The source is put back in `finally` and everything this script started is stopped; the
+simulator is shut down only if this script booted it. On failure the directory keeps the tool's
+log, a screenshot and the app's log.
+
+    tools/reload-ios <simulator> <directory>
+"""
+
+import contextlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import simulator
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "examples/notes/src/pages.rs"
+PROJECT = ROOT / "examples/notes/ios/Notes.xcodeproj"
+DERIVED = ROOT / "target/xcode"
+APP = "dev.oxispan.notes"
+TEST = "NotesUITests/ReloadTests/testASaveReloadsTheApp"
+READY = "ready"
+SECONDS = "reload-seconds"
+RESULTS = "test.xcresult"
+# Xcode ends the test itself, and so writes down what it did: the whole minutes are its own rule.
+LIMIT = ("-test-timeouts-enabled", "YES", "-maximum-test-execution-time-allowance", "600")
+BUILD_TIME = 600
+READY_TIME = 240
+TOOL_START = 180
+TEST_TIME = 780  # More than LIMIT, for what comes before and after the test.
+COMMAND_TIME = 60
+
+
+def read(path):
+    try:
+        return path.read_text(errors="replace")
+    except OSError:
+        return ""
+
+
+def tail(text, length=4000):
+    return text[-length:]
+
+
+def run_bounded(words, log_path, timeout, what):
+    """Runs a command of our own in its own process group, with a limit, and keeps its output."""
+    with log_path.open("w") as log:
+        try:
+            process = subprocess.Popen(
+                words,
+                cwd=str(ROOT),
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise AssertionError(f"{what}: {words[0]} could not start: {error}")
+        try:
+            code = process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            stop(process)
+            raise AssertionError(f"{what}: waited {timeout} s for it to finish")
+        except BaseException:
+            stop(process)
+            raise
+    output = read(log_path)
+    if code != 0:
+        raise AssertionError(f"{what} failed with exit {code}:\n{tail(output)}")
+    return output
+
+
+# What macOS answers for a group that is gone, and for one that has only just ended.
+GONE = (ProcessLookupError, PermissionError)
+
+
+def stop(process):
+    """Ends the process and all that it started, asking first."""
+    if process is None:
+        return
+    with contextlib.suppress(*GONE):
+        os.killpg(process.pid, signal.SIGTERM)
+        end = time.monotonic() + 5
+        while time.monotonic() < end:
+            process.poll()
+            os.killpg(process.pid, 0)
+            time.sleep(0.05)
+        os.killpg(process.pid, signal.SIGKILL)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(timeout=5)
+
+
+def app_log(udid):
+    words = [
+        "xcrun",
+        "simctl",
+        "spawn",
+        udid,
+        "log",
+        "show",
+        "--style",
+        "compact",
+        "--last",
+        "30m",
+        "--predicate",
+        'subsystem == "dev.oxispan"',
+    ]
+    try:
+        done = subprocess.run(words, capture_output=True, timeout=COMMAND_TIME)
+    except subprocess.TimeoutExpired:
+        raise AssertionError(f"simctl log show did not finish within {COMMAND_TIME} s")
+    except OSError as error:
+        raise AssertionError(f"simctl log show could not start: {error}")
+    out = done.stdout.decode(errors="replace")
+    err = done.stderr.decode(errors="replace")
+    if done.returncode != 0:
+        said = err.strip() or out.strip() or "it said nothing"
+        raise AssertionError(f"simctl log show ended with {done.returncode}: {said}")
+    return out + (f"\n{err}" if err.strip() else "")
+
+
+def keep(directory, udid):
+    """The tool's log, a screenshot and the app's log, with any unread log called out."""
+    if udid is None:
+        return
+    try:
+        done = subprocess.run(
+            ["xcrun", "simctl", "io", udid, "screenshot", str(directory / "screen.png")],
+            capture_output=True,
+            timeout=COMMAND_TIME,
+        )
+        if done.returncode != 0:
+            said = done.stderr.decode(errors="replace").strip()
+            print(f"could not take a screenshot: {said}", file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"could not take a screenshot: {error}", file=sys.stderr)
+    try:
+        text = app_log(udid)
+    except (AssertionError, OSError, subprocess.SubprocessError) as error:
+        text = f"the app's log could not be read: {error}\n"
+        print(text, file=sys.stderr, end="")
+    (directory / "app.log").write_text(text)
+
+
+def shutdown(udid):
+    try:
+        done = subprocess.run(
+            ["xcrun", "simctl", "shutdown", udid],
+            capture_output=True,
+            timeout=COMMAND_TIME,
+        )
+        if done.returncode != 0:
+            said = done.stderr.decode(errors="replace").strip()
+            print(f"could not shut down simulator {udid}: {said}", file=sys.stderr)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"could not shut down simulator {udid}: {error}", file=sys.stderr)
+
+
+def xcodebuild(udid, action, *extra):
+    return [
+        "xcodebuild",
+        action,
+        "-project",
+        str(PROJECT),
+        "-scheme",
+        "Notes",
+        "-destination",
+        f"platform=iOS Simulator,id={udid}",
+        "-derivedDataPath",
+        str(DERIVED),
+        "-parallel-testing-enabled",
+        "NO",
+        *extra,
+        "-quiet",
+        # After a failure Xcode would look through the whole simulator, for ten minutes and more.
+        "-collect-test-diagnostics",
+        "never",
+    ]
+
+
+def start_test(udid, directory, test_log_path):
+    words = xcodebuild(udid, "test-without-building", "-only-testing:" + TEST, "-resultBundlePath", str(directory / RESULTS), *LIMIT)
+    environment = os.environ.copy()
+    environment["TEST_RUNNER_OXISPAN_RELOAD"] = str(directory)
+    with test_log_path.open("w") as log:
+        try:
+            return subprocess.Popen(
+                words,
+                cwd=str(ROOT),
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise AssertionError(f"step test runner: xcodebuild could not start: {error}")
+
+
+def wait_ready(test, directory, test_log_path):
+    ready = directory / READY
+    end = time.monotonic() + READY_TIME
+    while time.monotonic() < end:
+        if ready.exists():
+            return
+        if test.poll() is not None:
+            raise AssertionError(
+                f"step test runner: the UI test stopped before it wrote {READY} (exit {test.returncode}):\n"
+                f"{tail(read(test_log_path))}"
+            )
+        time.sleep(0.2)
+    raise AssertionError(f"step test runner: waited {READY_TIME} s for the UI test to write {ready}")
+
+
+def start_tool(udid, tool_log_path):
+    environment = os.environ.copy()
+    environment["IOS_SIMULATOR"] = udid
+    with tool_log_path.open("w") as log:
+        try:
+            return subprocess.Popen(
+                ["cargo", "run", "--quiet", "-p", "oxispan-dev", "--", "notes", "--ios", APP],
+                cwd=str(ROOT),
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise AssertionError(f"step tool: cargo could not start: {error}")
+
+
+def wait_tool(tool, test, tool_log_path, test_log_path):
+    end = time.monotonic() + TOOL_START
+    while time.monotonic() < end:
+        text = read(tool_log_path)
+        if "oxispan dev: listening on 127.0.0.1:" in text and f"oxispan dev: started {APP} on " in text:
+            return
+        if tool.poll() is not None:
+            raise AssertionError(
+                f"step tool: the tool stopped before it started the app (exit {tool.returncode}):\n"
+                f"{tail(text)}"
+            )
+        if test.poll() is not None:
+            raise AssertionError(
+                f"step UI test: the test stopped while waiting for the app to start (exit {test.returncode}):\n"
+                f"{tail(read(test_log_path))}"
+            )
+        time.sleep(0.2)
+    raise AssertionError(f"step tool: waited {TOOL_START} s for the tool to start the app:\n{tail(read(tool_log_path))}")
+
+
+def results(directory, what, *more):
+    """One part of what Xcode wrote of the test; `-quiet` keeps it out of the log. Empty when it cannot be read."""
+    words = ["xcrun", "xcresulttool", "get", "test-results", what, "--path", str(directory / RESULTS), "--compact"]
+    try:
+        done = subprocess.run([*words, *more], capture_output=True, text=True, timeout=COMMAND_TIME)
+        return json.loads(done.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+
+
+def steps(directory):
+    """What the test did, each step with the seconds since the start: where a slow run spent its time."""
+    found = results(directory, "activities", "--test-id", TEST.split("/", 1)[1] + "()")
+    done = [step for run in found.get("testRuns", []) for step in run.get("activities", [])]
+    start = min((step["startTime"] for step in done if "startTime" in step), default=0)
+    lines = [f"{step['startTime'] - start:7.1f} s  {step['title'][:140]}" for step in done if "startTime" in step]
+    # A wait looks many times, and each look is a line.
+    return [line for line in lines if "Checking existence" not in line and "Find the" not in line]
+
+
+def wait_test(test, tool, test_log_path, tool_log_path):
+    end = time.monotonic() + TEST_TIME
+    while time.monotonic() < end:
+        code = test.poll()
+        if code is not None:
+            if code != 0:
+                failures = results(test_log_path.parent, "summary").get("testFailures", [])
+                said = "\n".join(one["failureText"] for one in failures) or tail(read(test_log_path))
+                raise AssertionError(f"step UI test: the test failed with exit {code}:\n{said}")
+            if tool.poll() is not None:
+                raise AssertionError(
+                    f"step tool: the tool stopped before the UI test finished (exit {tool.returncode}):\n"
+                    f"{tail(read(tool_log_path))}"
+                )
+            return
+        if tool.poll() is not None:
+            raise AssertionError(
+                f"step tool: the tool stopped while the UI test was running (exit {tool.returncode}):\n"
+                f"{tail(read(tool_log_path))}"
+            )
+        time.sleep(0.2)
+    raise AssertionError(f"step UI test: waited {TEST_TIME} s for the test to finish")
+
+
+def main(name, directory):
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for left in (READY, SECONDS):
+        with contextlib.suppress(FileNotFoundError):
+            (directory / left).unlink()
+    shutil.rmtree(directory / RESULTS, ignore_errors=True)  # xcodebuild refuses to write over an old one.
+    tool_log_path = directory / "tool.log"
+    tool_log_path.write_text("")
+    build_log_path = directory / "build.log"
+    test_log_path = directory / "test.log"
+    original = SOURCE.read_text()
+    udid = None
+    booted = False
+    test = None
+    tool = None
+    try:
+        udid, was_on = simulator.start(name)
+        booted = not was_on
+        run_bounded(
+            xcodebuild(udid, "build-for-testing"),
+            build_log_path,
+            BUILD_TIME,
+            "step build: xcodebuild build-for-testing",
+        )
+        # Xcode puts the app on the simulator when a test launches it, and this one never does: the tool does.
+        simulator.warm(udid, str(DERIVED / "Build/Products/Debug-iphonesimulator/Notes.app"), APP)
+        test = start_test(udid, directory, test_log_path)
+        wait_ready(test, directory, test_log_path)
+        tool = start_tool(udid, tool_log_path)
+        wait_tool(tool, test, tool_log_path, test_log_path)
+        wait_test(test, tool, test_log_path, tool_log_path)
+        seconds_text = read(directory / SECONDS).strip()
+        try:
+            elapsed = float(seconds_text)
+        except ValueError:
+            raise AssertionError(
+                f"step UI test: the test passed but did not write the seconds to {directory / SECONDS}"
+            )
+        broken = [line for line in app_log(udid).splitlines() if "oxispan dev:" in line]
+        if broken:
+            raise AssertionError("step log: the app lost its connection:\n" + "\n".join(broken))
+        print(f"reload: {elapsed:.2f} s from the save to the new title on the screen")
+        print(
+            "  this includes the tool's 50 ms watch, cargo build, core swap, the batch over the"
+            " socket, UIKit drawing, and the UI test waiting for the new title to appear"
+        )
+        print("\n".join(steps(directory)))
+        print("ok  reload, broken source and mended source")
+    except KeyboardInterrupt:
+        keep(directory, udid)
+        sys.exit("reload interrupted")
+    except (AssertionError, OSError, subprocess.SubprocessError) as error:
+        print("\n".join(steps(directory)))
+        keep(directory, udid)
+        sys.exit(f"reload failed: {error}")
+    finally:
+        try:
+            stop(tool)
+        finally:
+            try:
+                stop(test)
+            finally:
+                try:
+                    SOURCE.write_text(original)
+                finally:
+                    if booted and udid is not None:
+                        shutdown(udid)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(sys.argv[1], Path(sys.argv[2]))

@@ -186,6 +186,25 @@ for a moment, in the `am start` call and in the app's intent. That is acceptable
 because it only opens a port of this computer, for this run, and only debug
 builds read it.
 
+With `--ios <bundle>` it joins one booted iOS simulator through `xcrun simctl`:
+the debug build of the bundle has to be installed, and `simctl launch
+--terminate-running-process` starts it with `SIMCTL_CHILD_OXISPAN_DEV` holding
+`<port>:<64 lowercase hex digits>`, which the app reads as `OXISPAN_DEV`. The
+secret is in the launched app's environment, not in its arguments, for the same
+reason and with the same limits. More than one booted simulator stops with a
+sentence naming `IOS_SIMULATOR`; no booted simulator, or a named one that is not
+booted, stops with a sentence that says a real iPhone cannot reach this
+computer's `127.0.0.1`. A real iPhone is not supported for that reason: it
+cannot reach this computer's loopback address.
+
+To see a save reload the notes app on a simulator, run
+`tools/reload-ios "<simulator>" <directory>`. It boots the named simulator if it is not booted,
+builds and starts only `ReloadTests/testASaveReloadsTheApp`, and starts the tool with
+`--ios dev.oxispan.notes` when the test is ready. The test, skipped without the variable the
+script passes, edits the notes source itself; the script puts the source back and stops what it
+started whatever happens, and shuts the simulator down only if it booted it. On failure the
+directory keeps the tool's log, a screenshot and the app's log.
+
 A renderer gets a core for as long as that connection lives. A good hello starts
 a new core from the last kept bytes, with node ids and batch numbers from 1, and
 the ids, batch numbers and tree belong to that connection. When its renderer
@@ -254,20 +273,44 @@ tool gone, a bad frame) the screen stays as it is and the sentence goes to the l
 activity that the system recreates finds the same extra and connects again; if the tool is gone it
 says so.
 
+**iOS.** The same wire and answer byte are in `platforms/ios/Sources/Oxispan/Dev.swift`, all inside
+`#if DEBUG`: `DevWire` speaks the hello and frames, `DevLine` reads a frame only after checking its
+length against the limit, and `DevCore` is the `CoreSink`. It runs one structured task that reads
+and writes through an `AsyncStream` of events, and the task holds the sink only weakly, so dropping
+the sink closes the socket; cancelling is never reported as a failure. `openCore` in `Core.swift`
+is the one place that chooses between it and `Core`; the renderer knows nothing else, and only a
+debug build reads the environment. Network.framework is the transport: one send and one receive
+stream per connection stay ordered, and `NWConnection` is
+`Sendable`, so there is no lock or thread of its own and the main thread only waits in suspension.
+The answer has the same 10 s limit as Android for the same reason. `save()` returns null, and the
+scene's kept bytes are neither used nor overwritten with an empty activity: when a save is null,
+`stateRestorationActivity` keeps the scene's previous activity. An unreadable `OXISPAN_DEV` says so
+and does not fall back to the app's own core. When the connection ends the screen stays as it is
+and the sentence goes to `os.Logger` (subsystem `dev.oxispan`, category `dev`); there is no alert or
+view of ours, and nothing is retried because running the tool again starts the app.
+
 **Custom components in development.** The hello carries every entry of `Drawings.all` with the
 name and bindings fingerprint of its component, so the tool refuses an app whose bindings do not
-match the Rust library. Geometry still comes from the app's own `liboxispan.so`. A change to a
-geometry function needs the Android app built and installed again, because the tool rebuilds only
-its computer-side library. A change to the component declaration or a geometry signature also
-needs `cargo run -p <app> --bin bindings` and an app rebuild, or the tool refuses the hello with
-the contract sentence.
+match the Rust library. On iOS the fingerprint is `Shown.origin.bindings`, and
+`Drawing.checkOrigin` stays as it was. Geometry still comes from the app's own library (`.so` on
+Android, `.a` on iOS). A change to a geometry function needs the app built and installed again,
+because the tool rebuilds only its computer-side library. A change to the component declaration or
+a geometry signature also needs `cargo run -p <app> --bin bindings` and an app rebuild, or the tool
+refuses the hello with the contract sentence.
 
 **What has run.** The computer's side has been run with the headless renderer in tests and over
-the real socket. The tool's `adb` calls were tried against a fake `adb` that answers each case. On
-Android, `DevLineTest` runs on the plain JVM over a real socket: the hello bytes, frames split one
-byte at a time, a length over the limit, a refusal, the end of the stream, and a thousand events
-leaving in order. `tools/reload-android` runs on the emulator in CI. No physical phone and no iOS
-renderer have connected to the tool yet.
+the real socket. The tool's `adb` calls were tried against a fake `adb`, and its `xcrun simctl`
+calls against a fake `xcrun`, that answer each case. On Android, `DevLineTest` runs on the plain JVM
+over a real socket: the hello bytes, frames split one byte at a time, a length over the limit, a
+refusal, the end of the stream, and a thousand events leaving in order. `tools/reload-android` runs
+on the emulator in CI. On iOS, `tools/reload-ios` runs on a simulator in
+CI, and `DevTests` covers what it cannot: the same vectors from
+`tools/dev/vectors/dev.txt`, frames one byte at a time and cut in the length or payload, a length
+over the limit refused before allocating, a refusal including an empty one, a clean end in memory
+and on a real socket, a refused port, a batch after the answer wait, cancellation, a thousand events
+in order over a real socket, and the development sink's drop, failure, timeout, nil save and
+unreadable value cases. `tools/typecheck-ios` checks the package with and without `-DDEBUG`, and
+that the release module has no development types. No physical phone has connected to the tool yet.
 
 **Measured on this Mac, with the headless renderer.** Twenty title edits of a
 small test app, one after the other, at 1-minute load 2.5. The gap is from the

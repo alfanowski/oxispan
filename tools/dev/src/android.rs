@@ -3,6 +3,8 @@
 use std::env;
 use std::process::Command;
 
+use crate::endpoint::endpoint;
+
 /// The start intent extra carrying `<port>:<64 lowercase hex digits>`.
 const EXTRA: &str = "dev.oxispan.dev";
 
@@ -145,14 +147,9 @@ fn pick(devices: &[Device], chosen: Option<&str>) -> Result<String, String> {
     }
 }
 
-/// The extra's value: the port and the secret, in the one form the app reads.
-fn extra(port: u16, secret: &str) -> String {
-    format!("{port}:{secret}")
-}
-
 fn start_app(serial: &str, package: &str, port: u16, secret: &str) -> Result<(), String> {
     let component = format!("{package}/.MainActivity");
-    let value = extra(port, secret);
+    let value = endpoint(port, secret);
     adb(
         serial,
         &[
@@ -176,124 +173,41 @@ fn start_app(serial: &str, package: &str, port: u16, secret: &str) -> Result<(),
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-    use std::path::PathBuf;
-    use std::process::Command;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    use super::{Device, EXTRA, extra, pick};
-
-    static NEXT: AtomicU64 = AtomicU64::new(0);
+    use super::{Device, EXTRA, endpoint, pick};
+    use crate::fake::{Env, expect, run_scenario as fake_run_scenario};
 
     const SECRET: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
-    struct FakeAdb {
-        bin: PathBuf,
-        log: PathBuf,
-    }
-
-    impl FakeAdb {
-        fn new(name: &str, script: &str) -> Self {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            let bin = std::env::temp_dir().join(format!(
-                "oxispan-fake-adb-{name}-{}-{id}",
-                std::process::id()
-            ));
-            let _ = fs::remove_dir_all(&bin);
-            fs::create_dir_all(&bin).expect("a directory");
-            let adb = bin.join("adb");
-            fs::write(&adb, script).expect("writes adb");
-            let mut permissions = fs::metadata(&adb).expect("metadata").permissions();
-            permissions.set_mode(0o755);
-            fs::set_permissions(&adb, permissions).expect("executable");
-            let log = bin.join("asked");
-            Self { bin, log }
-        }
-
-        fn path(&self) -> String {
-            let old = std::env::var("PATH").unwrap_or_default();
-            format!("{}:{old}", self.bin.display())
-        }
-
-        fn log(&self) -> String {
-            fs::read_to_string(&self.log).unwrap_or_default()
-        }
-    }
-
-    impl Drop for FakeAdb {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.bin);
-        }
-    }
-
-    /// Runs the child test with a fake `adb` first in PATH, then checks what adb was asked.
     fn run_scenario(
         name: &str,
         script: &str,
         expected: Result<(), &str>,
         asked: &[&str],
     ) -> String {
-        let fake = FakeAdb::new(name, script);
-        let mut command = Command::new(std::env::current_exe().expect("the test binary"));
-        command
-            .args([
-                "--exact",
-                "android::tests::fake_adb_child",
-                "--ignored",
-                "--nocapture",
-            ])
-            .env("PATH", fake.path())
-            .env("FAKE_ADB_LOG", &fake.log)
-            .env_remove("ANDROID_SERIAL");
-        match expected {
-            Ok(()) => {
-                command.env("FAKE_ADB_EXPECT", "ok");
-            }
-            Err(says) => {
-                command
-                    .env("FAKE_ADB_EXPECT", "err")
-                    .env("FAKE_ADB_SAYS", says);
-            }
-        }
-        let output = command.output().expect("runs the test binary");
-        assert!(
-            output.status.success(),
-            "{name} child failed:\n{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let log = fake.log();
-        for line in asked {
-            assert!(
-                log.lines().any(|entry| entry == *line),
-                "{name}: expected {line:?} in:\n{log}"
-            );
-        }
-        log
+        fake_run_scenario(
+            "adb",
+            "android::tests::fake_adb_child",
+            name,
+            script,
+            Env {
+                remove: &["ANDROID_SERIAL"],
+                set: &[],
+            },
+            expected,
+            asked,
+        )
     }
 
     #[test]
     #[ignore = "run by a fake-adb test with PATH"]
     fn fake_adb_child() {
-        let result = super::join("dev.oxispan.notes", 54321, SECRET);
-        if std::env::var("FAKE_ADB_EXPECT")
-            .expect("the expectation")
-            .as_str()
-            == "ok"
-        {
-            assert!(result.is_ok(), "{result:?}");
-        } else {
-            let says = std::env::var("FAKE_ADB_SAYS").expect("the sentence");
-            let error = result.expect_err("a failure");
-            assert!(error.contains(&says), "{error:?} has no {says:?}");
-        }
+        expect(super::join("dev.oxispan.notes", 54321, SECRET));
     }
 
     #[test]
     fn one_device_reverses_and_starts_without_waiting() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s) exit 0 ;;
@@ -311,14 +225,14 @@ esac
             ],
         );
         assert!(!log.contains(" -W "), "{log}");
-        assert_eq!(extra(54321, SECRET), format!("54321:{SECRET}"));
+        assert_eq!(endpoint(54321, SECRET), format!("54321:{SECRET}"));
         assert_eq!(EXTRA, "dev.oxispan.dev");
     }
 
     #[test]
     fn no_device_is_a_sentence() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 printf 'List of devices attached\n'
 "#;
         let log = run_scenario(
@@ -333,7 +247,7 @@ printf 'List of devices attached\n'
     #[test]
     fn two_devices_need_android_serial() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 printf 'List of devices attached\nemulator-5554\tdevice\nR58M\tdevice\n'
 "#;
         let log = run_scenario("two", script, Err("ANDROID_SERIAL"), &["devices"]);
@@ -343,7 +257,7 @@ printf 'List of devices attached\nemulator-5554\tdevice\nR58M\tdevice\n'
     #[test]
     fn an_unauthorized_device_is_named() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 printf 'List of devices attached\nR58M\tunauthorized\n'
 "#;
         let log = run_scenario(
@@ -358,7 +272,7 @@ printf 'List of devices attached\nR58M\tunauthorized\n'
     #[test]
     fn a_refused_reverse_stops_before_the_app() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
@@ -381,7 +295,7 @@ esac
     #[test]
     fn an_am_start_error_with_exit_zero_is_a_failure() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
@@ -444,7 +358,7 @@ esac
     #[test]
     fn a_warning_activity_not_started_with_exit_zero_is_a_failure() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
@@ -474,7 +388,7 @@ esac
     #[test]
     fn a_device_line_before_the_header_or_with_extra_words_is_not_a_device() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'warning: checking\nerror: device\nList of devices attached\nerror: device offline\nemulator-5554\tdevice\n' ;;
   -s) exit 0 ;;
@@ -496,7 +410,7 @@ esac
     #[test]
     fn a_second_device_of_any_state_needs_android_serial() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\nR58M\toffline\n' ;;
   -s) exit 0 ;;
@@ -509,7 +423,7 @@ esac
     #[test]
     fn an_offline_device_is_named_with_its_state() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nR58M\toffline\n' ;;
   -s) exit 0 ;;
@@ -522,7 +436,7 @@ esac
     #[test]
     fn no_permissions_is_named_with_its_state() {
         let script = r#"#!/bin/sh
-printf '%s\n' "$*" >> "$FAKE_ADB_LOG"
+printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
   devices) printf 'List of devices attached\nR58M\tno permissions (user in plugdev group); see https://example.invalid\n' ;;
   -s) exit 0 ;;

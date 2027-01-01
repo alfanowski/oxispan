@@ -23,7 +23,8 @@ final class NotesTests: XCTestCase {
 
         // Abandoned half way: still here, and the page still answers.
         swipeBack(to: 0.25, velocity: .slow)
-        XCTAssert(app.staticTexts["Length"].isHittable)
+        let back = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.staticTexts["Length"])
+        XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: patience), .completed, app.debugDescription)
 
         swipeBack(to: 0.95, velocity: .fast)
         XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))

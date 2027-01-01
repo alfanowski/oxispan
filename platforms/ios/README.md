@@ -14,11 +14,36 @@ import Oxispan
 To see one, open `examples/notes/ios/Notes.xcodeproj` and run it. Xcode builds the Rust side by
 itself, once `rustup target add aarch64-apple-ios-sim` has been run.
 
+## Hot reload
+
+Build and run a debug build on one booted simulator, then from the repository root:
+
+```sh
+cargo run -p oxispan-dev -- notes --ios dev.oxispan.notes
+```
+
+Each save reloads the app from the core on this computer, keeping the state the tool holds. With
+several simulators booted, set `IOS_SIMULATOR` to one's name or UDID. A real iPhone cannot reach
+this computer's `127.0.0.1`, so only the simulator is supported.
+
+To see a save reload the notes app on a simulator, as a person would:
+
+```sh
+tools/reload-ios "iPhone 18 Pro" target/reload
+```
+
+It boots the named simulator if it is not booted, builds `NotesUITests`, and runs only
+`ReloadTests/testASaveReloadsTheApp`; the test edits the notes source itself while the script
+starts `oxispan-dev --ios dev.oxispan.notes` when the test is ready. The source is put back and
+everything the script started is stopped whatever happens; on failure `<directory>` keeps the
+tool's log, a screenshot and the app's log.
+
 ## How it is made
 
 | File | Does |
 | --- | --- |
 | `Core` | Starts the Rust side and reads its batches, on the core thread |
+| `Dev` | Connects a debug app to the dev tool on this computer; absent from release |
 | `Wire`, `Vocabulary` | The protocol, as Swift types |
 | `Tree` | The app as it is now, and who has to hear of a change |
 | `Renderer` | Gives each screen its controller, and does what an action asks |
