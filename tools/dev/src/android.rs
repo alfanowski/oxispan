@@ -16,7 +16,7 @@ const STATE_PREFIX: &str = "oxispan-dev-reverse-";
 /// Makes the reverse port and starts `package` on the chosen device, with the endpoint in its extra.
 pub(crate) fn join(package: &str, port: u16, secret: &str, target: &Path) -> Result<(), String> {
     let serial = choose_device()?;
-    let component = resolve_activity(&serial, package)?;
+    let component = launched(&serial, package)?;
     let state = state_path(target, &serial, package);
     if let Some(old) = read_port(&state) {
         let _ = adb(&serial, &["reverse", "--remove", &format!("tcp:{old}")]);
@@ -159,15 +159,16 @@ fn pick(devices: &[Device], chosen: Option<&str>) -> Result<String, String> {
     }
 }
 
-/// Asks the phone for the activity its launcher opens for `package`.
-fn resolve_activity(serial: &str, package: &str) -> Result<String, String> {
+/// Asks the phone for the first activity its launcher shows for `package`, the one Android's own
+/// `getLaunchIntentForPackage` takes. Asking for the only one fails when a debug library adds an icon.
+fn launched(serial: &str, package: &str) -> Result<String, String> {
     let output = adb(
         serial,
         &[
             "shell",
             "cmd",
             "package",
-            "resolve-activity",
+            "query-activities",
             "--brief",
             "-a",
             "android.intent.action.MAIN",
@@ -175,20 +176,16 @@ fn resolve_activity(serial: &str, package: &str) -> Result<String, String> {
             "android.intent.category.LAUNCHER",
             package,
         ],
-    )
-    .unwrap_or_default();
-    let text = String::from_utf8_lossy(&output);
-    let line = text
+    )?;
+    String::from_utf8_lossy(&output)
         .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty());
-    match line.and_then(|line| component(line, package)) {
-        Some(component) => Ok(component.to_owned()),
-        None => Err(format!(
-            "{package} is not on {serial} or has nothing its launcher can open; install its debug build"
-        )),
-    }
+        .find_map(|line| component(line.trim(), package))
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            format!(
+                "{package} is not on {serial} or has nothing its launcher can open; install its debug build"
+            )
+        })
 }
 
 /// Takes a line only when it names a class of `package`, safe to pass to the phone's shell.
@@ -233,7 +230,8 @@ fn start_app(
     port: u16,
     secret: &str,
 ) -> Result<(), String> {
-    let component = shell_quote(component);
+    // The phone's shell would expand the `$` of a nested class.
+    let component = format!("'{component}'");
     let value = endpoint(port, secret);
     adb(
         serial,
@@ -254,11 +252,6 @@ fn start_app(
     )?;
     eprintln!("oxispan dev: started {package} on {serial}");
     Ok(())
-}
-
-/// Quotes one word for the phone's shell, so `$` in a nested class is not expanded.
-fn shell_quote(word: &str) -> String {
-    format!("'{}'", word.replace('\'', "'\\''"))
 }
 
 #[cfg(test)]
@@ -349,7 +342,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -360,7 +353,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -419,7 +412,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *reverse*) printf 'adb: error: cannot bind listener\n' >&2; exit 1 ;;
       *) exit 0 ;;
     esac ;;
@@ -431,7 +424,7 @@ esac
             Err("cannot bind listener"),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
             ],
         );
@@ -447,7 +440,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *"am start"*)
         printf 'Error: Activity class {dev.oxispan.notes/.MainActivity} does not exist.\n'
         exit 0 ;;
@@ -461,7 +454,7 @@ esac
             Err("Error: Activity class"),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -481,7 +474,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*)
+      *query-activities*)
         printf 'priority=0 preferredOrder=0\n\ncom.example.notes.debug/com.example.notes.MainActivity\n\n' ;;
       *) exit 0 ;;
     esac ;;
@@ -495,7 +488,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.notes.debug",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.notes.debug",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop com.example.notes.debug",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'com.example.notes.debug/com.example.notes.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -515,7 +508,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*)
+      *query-activities*)
         printf 'com.example.notes.debug/com.example.notes.MainActivity$Nested\n' ;;
       *) exit 0 ;;
     esac ;;
@@ -529,10 +522,59 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.notes.debug",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.notes.debug",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop com.example.notes.debug",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'com.example.notes.debug/com.example.notes.MainActivity$Nested' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            ],
+        );
+    }
+
+    #[test]
+    fn the_first_of_two_icons_is_opened() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_LOG"
+case "$1" in
+  devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
+  -s)
+    case "$*" in
+      *query-activities*)
+        printf '2 activities found:\n  Activity #0:\n    priority=0 preferredOrder=0\n    dev.oxispan.notes/.MainActivity\n'
+        printf '  Activity #1:\n    priority=0 preferredOrder=0\n    dev.oxispan.notes/leakcanary.internal.Launcher\n' ;;
+      *) exit 0 ;;
+    esac ;;
+esac
+"#;
+        run_scenario(
+            "two-icons",
+            script,
+            Ok(()),
+            &[
+                "devices",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 reverse tcp:54321 tcp:54321",
+                "-s emulator-5554 shell am force-stop dev.oxispan.notes",
+                "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_phone_that_does_not_answer_says_its_own_reason() {
+        let script = r#"#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_LOG"
+case "$1" in
+  devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
+  -s) printf 'adb: device offline\n' >&2; exit 1 ;;
+esac
+"#;
+        run_scenario(
+            "offline",
+            script,
+            Err("adb: device offline"),
+            &[
+                "devices",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
             ],
         );
     }
@@ -554,7 +596,7 @@ esac
             ),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
             ],
         );
     }
@@ -574,7 +616,7 @@ esac
             Err("not on emulator-5554 or has nothing its launcher can open"),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
             ],
         );
     }
@@ -600,7 +642,7 @@ esac
             Err("install its debug build"),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.missing",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.missing",
             ],
         );
         assert!(!log.contains("reverse"), "{log}");
@@ -620,7 +662,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -633,7 +675,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse --remove tcp:45678",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
@@ -657,7 +699,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -670,7 +712,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -698,7 +740,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -711,7 +753,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -736,7 +778,7 @@ case "$1" in
       *"reverse --remove"*)
         printf 'adb: error: cannot remove listener\n' >&2
         exit 1 ;;
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -749,7 +791,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse --remove tcp:45678",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
@@ -770,7 +812,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *"am start"*)
         printf 'Error: Activity class {dev.oxispan.notes/.MainActivity} does not exist.\n'
         exit 0 ;;
@@ -786,7 +828,7 @@ esac
             Err("Error: Activity class"),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -806,7 +848,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -819,7 +861,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -911,7 +953,7 @@ case "$1" in
   devices) printf 'List of devices attached\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *"am start"*)
         printf 'Warning: Activity not started, its current task has been brought to the front.\n'
         exit 0 ;;
@@ -925,7 +967,7 @@ esac
             Err("Warning: Activity not started"),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -943,7 +985,7 @@ case "$1" in
   devices) printf 'warning: checking\nerror: device\nList of devices attached\nerror: device offline\nemulator-5554\tdevice\n' ;;
   -s)
     case "$*" in
-      *resolve-activity*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
+      *query-activities*) printf 'dev.oxispan.notes/.MainActivity\n' ;;
       *) exit 0 ;;
     esac ;;
 esac
@@ -954,7 +996,7 @@ esac
             Ok(()),
             &[
                 "devices",
-                "-s emulator-5554 shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
+                "-s emulator-5554 shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER dev.oxispan.notes",
                 "-s emulator-5554 reverse tcp:54321 tcp:54321",
                 "-s emulator-5554 shell am force-stop dev.oxispan.notes",
                 "-s emulator-5554 shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n 'dev.oxispan.notes/.MainActivity' --es dev.oxispan.dev 54321:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
