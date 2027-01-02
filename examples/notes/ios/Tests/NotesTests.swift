@@ -75,9 +75,7 @@ final class NotesTests: XCTestCase {
         field.typeText("Half a thought")
         XCTAssert(becomes("enabled", app.buttons["Save"]))
 
-        // The state is saved on the way out; once suspended, the app has nothing left to do.
-        XCUIDevice.shared.press(.home)
-        XCTAssert(app.wait(for: .runningBackgroundSuspended, timeout: patience), "the app is in state \(app.state.rawValue)")
+        leave()
         app.terminate()
         XCTAssert(app.wait(for: .notRunning, timeout: patience))
 
@@ -93,8 +91,7 @@ final class NotesTests: XCTestCase {
         XCTAssert(app.staticTexts["Half a thought"].waitForExistence(timeout: patience))
 
         // Leaves nothing open for the next test to find.
-        XCUIDevice.shared.press(.home)
-        XCTAssert(app.wait(for: .runningBackgroundSuspended, timeout: patience))
+        leave()
     }
 
     @MainActor
@@ -130,6 +127,15 @@ final class NotesTests: XCTestCase {
         keep("Empty")
         app.buttons["Add a note"].tap()
         XCTAssert(app.textFields["Name"].waitForExistence(timeout: patience))
+    }
+
+    /// Goes to the home screen and stays there. The system asks for the state on the way out, and nothing
+    /// tells a test that it has: an app under test is never said to be suspended, so this waits as a person would.
+    @MainActor
+    private func leave() {
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackground, timeout: patience), "the app is in state \(app.state.rawValue)")
+        Thread.sleep(forTimeInterval: 10)
     }
 
     @MainActor
