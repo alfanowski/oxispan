@@ -28,16 +28,20 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   simulator:
-    name: Test on a simulator
-    runs-on: xcode-27
+    name: Test on iOS ${{ matrix.ios.version }} (${{ matrix.part }})
+    runs-on: ${{ matrix.ios.machine }}
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios.xcode }}.app/Contents/Developer
     strategy:
       fail-fast: false
       matrix:
+        ios:
+          - { version: 27, machine: xcode-27, xcode: "27.2", phone: iPhone 18 Pro }
+          - { version: 26, machine: macos-26, xcode: "26.6", phone: iPhone 17 }
         part: [renderer, notes, theatre]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,18 +50,26 @@ jobs:
           rustup toolchain install stable --profile minimal --target aarch64-apple-ios-sim
           rustup default stable
       - name: Run it as a person would
-        run: tools/check-ios "iPhone 18 Pro" ${{ matrix.part }}
+        run: tools/check-ios "${{ matrix.ios.phone }}" ${{ matrix.part }}
       - name: Keep the results
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-${{ matrix.part }}
+          name: ios-${{ matrix.ios.version }}-${{ matrix.part }}
           path: target/xcode/${{ matrix.part }}.xcresult
 
   reload:
-    name: A save shows on the app as it runs
-    runs-on: xcode-27
+    name: A save shows on the app as it runs (iOS ${{ matrix.ios.version }})
+    runs-on: ${{ matrix.ios.machine }}
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ matrix.ios.xcode }}.app/Contents/Developer
+    strategy:
+      fail-fast: false
+      matrix:
+        ios:
+          - { version: 27, machine: xcode-27, xcode: "27.2", phone: iPhone 18 Pro }
+          - { version: 26, machine: macos-26, xcode: "26.6", phone: iPhone 17 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust for the simulator
@@ -65,18 +77,20 @@ jobs:
           rustup toolchain install stable --profile minimal --target aarch64-apple-ios-sim
           rustup default stable
       - name: Change the source while the app runs
-        run: tools/reload-ios "iPhone 18 Pro" "$RUNNER_TEMP/reload"
+        run: tools/reload-ios "${{ matrix.ios.phone }}" "$RUNNER_TEMP/reload"
       - name: Keep what it saw
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-reload
+          name: ios-${{ matrix.ios.version }}-reload
           path: ${{ runner.temp }}/reload
 
   release:
     name: Build for a phone
     runs-on: xcode-27
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust for a phone

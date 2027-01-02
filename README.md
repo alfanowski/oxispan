@@ -247,7 +247,7 @@ chart.
 | Wire protocol | Written and tested, corrupted messages included |
 | 67 of the 73 words, in the core | Written and tested |
 | Reference renderer, without a screen | Written and tested |
-| iOS renderer, in UIKit | Runs on a simulator in CI, with its own tests and with both example apps and their Rust; not yet on a phone |
+| iOS renderer, in UIKit | Runs on iOS 26 and 27 simulators in CI, with its own tests and with both example apps and their Rust; not yet on a phone |
 | Android renderer, in Jetpack Compose | Runs on an emulator in CI, with its own tests and with both example apps and their Rust; not yet on a phone |
 | Custom components, the seating plan and the line chart | Written, tested in the core |
 | Speed on a real phone | [To measure](docs/roadmap.md), against apps written by hand |
