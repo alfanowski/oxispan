@@ -36,6 +36,28 @@ final class NotesTests: XCTestCase {
     }
 
     @MainActor
+    func testSwipes() {
+        var said: [String] = []
+        for hold in [0.3, 1.0] {
+            var popped = 0
+            for _ in 0..<15 {
+                app.staticTexts["Packing"].tap()
+                XCTAssert(app.staticTexts["Length"].waitForExistence(timeout: patience))
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).press(
+                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5)),
+                    withVelocity: .slow, thenHoldForDuration: hold)
+                Thread.sleep(forTimeInterval: 1.5)
+                if app.staticTexts["Length"].isHittable {
+                    app.navigationBars.buttons.element(boundBy: 0).tap()
+                } else { popped += 1 }
+                XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))
+            }
+            said.append("hold \(hold): popped \(popped) of 15")
+        }
+        XCTFail("MEASURED " + said.joined(separator: "; "))
+    }
+
+    @MainActor
     func testAddingANote() {
         app.buttons["Add"].tap()
         let field = app.textFields["Name"]

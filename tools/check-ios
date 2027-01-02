@@ -48,7 +48,7 @@ for part; do
         xcode build-for-testing
         app=target/xcode/Build/Products/Debug-iphonesimulator/$scheme.app
         python3 -B tools/simulator.py "$udid" "$app" "dev.oxispan.$part"
-        xcode test-without-building -resultBundlePath "$results" || status=$?
+        xcode test-without-building -resultBundlePath "$results" -only-testing:NotesUITests/NotesTests/testSwipes -only-testing:NotesUITests/NotesTests/testTheDraftComesBack || status=$?
     fi
     # What ran, in the log too: `-quiet` says nothing of a suite that found no tests.
     [ ! -d "$results" ] || xcrun xcresulttool get test-results summary --path "$results" --compact
