@@ -23,8 +23,7 @@ final class NotesTests: XCTestCase {
 
         // Abandoned half way: still here, and the page still answers.
         swipeBack(to: 0.25, velocity: .slow)
-        let back = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: app.staticTexts["Length"])
-        XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: patience), .completed, app.debugDescription)
+        XCTAssert(becomes("hittable", app.staticTexts["Length"]), app.debugDescription)
 
         swipeBack(to: 0.95, velocity: .fast)
         XCTAssert(app.staticTexts["Shopping list"].waitForExistence(timeout: patience))
@@ -59,11 +58,43 @@ final class NotesTests: XCTestCase {
         field.tap()
         field.typeText("Letter to Ada, typed quickly")
         XCTAssertEqual(field.value as? String, "Letter to Ada, typed quickly")
-        XCTAssert(app.buttons["Save"].isEnabled)
+        XCTAssert(becomes("enabled", app.buttons["Save"]))
         keep("New note")
         app.buttons["Save"].tap()
         XCTAssert(field.waitForNonExistence(timeout: patience))
         XCTAssert(app.staticTexts["Letter to Ada, typed quickly"].waitForExistence(timeout: patience))
+    }
+
+    /// Closed from behind, as the system does when it wants the memory back.
+    @MainActor
+    func testTheDraftComesBack() {
+        app.buttons["Add"].tap()
+        let field = app.textFields["Name"]
+        XCTAssert(field.waitForExistence(timeout: patience))
+        field.tap()
+        field.typeText("Half a thought")
+        XCTAssert(becomes("enabled", app.buttons["Save"]))
+
+        // The state is saved on the way out; once suspended, the app has nothing left to do.
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackgroundSuspended, timeout: patience), "the app is in state \(app.state.rawValue)")
+        app.terminate()
+        XCTAssert(app.wait(for: .notRunning, timeout: patience))
+
+        app.launch()
+        XCTAssert(app.navigationBars["New note"].waitForExistence(timeout: patience), app.debugDescription)
+        XCTAssertEqual(field.value as? String, "Half a thought")
+        keep("Back")
+
+        // It is the app again, not a picture of it.
+        XCTAssert(becomes("enabled", app.buttons["Save"]))
+        app.buttons["Save"].tap()
+        XCTAssert(field.waitForNonExistence(timeout: patience))
+        XCTAssert(app.staticTexts["Half a thought"].waitForExistence(timeout: patience))
+
+        // Leaves nothing open for the next test to find.
+        XCUIDevice.shared.press(.home)
+        XCTAssert(app.wait(for: .runningBackgroundSuspended, timeout: patience))
     }
 
     @MainActor
@@ -99,6 +130,12 @@ final class NotesTests: XCTestCase {
         keep("Empty")
         app.buttons["Add a note"].tap()
         XCTAssert(app.textFields["Name"].waitForExistence(timeout: patience))
+    }
+
+    @MainActor
+    private func becomes(_ what: String, _ element: XCUIElement) -> Bool {
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "\(what) == true"), object: element)
+        return XCTWaiter().wait(for: [expected], timeout: patience) == .completed
     }
 
     @MainActor
