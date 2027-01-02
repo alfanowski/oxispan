@@ -1,12 +1,19 @@
 //! Runs cargo and finds the library it made and the files it is made of.
 
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub(crate) struct Built {
     pub(crate) library: PathBuf,
     pub(crate) dep_info: PathBuf,
+}
+
+impl Built {
+    /// The cargo target directory: the debug artifact cargo named sits one level below it.
+    pub(crate) fn target_dir(&self) -> Option<&Path> {
+        self.library.parent()?.parent()
+    }
 }
 
 pub(crate) fn build(app: &str) -> Result<Built, ()> {

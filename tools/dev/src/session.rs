@@ -526,9 +526,18 @@ fn io<T>(result: std::io::Result<T>) -> Result<T, String> {
 /// Runs the tool for `app` until something ends the session, and says what.
 pub(crate) fn run(
     app: String,
-    on_listening: impl FnOnce(u16, &str) -> Result<(), String>,
+    on_listening: impl FnOnce(u16, &str, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let built = compile::build(&app).map_err(|()| "the app did not build".to_owned())?;
+    let target = built
+        .target_dir()
+        .ok_or_else(|| {
+            format!(
+                "cannot find the cargo target directory from {}",
+                built.library.display()
+            )
+        })?
+        .to_owned();
     let dep_text = fs::read_to_string(&built.dep_info)
         .map_err(|error| format!("cannot read {}: {error}", built.dep_info.display()))?;
     let watch = Watch::new(depinfo::parse(&dep_text));
@@ -555,6 +564,6 @@ pub(crate) fn run(
     };
     let hex = session.secret.hex();
     say!("listening on 127.0.0.1:{port} secret {hex}");
-    on_listening(port, &hex)?;
+    on_listening(port, &hex, &target)?;
     session.run_loop(&inbox)
 }

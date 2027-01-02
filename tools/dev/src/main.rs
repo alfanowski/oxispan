@@ -55,14 +55,17 @@ fn main() -> ExitCode {
         );
     }
     let result = match arguments.as_slice() {
-        [app] if !app.starts_with('-') => session::run(app.clone(), |_, _| Ok(())),
+        [app] if !app.starts_with('-') => session::run(app.clone(), |_, _, _| Ok(())),
         [app, flag, package] if !app.starts_with('-') && !package.starts_with('-') => {
-            let join: fn(&str, u16, &str) -> Result<(), String> = match flag.as_str() {
-                "--android" => android::join,
-                "--ios" => ios::join,
+            match flag.as_str() {
+                "--android" => session::run(app.clone(), |port, secret, target| {
+                    android::join(package, port, secret, target)
+                }),
+                "--ios" => session::run(app.clone(), |port, secret, _| {
+                    ios::join(package, port, secret)
+                }),
                 _ => return usage(),
-            };
-            session::run(app.clone(), |port, secret| join(package, port, secret))
+            }
         }
         _ => return usage(),
     };

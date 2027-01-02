@@ -177,12 +177,16 @@ itself again as a child that loads that library through the `loader` feature of
 renderer starts from the newest build.
 
 With `--android <package>` it also joins one Android device: it needs the debug
-build of the package installed, makes `adb reverse` for its port, then stops the
-app and starts it as the launcher does with one extra, `dev.oxispan.dev`, holding
+build of the package installed, asks the phone for the first activity its launcher
+shows for it, makes `adb reverse` for its port, then stops the app and starts that
+activity as the launcher does with one extra, `dev.oxispan.dev`, holding
 `<port>:<64 lowercase hex digits>`. Without that extra a debug app runs its own
-core, as a release build always does. More than one connected device stops with
-a sentence naming `ANDROID_SERIAL`. The secret is on the device's command line
-for a moment, in the `am start` call and in the app's intent. That is acceptable
+core, as a release build always does. A package the launcher cannot open changes
+nothing on the phone. Ctrl-C leaves the port on the phone; the next start of the
+same package there takes it away, and only it, from a note in cargo's target
+directory. More than one connected device stops with a sentence naming
+`ANDROID_SERIAL`. The secret is on the device's command line for a moment, in the
+`am start` call and in the app's intent. That is acceptable
 because it only opens a port of this computer, for this run, and only debug
 builds read it.
 
