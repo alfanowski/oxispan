@@ -177,12 +177,26 @@ itself again as a child that loads that library through the `loader` feature of
 renderer starts from the newest build.
 
 With `--android <package>` it also joins one Android device: it needs the debug
-build of the package installed, makes `adb reverse` for its port, then stops the
-app and starts it as the launcher does with one extra, `dev.oxispan.dev`, holding
-`<port>:<64 lowercase hex digits>`. Without that extra a debug app runs its own
-core, as a release build always does. More than one connected device stops with
-a sentence naming `ANDROID_SERIAL`. The secret is on the device's command line
-for a moment, in the `am start` call and in the app's intent. That is acceptable
+build of the package installed. It first asks the phone which activity the
+package's launcher opens, with `cmd package resolve-activity --brief`, and takes
+the last non-empty line only when it is the package followed by a class name of
+letters, digits, `_`, `.` and `$`; a debug build with an `applicationIdSuffix`
+therefore works, and anything else stops saying the package is not on the device
+or has nothing its launcher can open, so install its debug build. That happens
+before any port is touched or the app is stopped. It then removes any reverse
+port it remembers leaving for this serial and package, in one small file under
+the cargo target directory, before making `adb reverse` for its own port; a
+port not in that file is never touched, and a failed removal is ignored. It
+writes its port there after the reverse and, if starting the app fails, removes
+both port and file; a missing or unreadable file means nothing to remove, and a
+failed write is ignored. It then stops the app and starts the resolved activity
+with one extra, `dev.oxispan.dev`, holding `<port>:<64 lowercase hex digits>`,
+quoting the component for the phone's shell. Without that extra a debug app runs
+its own core, as a release build always does. There is no signal handler: a
+Ctrl-C leaves this run's reverse on the phone until the next start for the same
+serial and package removes it. More than one connected device stops with a
+sentence naming `ANDROID_SERIAL`. The secret is on the device's command line for
+a moment, in the `am start` call and in the app's intent. That is acceptable
 because it only opens a port of this computer, for this run, and only debug
 builds read it.
 
